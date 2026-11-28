@@ -248,4 +248,3 @@ Origem: frente de 2026-11-28 em `xpz-msbuild-build`, do plano v1 ao v5, com quat
 
 - `aa823b4` — Corrige citação de argumentos nos lançadores MSBuild e captura de build.
 - `9d0465d` — Registra triagem de enumeração, invariante do launcher e CHANGELOG da frente de citação.
-- Commit desta entrada e dos ajustes de `09` e `10`: a preencher no commit seguinte.
