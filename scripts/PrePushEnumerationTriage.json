@@ -1086,6 +1086,21 @@
         "opencode"
       ],
       "excerpt": "- O gate de confidencialidade continua obrigatório. Copilot/Gemini seguem o veredito por destino; Antigravity `public-review` é adicionalmente público-only"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "999-ideias-pendentes.md",
+      "unitHash": "f332ffcf1218e19683dcecf837705939561d6dadd9c8fa1e387896fe368460ca",
+      "listedMembers": [
+        "copilot",
+        "gemini"
+      ],
+      "verdict": "non-gap",
+      "reason": "A passagem lista os runners de Copilot e Gemini que precisam de triagem de citação de argumentos, não o conjunto de backends de delegação.",
+      "triagedAt": "2026-11-28",
+      "triagedBy": "Claude, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "falta triagem por lançador: os casos listados são `Invoke-Copilot.ps1` (linha 107) e `Invoke-Gemini.ps1` (linha 105)"
     }
   ]
 }

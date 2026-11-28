@@ -552,6 +552,9 @@ if ([string]::IsNullOrWhiteSpace($pwshPath)) { $pwshPath = 'pwsh.exe' }
 # -WindowStyle Hidden: a tarefa roda como usuário logado (LogonType Interactive) e, sem isto,
 # abriria um console visível na sessão do usuário — confuso e, pior, fechável (fechar a janela
 # mataria o build, reintroduzindo a fragilidade que o modo desacoplado existe para eliminar).
+# Invariante: os dois valores sao caminhos de arquivo. Caminhos Windows nao contem aspas, e
+# $PSCommandPath e $payloadSpecPath nao terminam em barra; por isso o formato "{0}" entre aspas
+# e seguro. Nao trocar por parametro arbitrario sem citar com ConvertTo-GeneXusProcessArgumentLine.
 $actionArgument = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -RunDetachedPayload -PayloadSpecPath "{1}"' -f $PSCommandPath, $payloadSpecPath
 
 try {
