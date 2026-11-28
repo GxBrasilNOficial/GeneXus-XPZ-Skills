@@ -1500,6 +1500,8 @@ try {
                 $specifySignals = $specifySignalsJson | ConvertFrom-Json
                 if ($null -ne $specifySignals.PSObject.Properties['errors']) {
                     $specifyErrors = @($specifySignals.errors)
+                    # Ruido GAM ja filtrado do stdout nao pode voltar como erro de build (Categoria B).
+                    $specifyErrors = @(Remove-GamPlatformsNoiseFromErrors -Errors $specifyErrors -NoiseLines $gamPostFilter.NoiseLines)
                 }
                 if ($null -ne $specifySignals.PSObject.Properties['knownStdOutNoise']) {
                     $knownStdOutNoiseSpecify = @($specifySignals.knownStdOutNoise)

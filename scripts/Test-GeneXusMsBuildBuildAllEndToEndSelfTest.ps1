@@ -223,6 +223,22 @@ try {
     Assert-True -Condition ($noiseOnly.Diagnostic.status -eq 'compilou limpo') -Message 'Ruido conhecido isolado nao pode degradar a classificacao operacional.'
     Assert-True -Condition ($noiseOnly.Diagnostic.exitCode -eq 0 -and -not $noiseOnly.Diagnostic.msBuildCategoryBBlocked) -Message 'Cenario de ruido conhecido deveria permanecer como sucesso operacional.'
 
+    # Ruido GAM no stdout com msBuildExitCode 0 (diagnostico 2026-11-28): o filtro GAM isola a linha,
+    # e o reparse do log bruto nao pode reintroduzi-la como erro de Categoria B (exit 48 indevido).
+    $gamStdoutLine = "C:\Program Files\dotnet\sdk\10.0.404\NuGet.targets(198,5): error : Access to the path 'C:\Program Files (x86)\GeneXus\GeneXus18\Library\GAM\Platforms\NetCorePostgreSQL\obj\f314c7c2.tmp' is denied. [C:\GxModels\X\GxDeps.csproj]"
+    $gamStdout = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'gam-stdout-noise') -StdErrLines @() -ContextLines @(
+        "echo The active environment is 'TestEnvironment'",
+        "echo The active environment is 'TestEnvironment'",
+        (ConvertTo-CmdEchoLine -Line $gamStdoutLine)
+    )
+    $gamArtifact = [string]$gamStdout.Diagnostic.artifacts.MsBuildFilePath
+    $artifactDirectories.Add($gamArtifact)
+
+    Assert-True -Condition ($gamStdout.Diagnostic.executionEvidence.msBuildExitCode -eq 0) -Message 'Ruido GAM no stdout deveria preservar msBuildExitCode 0.'
+    Assert-True -Condition (-not $gamStdout.Diagnostic.msBuildCategoryBBlocked) -Message ("Ruido GAM no stdout nao pode acionar Categoria B; recebeu exitCode {0}, blockingReasons: {1}." -f $gamStdout.Diagnostic.exitCode, (@($gamStdout.Diagnostic.blockingReasons) -join ' / '))
+    Assert-True -Condition ($gamStdout.Diagnostic.exitCode -ne 48) -Message ("Ruido GAM isolado nao pode sair 48; recebeu {0}." -f $gamStdout.Diagnostic.exitCode)
+    Assert-True -Condition ([string]$gamStdout.Diagnostic.stdoutFilteredNoise -match 'GAM\\Platforms') -Message 'A linha GAM deveria aparecer em stdoutFilteredNoise.'
+
     $mixed = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'mixed') -StdErrLines @($noise, $noise, $noise, 'ERRO REAL: detalhe preservado')
     $mixedArtifact = [string]$mixed.Diagnostic.artifacts.MsBuildFilePath
     $artifactDirectories.Add($mixedArtifact)

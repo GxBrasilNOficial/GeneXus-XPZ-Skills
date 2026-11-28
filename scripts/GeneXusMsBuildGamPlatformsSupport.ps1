@@ -139,3 +139,25 @@ function Get-GamPlatformsStdoutPostFilterResult {
         RemediationHintWarning      = $hintWarning
     }
 }
+
+# Remove das listas de erros do build (usadas na Categoria B) as linhas que o filtro GAM ja
+# classificou como ruido do stdout. Sem isso, o reparse do log bruto (Read-MsBuildImportSignals)
+# reintroduz a linha e o build sai 48 mesmo com msBuildExitCode 0. Comparacao por texto aparado.
+function Remove-GamPlatformsNoiseFromErrors {
+    param(
+        [AllowNull()]
+        [string[]]$Errors,
+
+        [AllowNull()]
+        [string[]]$NoiseLines
+    )
+
+    $errorList = @($Errors | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+    $noiseSet  = @($NoiseLines | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { ([string]$_).Trim() })
+
+    if ($errorList.Count -eq 0 -or $noiseSet.Count -eq 0) {
+        return $errorList
+    }
+
+    return @($errorList | Where-Object { $noiseSet -notcontains ([string]$_).Trim() })
+}

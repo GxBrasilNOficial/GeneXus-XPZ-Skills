@@ -65,4 +65,29 @@ if ($filteredBlock.filteredLineCount -ne 2) {
     throw "Esperava filteredLineCount=2; obtido: $($filteredBlock.filteredLineCount)"
 }
 
+# Reparse do stdout (Read-MsBuildImportSignals) reintroduz a linha GAM em errors; a remocao
+# pelo filtro precisa tirar o ruido e manter erro real (diagnostico 2026-11-28, exit 48 indevido).
+$gamReparseLine = "C:\Program Files\dotnet\sdk\10.0.404\NuGet.targets(198,5): error : Access to the path 'C:\Program Files (x86)\GeneXus\GeneXus18\Library\GAM\Platforms\NetCorePostgreSQL\obj\f314c7c2.tmp' is denied. [C:\GxModels\X\GxDeps.csproj]"
+$realError = "C:\Projeto\Foo.csproj(10,5): error CS0103: The name 'x' does not exist in the current context."
+
+$noiseFromFilter = Get-GamPlatformsStdoutPostFilterResult -StdOutLines @($gamReparseLine, $realError) -ResolvedGeneXusDir 'C:\Program Files (x86)\GeneXus\GeneXus18'
+if (@($noiseFromFilter.NoiseLines).Count -ne 1) {
+    throw "Filtro deveria isolar 1 linha de ruido GAM; obtido: $(@($noiseFromFilter.NoiseLines).Count)"
+}
+
+$afterRemoval = @(Remove-GamPlatformsNoiseFromErrors -Errors @($gamReparseLine, $realError) -NoiseLines @($noiseFromFilter.NoiseLines))
+if ($afterRemoval.Count -ne 1 -or $afterRemoval[0] -ne $realError) {
+    throw "Remocao deveria manter so o erro real; obtido: $($afterRemoval -join ' | ')"
+}
+
+$onlyNoise = @(Remove-GamPlatformsNoiseFromErrors -Errors @($gamReparseLine) -NoiseLines @($noiseFromFilter.NoiseLines))
+if ($onlyNoise.Count -ne 0) {
+    throw "Lista so com ruido GAM deveria ficar vazia; obtido: $($onlyNoise -join ' | ')"
+}
+
+$noNoise = @(Remove-GamPlatformsNoiseFromErrors -Errors @($realError) -NoiseLines @())
+if ($noNoise.Count -ne 1 -or $noNoise[0] -ne $realError) {
+    throw 'Sem linhas de ruido, a lista de erros deve voltar inalterada.'
+}
+
 Write-Output 'GENEXUS_MSBUILD_GAM_PLATFORMS_SUPPORT_SELFTEST_OK'
