@@ -846,6 +846,10 @@ Pre-condicao obrigatória: confirmar que o passo 7b foi executado nesta sessao a
 
 8.f.4 Depois de existir `scripts\Start-<NomeKb>KbBuildAll.ps1`, procurar no `AGENTS.md` local menções a `Invoke-GeneXusKbBuildAll.ps1` acompanhadas de "somente", "apenas" ou "exclusivamente". Para cada uma, listar a seção e o trecho e perguntar ao usuário se a rota continua direta para aquele caso (e o wrapper fica como atalho do caminho comum) ou se passa a usar o Start. Não alterar a regra local sem aprovação explícita; a rota pode ser uma decisão deliberada da KB, por exemplo quando o caso usa opções que o molde não expõe.
 
+Antes de perguntar, procurar no `AGENTS.md` local a seção `## Decisões de setup registradas` (ver 8.f.5). Se a rota de build já estiver registrada ali, não perguntar de novo: reportar "rota registrada: <valor> em <data>". Só perguntar quando não houver registro ou quando o wrapper ou o motor mudaram de forma que possa afetar a decisão (por exemplo, o molde ganhou opções que antes faltavam).
+
+8.f.5 Decisões que o usuário tomar durante uma revisão do setup (rota de build, allowlist, documentação de scripts, geração de snapshot) devem ser registradas no `AGENTS.md` local, na seção `## Decisões de setup registradas`, com data e motivo. A gravação só acontece com aprovação explícita nessa mesma sessão. Sem registro, a mesma pergunta volta a cada revisão. Nunca registrar decisão que o usuário não tomou.
+
 8.g Para pastas que adotam `KbIntelligence`: verificar se o `AGENTS.md` local contem a seção `## Triagem Por Indice` com roteamento explicito para `xpz-index-triage`. Se a seção estiver ausente:
     - O agente deve evidenciar a ausencia ao usuário: "O AGENTS.md não tem a seção de triagem por índice — tarefas de existencia/localizacao/impacto podem ser roteadas para `nexa` em vez de `xpz-index-triage`, furando o gate."
     - Oferecer adicionar o bloco padrão de triagem (conforme template do `modo_criacao`)

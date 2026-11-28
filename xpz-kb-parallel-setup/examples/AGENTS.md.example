@@ -219,6 +219,15 @@ dependencias ou investigacao funcional curta sobre objetos desta KB, usar
 5. `ObjetosDaKbEmXml` e a fonte normativa; so consultar apos gate liberado e
    apenas para o conjunto minimo necessario indicado pela triagem.
 
+## Decisoes de setup registradas
+
+Decisoes tomadas pelo usuario em revisoes do setup. O agente consulta esta secao antes de perguntar de novo. Cada item tem data e motivo.
+
+- Rota de build pos-import, deploy e teste de UI: `<motor-direto | wrapper-Start>` (`<data>`; motivo: `<texto>`).
+- Allowlist de wrappers em `.claude\settings.json`: `<decisao>` (`<data>`).
+- Documentacao de scripts fora do inventario canonico: `<decisao>` (`<data>`).
+- Snapshot de capacidade de LLM: `<decisao>` (`<data>`).
+
 ## Regras GeneXus/XPZ
 
 - Em tarefas GeneXus, usar a skill `nexa`.
