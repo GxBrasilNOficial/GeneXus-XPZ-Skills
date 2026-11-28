@@ -1101,6 +1101,22 @@
       "triagedBy": "Claude, com autorização do usuário",
       "kind": "closed",
       "excerpt": "falta triagem por lançador: os casos listados são `Invoke-Copilot.ps1` (linha 107) e `Invoke-Gemini.ps1` (linha 105)"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "999-ideias-pendentes.md",
+      "unitHash": "dc7d86124996e8dd4bb2d05cd421ee8d0861c933d51f0cee6dc4c485b257fc7e",
+      "listedMembers": [
+        "claude-code",
+        "codex",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Triagem datada de 2026-11-28 de lançadores específicos (Invoke-ClaudeCode, Invoke-Codex, Invoke-OpenCode); não descreve o conjunto canônico de backends de delegação.",
+      "triagedAt": "2026-11-28",
+      "triagedBy": "Claude, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "Ainda sem triagem: `Invoke-ClaudeCode.ps1`, `Invoke-ClaudeCodeAsync.ps1` e `Invoke-OpenCode.ps1`."
     }
   ]
 }
