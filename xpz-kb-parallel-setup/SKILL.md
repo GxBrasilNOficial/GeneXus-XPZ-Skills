@@ -140,6 +140,7 @@ Consolidar **todos** os itens abaixo que a auditoria tiver identificado; omitir 
 | `pos-build/registro: PENDENTE` | Environment com eventos pos-build observados e sem registro em `kb_environment_post_build_event_hashes` | Procedimento de registro (seção «Registro de eventos pos-build»): build de base, lista ao usuário, confirmação e só então `Register-*KbPostBuildEvents.ps1` | Sim, por environment |
 | `declarativo/timestamps=DRIFT_TIMESTAMPS_LITERAIS` | Timestamps literais em `AGENTS.md`/`README.md` | Substituir por ponteiros (`examples/AGENTS.md.example`) | Sim |
 | Seção `## Triagem Por Indice` ausente (8.g) | Roteamento para `xpz-index-triage` | Inserir bloco padrão no `AGENTS.md` local | Sim |
+| Regras de artefato do molde ausentes no `AGENTS.md` local (8.f.3) | Regras de `examples/AGENTS.md.example` sobre `.ps1` fora de `scripts\` e artefatos de rodada em `Temp` desta pasta | Propor o trecho faltante a partir do exemplo | Sim |
 | `INVENTORY_RECOMMENDED_MISSING` | Wrappers finos recomendados | Criar a partir dos `.example.ps1` | Sim |
 | Naming divergente em `ObjetosDaKbEmXml` (8.g2) | Diretórios com tipo real ≠ nome da pasta | Renome seguro com aprovacao | Sim |
 | Prefixo verbal defasado (8.f) | Nome local ≠ exemplo canonico (`Update-` vs `Rebuild-`, etc.) | Renome + atualizar referencias | Sim |
@@ -839,6 +840,8 @@ Pre-condicao obrigatória: confirmar que o passo 7b foi executado nesta sessao a
     - Rerodar a auditoria após a limpeza aprovada
 
 8.f.2 Quando `Test-*KbSetupAudit.ps1` emitir `INVENTORY_RECOMMENDED_MISSING`, o agente deve tratar o sinal como recomendacao de ergonomia operacional, não como falha estrutural. Oferecer criar os wrappers listados a partir dos `.example.ps1` da própria skill quando o usuário quiser reduzir comandos compostos e entradas ad hoc de allowlist; se o usuário adiar, registrar a recomendacao no handoff sem rebaixar o estado operacional.
+
+8.f.3 Sempre que a auditoria sair com `AUDIT_REQUIRED` por mudança de assinatura, comparar as regras de artefato de `examples/AGENTS.md.example` com o `AGENTS.md` local. As regras são: (a) nenhum `.ps1` fora de `scripts\` desta pasta; (b) artefatos de rodada só em `Temp\` desta própria pasta; (c) nenhum launcher de uso único; (d) parar e perguntar quando nenhum wrapper cobrir a tarefa; (e) para build completo, usar `scripts\Start-<NomeKb>KbBuildAll.ps1` quando existir. Esta comparação é leitura e julgamento do agente, não script. Se alguma regra faltar, dizer ao usuário "o AGENTS.md local não tem a regra X do molde", oferecer o trecho do exemplo e aguardar aprovação explícita antes de gravar. Enquanto a regra faltar, não descrever a auditoria como "sem item pendente".
 
 8.g Para pastas que adotam `KbIntelligence`: verificar se o `AGENTS.md` local contem a seção `## Triagem Por Indice` com roteamento explicito para `xpz-index-triage`. Se a seção estiver ausente:
     - O agente deve evidenciar a ausencia ao usuário: "O AGENTS.md não tem a seção de triagem por índice — tarefas de existencia/localizacao/impacto podem ser roteadas para `nexa` em vez de `xpz-index-triage`, furando o gate."
