@@ -38,7 +38,7 @@ Regras de artefato desta pasta:
 - Artefatos de rodada (logs, JSON, `.msbuild`) só em `Temp\` desta pasta.
 - Se nenhum wrapper de `scripts\` cobrir a tarefa, parar e perguntar ao usuário antes de criar
   qualquer `.ps1`.
-- Para build completo, usar o wrapper local `scripts\Start-<NomeKb>KbBuildAll.ps1`, quando existir.
+- Para build completo, seguir a rota definida nesta seção (motor `Invoke-GeneXusKbBuildAll.ps1` ou wrapper local `scripts\Start-<NomeKb>KbBuildAll.ps1`). Sem definição, usar o motor com `-ParallelKbRoot`.
 
 ## Estrutura funcional da pasta paralela da KB
 
