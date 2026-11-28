@@ -248,3 +248,24 @@ Origem: frente de 2026-11-28 em `xpz-msbuild-build`, do plano v1 ao v5, com quat
 
 - `aa823b4` — Corrige citação de argumentos nos lançadores MSBuild e captura de build.
 - `9d0465d` — Registra triagem de enumeração, invariante do launcher e CHANGELOG da frente de citação.
+
+## Move a pasta da rodada MSBuild para a pasta paralela com -ParallelKbRoot — 2026-11-28
+
+Origem: frente de 2026-11-28 em `xpz-msbuild-build` e `xpz-kb-parallel-setup`, do plano v1 ao v10. Plano final em `Temp/revisao-por-pares/20261128-plano-v10/`, com triagem das versões v8 e v9 e gate da Frente A em `gate-frente-a.md`.
+
+**Escopo entregue.** Com `-ParallelKbRoot` válido, a pasta da rodada de BuildAll, SpecifyGenerate, Export, Import, ImportPreview e do launcher desacoplado vai para `<ParallelKbRoot>\Temp\xpz-msbuild-build` (build) ou `<ParallelKbRoot>\Temp\xpz-msbuild-import-export` (import/export). Função `Get-GeneXusMsBuildArtifactBaseDirectory` em `GeneXusMsBuildLogPathSupport.ps1`. Sem o parâmetro, nada muda. Molde opcional `Start-KbBuildAll.example.ps1` na skill de setup, com regra de artefato no `AGENTS.md.example` e passo 8.f.3 na SKILL.
+
+**Breaking.** Raiz inexistente, sob `Program Files (x86)` ou arquivo bloqueia com exit 46 e causa `parallel-kb-root-invalid`. Muda casos antes com exit 35, sucesso ou 47, conforme o CHANGELOG. Em BuildAll e SpecifyGenerate, raiz inexistente já bloqueava antes, pelo gate de metadado. Reassinatura única das pastas paralelas existentes.
+
+**Validação.** Self-tests de build, SpecifyGenerate, pós-build, auditoria, contexto ativo (Export, Import e ImportPreview, com raiz inválida e válida), contrato do launcher e base da pasta passaram. Smoke de Export, Import e desacoplado com raiz inexistente saiu com 46 sem criar pasta. Teste real de setup na pasta paralela `Gx_FabricaBrasil`: assinatura regravada, `AGENTS.md` com as regras de artefato, wrapper criado. O wrapper não foi testado com build.
+
+**Fora do escopo.** `Test-GeneXusKbConsistency` (sem `-ParallelKbRoot`). Token `INVENTORY_LOCATION_ADVISORY` (registrado no 999). Limpeza dos artefatos antigos em `Temp`. Permissões do harness. Teste de paridade por AST foi substituído por função única.
+
+**Pendências.** Commit `9246d253` na KB `Gx_FabricaBrasil` com linha `EOF` sobrando na mensagem; correção de mensagem, se quiser, fica a cargo da pasta paralela.
+
+### Rastreabilidade
+
+- `2a4072e` — Move a pasta da rodada MSBuild para a pasta paralela com -ParallelKbRoot.
+- `dd97050` — Adiciona o molde opcional Start-KbBuildAll na skill de setup.
+- `e53af42` — Cobre a raiz paralela invalida no E2E de Export, Import e ImportPreview.
+- `37372b4` — Compara regras de artefato do AGENTS local com o molde na auditoria de setup.
