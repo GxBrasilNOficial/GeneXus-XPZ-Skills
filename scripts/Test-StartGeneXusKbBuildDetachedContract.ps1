@@ -214,6 +214,21 @@ try {
     Assert-That (($null -ne $launchObj) -and ($launchObj.started -eq $false)) 'launch Program Files: started=false (tarefa nao registrada)'
     Assert-That (-not (Test-Path -LiteralPath $unsafeWork -PathType Container)) 'launch Program Files: nao criou diretorio sob Program Files'
 
+    # --- 4b) -ParallelKbRoot inexistente -> 46 com causeId, sem criar diretorio, artifactBaseDir nulo (plano v10, D5)
+    $missingParallelRoot = Join-Path $workRoot 'raiz-paralela-inexistente'
+    $wdMissing = Join-Path $missingParallelRoot 'Temp\wd'
+    $logMissing = Join-Path $missingParallelRoot 'Temp\x\log.json'
+    $outMissing = & pwsh -NoProfile -File $scriptPath -KbPath 'C:\KBs\NaoImporta' -WorkingDirectory $wdMissing -LogPath $logMissing -ParallelKbRoot $missingParallelRoot 2>&1
+    $codeMissing = $LASTEXITCODE
+    $missingObj = $null
+    try { $missingObj = ($outMissing | Out-String | ConvertFrom-Json) } catch { $missingObj = $null }
+    Assert-That ($codeMissing -eq 46) "parallel root ausente: exit 46 (obtido: $codeMissing)"
+    Assert-That (($null -ne $missingObj) -and ($missingObj.causeId -eq 'parallel-kb-root-invalid')) 'parallel root ausente: causeId parallel-kb-root-invalid'
+    Assert-That (($null -ne $missingObj) -and ($null -eq $missingObj.artifactBaseDir)) 'parallel root ausente: artifactBaseDir nulo'
+    Assert-That (($null -ne $missingObj) -and ($missingObj.started -eq $false)) 'parallel root ausente: started=false'
+    Assert-That (-not (Test-Path -LiteralPath $missingParallelRoot)) 'parallel root ausente: nao criou a raiz'
+    Assert-That (-not (Test-Path -LiteralPath $wdMissing)) 'parallel root ausente: nao criou WorkingDirectory'
+
     # --- 5) WorkingDirectory e artefatos sob Temp de pasta paralela, com espaco no caminho ---
     $parallelTemp = Join-Path $workRoot 'Parallel Kb\Temp\xpz-build-contrato'
     New-Item -ItemType Directory -Path $parallelTemp -Force | Out-Null

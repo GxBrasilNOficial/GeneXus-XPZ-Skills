@@ -188,7 +188,7 @@ Do NOT use esta skill para:
   (`pos-build/registro` e `pos-build/base`). A auditoria lê também qualquer outro JSON de build
   em `Temp\` da pasta paralela, inclusive em subpastas, como um `-LogPath` apontado para lá; um
   `-LogPath` fora dele e os logs brutos no `Temp\` do repositório do motor não são vistos por
-  ela. `-KbMetadataPath` sozinho não grava a cópia.
+  ela. `-KbMetadataPath` sozinho não grava a cópia. Com `-ParallelKbRoot` válido, a pasta da rodada (`buildall.msbuild`, logs do MSBuild e `probe-stage.json`) também fica em `<ParallelKbRoot>\Temp\xpz-msbuild-build\`; import e export usam `<ParallelKbRoot>\Temp\xpz-msbuild-import-export\`. Com `-ParallelKbRoot` inexistente, sob `Program Files (x86)` ou apontando para arquivo, o wrapper bloqueia com exit 46 e `causeId` `parallel-kb-root-invalid`, antes de criar qualquer pasta da rodada.
   Falha na gravação vira aviso e `artifacts.ParallelKbDiagnosticCopyError`, sem mudar o status.
   A cópia também é gravada, como melhor esforço, nos JSONs de recuperação e de falha padrão. Eles
   não entram na avaliação da auditoria, que só avisa na evidência quando o build mais novo não
@@ -858,10 +858,12 @@ $dirsBefore   = @([System.IO.Directory]::GetDirectories($artifactBase))
 O script cria um dir com GUID aleatório em `$artifactBase`. Capturar a lista imediatamente
 antes do lançamento (Passo 3, no mesmo comando) permite identificar o dir novo por diferença.
 
-`$artifactBase` é o `Temp` do repositório do motor, por desenho: `Invoke-GeneXusKbBuildAll.ps1`
-(`New-ArtifactDirectory`) grava ali o `buildall.msbuild`, o `msbuild.stdout.log` e o
+Sem `-ParallelKbRoot`, `$artifactBase` é o `Temp` do repositório do motor: o `New-ArtifactDirectory`
+do `Invoke-GeneXusKbBuildAll.ps1` grava ali o `buildall.msbuild`, o `msbuild.stdout.log` e o
 `msbuild.stderr.log`, mesmo quando `-WorkingDirectory` aponta para a pasta paralela. Com
-`-ParallelKbRoot`, a cópia do diagnóstico para auditoria vai para `<ParallelKbRoot>\Temp\xpz-msbuild-build\`.
+`-ParallelKbRoot` válido, a pasta da rodada vai para `<ParallelKbRoot>\Temp\xpz-msbuild-build\`, e a
+cópia do diagnóstico para auditoria fica na raiz dessa pasta. Nesse caso, use o caminho da pasta
+paralela como `$artifactBase`.
 Não há limpeza automática desse diretório: a limpeza é manual.
 
 Nos exemplos desta skill, `C:\Dev\Knowledge\GeneXus-XPZ-Skills` é a raiz de instalação. Substitua

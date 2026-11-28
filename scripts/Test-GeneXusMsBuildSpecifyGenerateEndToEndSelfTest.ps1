@@ -40,7 +40,10 @@ function Remove-WrapperArtifactDirectory {
     $resolvedAllowedRoot = [System.IO.Path]::GetFullPath($allowedRoot).TrimEnd('\\')
     $relative = [System.IO.Path]::GetRelativePath($resolvedAllowedRoot, $resolvedArtifactDirectory)
 
-    if ($relative -match '^(\.\.|$)' -or (Split-Path -Leaf $resolvedArtifactDirectory) -notmatch '^gx-specifygenerate-[0-9a-f]{32}$') {
+    # Aceita tambem a raiz paralela da fixture (<testRoot>\...\Temp\xpz-msbuild-build), e so ela.
+    $fixtureRelative = if ($script:testRoot) { [System.IO.Path]::GetRelativePath([System.IO.Path]::GetFullPath($script:testRoot), $resolvedArtifactDirectory) } else { '..' }
+    $inFixtureParallelRoot = ($fixtureRelative -notmatch '^(\.\.|$)') -and ((Split-Path -Parent $resolvedArtifactDirectory) -like '*\Temp\xpz-msbuild-build')
+    if ((($relative -match '^(\.\.|$)') -and (-not $inFixtureParallelRoot)) -or (Split-Path -Leaf $resolvedArtifactDirectory) -notmatch '^gx-specifygenerate-[0-9a-f]{32}$') {
         throw "Recusa de limpeza fora do artefato SpecifyGenerate do self-test: $resolvedArtifactDirectory"
     }
 

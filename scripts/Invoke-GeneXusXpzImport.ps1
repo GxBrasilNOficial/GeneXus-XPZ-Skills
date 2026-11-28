@@ -21,7 +21,7 @@ padrão GeneXus), `.xml` ou `.import_file.xml` (envelope GeneXus com raiz
 validado externamente por `Test-GeneXusImportFileEnvelope.ps1`.
 
 .PARAMETER WorkingDirectory
-Diretório de trabalho para artefatos temporários desta execução.
+Diretório de trabalho desta execução: validado e criado pelo probe e registrado como metadado. Não define onde ficam os artefatos da rodada (ver -ParallelKbRoot).
 
 .PARAMETER LogPath
 Caminho completo do log JSON desta execução.
@@ -86,7 +86,7 @@ Segundos sem nova linha no log antes de o watcher emitir alerta de silêncio. Pa
 Intervalo válido: 30-3600.
 
 .PARAMETER ParallelKbRoot
-Raiz da pasta paralela da KB (onde existem ObjetosDaKbEmXml e KbIntelligence).
+Raiz da pasta paralela da KB (onde existem ObjetosDaKbEmXml e KbIntelligence). Define a pasta da rodada: <ParallelKbRoot>\Temp\xpz-msbuild-import-export\. Inexistente, sob Program Files (x86) ou arquivo: exit 46, causeId parallel-kb-root-invalid.
 Obrigatório em import seletivo (-IncludeItems sem pacote amplo): resolve o SQLite do índice.
 
 .PARAMETER IndexPath
@@ -375,12 +375,9 @@ function Escape-Xml {
 }
 
 function New-ArtifactDirectory {
-    $scriptDirectory = Split-Path -Parent $PSCommandPath
-    $repositoryRoot = Split-Path -Parent $scriptDirectory
-    $tempRoot = Join-Path $repositoryRoot 'Temp'
-    $baseDirectory = Join-Path $tempRoot 'xpz-msbuild-import-export'
-    [System.IO.Directory]::CreateDirectory($baseDirectory) | Out-Null
-    $artifactDirectory = Join-Path $baseDirectory ('gx-import-real-' + [System.Guid]::NewGuid().ToString('N'))
+    param([Parameter(Mandatory = $true)][string]$BaseDirectory)
+    [System.IO.Directory]::CreateDirectory($BaseDirectory) | Out-Null
+    $artifactDirectory = Join-Path $BaseDirectory ('gx-import-real-' + [System.Guid]::NewGuid().ToString('N'))
     [System.IO.Directory]::CreateDirectory($artifactDirectory) | Out-Null
     return $artifactDirectory
 }
@@ -775,7 +772,12 @@ try {
         Add-StrategyTrace -Message 'VerboseLog habilitado para detalhamento adicional da importação real.'
     }
 
-    $artifactDirectory = New-ArtifactDirectory
+    $artifactBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) -Family 'import-export'
+    if ($artifactBase.rejected) {
+        Write-Output (New-GeneXusParallelKbRootBlockJson -WrapperName 'Invoke-GeneXusXpzImport.ps1' -ParallelKbRoot $ParallelKbRoot -Reason $artifactBase.reason)
+        exit 46
+    }
+    $artifactDirectory = New-ArtifactDirectory -BaseDirectory $artifactBase.baseDirectory
     $probeLogPath = Join-Path $artifactDirectory 'probe-stage.json'
     $script:TimingLog['probeStart'] = Get-GeneXusMsBuildNowIso
     $probeStage = Invoke-ProbeStage -ProbeLogPath $probeLogPath

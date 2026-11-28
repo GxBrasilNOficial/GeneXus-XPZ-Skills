@@ -305,6 +305,19 @@
           "jsonHints": ["stage", "blockingReasons", "resolvedPaths"]
         },
         {
+          "id": "parallel-kb-root-invalid",
+          "condition": "-ParallelKbRoot informado nao e diretorio existente, esta sob Program Files (x86) ou aponta para arquivo. Bloqueio antes de criar qualquer diretorio da rodada; o launcher desacoplado emite o mesmo causeId.",
+          "wrappers": [
+            "Invoke-GeneXusKbBuildAll.ps1",
+            "Invoke-GeneXusKbSpecifyGenerate.ps1",
+            "Invoke-GeneXusXpzExport.ps1",
+            "Invoke-GeneXusXpzImport.ps1",
+            "Test-GeneXusXpzImportPreview.ps1",
+            "Start-GeneXusKbBuildDetached.ps1"
+          ],
+          "jsonHints": ["causeId", "stage", "blockingReasons", "resolvedPaths.ParallelKbRoot"]
+        },
+        {
           "id": "msbuild-concorrente-mesma-kb",
           "condition": "Preflight msBuildConcurrency confirmou MSBuild.exe em execucao para a mesma KB.",
           "wrappers": [

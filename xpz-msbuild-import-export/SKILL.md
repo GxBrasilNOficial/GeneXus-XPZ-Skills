@@ -88,6 +88,7 @@ Do NOT use esta skill para:
 - Garantir que logs, temporários, `.msbuild` e artefatos sejam gerados fora de `C:\Program Files (x86)`
 - Permitir auto-criação apenas do `WorkingDirectory` explicitamente informado, depois de validado como seguro e fora das áreas proibidas
 - Preferir `Temp` como destino de artefatos efêmeros de execução e manter `scripts` como pasta de wrappers permanentes
+- Com `-ParallelKbRoot` válido, a pasta da rodada de Export, Import e ImportPreview fica em `<ParallelKbRoot>\Temp\xpz-msbuild-import-export\`; sem ele, no `Temp` do repositório do motor. Com `-ParallelKbRoot` inexistente, sob `Program Files (x86)` ou apontando para arquivo, o wrapper bloqueia com exit 46 e `causeId` `parallel-kb-root-invalid`, antes de criar a pasta da rodada.
 - Distinguir claramente:
   - sucesso operacional da chamada
   - efeito funcional observado depois no GeneXus

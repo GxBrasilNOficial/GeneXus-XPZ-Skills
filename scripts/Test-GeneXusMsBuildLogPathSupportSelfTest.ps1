@@ -13,6 +13,7 @@ if (-not (Test-Path -LiteralPath $utf8NoBomEncodingSupportPath -PathType Leaf)) 
 . $utf8NoBomEncodingSupportPath
 
 $supportPath = Join-Path $PSScriptRoot 'GeneXusMsBuildLogPathSupport.ps1'
+# (casos da base de artefatos, plano v10 D5/D9, no fim deste arquivo)
 if (-not (Test-Path -LiteralPath $supportPath -PathType Leaf)) {
     throw "GeneXusMsBuildLogPathSupport.ps1 nao encontrado: $supportPath"
 }
@@ -84,6 +85,39 @@ try {
     Assert-Equal -Expected 'Invoke-GeneXusKbBuildAll.ps1' -Actual $parsed.wrapper -Message 'Bloco deveria ecoar o wrapper.'
     Assert-Equal -Expected $existingDirectory -Actual $parsed.resolvedPaths.LogPath -Message 'Bloco deveria carregar o LogPath resolvido.'
     Assert-True -Condition (@($parsed.blockingReasons).Count -ge 1) -Message 'Bloco deveria ter blockingReasons nao vazio.'
+
+    # --- Base da pasta da rodada (plano v10, D1, D4, D5, D9) ---
+    $repoRootFixture = Join-Path $tempRoot 'repo'
+    $validParallel = Join-Path $tempRoot 'parallel-valid'
+    New-Item -ItemType Directory -Path $validParallel -Force | Out-Null
+    $fileParallel = Join-Path $tempRoot 'arquivo-no-lugar-de-raiz.txt'
+    [System.IO.File]::WriteAllText($fileParallel, 'x')
+
+    $noParallel = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot '' -RepositoryRoot $repoRootFixture -Family 'build'
+    Assert-Equal -Expected (Join-Path (Join-Path $repoRootFixture 'Temp') 'xpz-msbuild-build') -Actual $noParallel.baseDirectory -Message 'Sem ParallelKbRoot, a base deve ser o Temp do repositorio (build).'
+    Assert-True -Condition (-not $noParallel.rejected) -Message 'Sem ParallelKbRoot nao deve bloquear.'
+
+    $importBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $validParallel -RepositoryRoot $repoRootFixture -Family 'import-export'
+    Assert-Equal -Expected (Join-Path (Join-Path $validParallel 'Temp') 'xpz-msbuild-import-export') -Actual $importBase.baseDirectory -Message 'Com raiz valida, import-export deve ir para <raiz>\Temp\xpz-msbuild-import-export.'
+    Assert-True -Condition (-not $importBase.rejected) -Message 'Raiz valida nao deve bloquear.'
+    Assert-True -Condition (-not (Test-Path -LiteralPath (Join-Path $validParallel 'Temp'))) -Message 'A funcao nao deve criar diretorio.'
+
+    $missingRejected = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot (Join-Path $tempRoot 'nao-existe') -RepositoryRoot $repoRootFixture -Family 'build'
+    Assert-True -Condition $missingRejected.rejected -Message 'Raiz inexistente deve bloquear.'
+
+    $fileRejected = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $fileParallel -RepositoryRoot $repoRootFixture -Family 'build'
+    Assert-True -Condition $fileRejected.rejected -Message 'Raiz que e arquivo deve bloquear.'
+
+    $pfX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+    if (-not [string]::IsNullOrWhiteSpace($pfX86)) {
+        $pfRejected = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $pfX86 -RepositoryRoot $repoRootFixture -Family 'build'
+        Assert-True -Condition $pfRejected.rejected -Message 'Raiz sob Program Files (x86) deve bloquear.'
+    }
+
+    $blockJson = New-GeneXusParallelKbRootBlockJson -WrapperName 'Teste.ps1' -ParallelKbRoot 'C:\x' -Reason 'motivo'
+    $blockParsed = $blockJson | ConvertFrom-Json
+    Assert-Equal -Expected 46 -Actual $blockParsed.exitCode -Message 'Bloco de raiz invalida deve trazer exitCode 46.'
+    Assert-Equal -Expected 'parallel-kb-root-invalid' -Actual $blockParsed.causeId -Message 'Bloco de raiz invalida deve trazer causeId.'
 
     Write-Output 'GENEXUS_MSBUILD_LOGPATH_SUPPORT_SELFTEST_OK'
 }

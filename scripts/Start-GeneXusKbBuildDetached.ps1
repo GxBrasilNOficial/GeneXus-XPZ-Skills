@@ -126,7 +126,7 @@ Switch repassado ao wrapper.
 Repassado ao wrapper. Segundos máximos de espera pelo MSBuild dentro do wrapper.
 
 .PARAMETER ParallelKbRoot
-Repassado ao wrapper quando informado.
+Repassado ao wrapper quando informado. Define a pasta da rodada (<ParallelKbRoot>\Temp\xpz-msbuild-build\). Inexistente, sob Program Files (x86) ou arquivo: exit 46, causeId parallel-kb-root-invalid, sem criar diretório e sem tarefa agendada.
 
 .PARAMETER KbMetadataPath
 Repassado ao wrapper quando informado.
@@ -414,13 +414,19 @@ if ([string]::IsNullOrWhiteSpace($SentinelPath)) {
     $resolvedSentinelPath = Get-FullPathSafe -PathValue $SentinelPath
 }
 
+# Base da pasta da rodada (plano v10, D1 e D5). Com -ParallelKbRoot inválida, fica nula:
+# o launcher não usa a base porque bloqueia antes de criar qualquer diretório.
+$artifactBaseInfo = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent $scriptDirectory) -Family 'build'
+$artifactBaseDirValue = if ($artifactBaseInfo.rejected) { $null } else { $artifactBaseInfo.baseDirectory }
+
 function Write-LaunchResult {
     param(
         [string]$Status,
         [string]$Summary,
         [int]$ExitCodeValue,
         [bool]$Started,
-        [string]$TaskName
+        [string]$TaskName,
+        [string]$CauseId
     )
 
     $result = [ordered]@{
@@ -434,7 +440,8 @@ function Write-LaunchResult {
         logPath          = $resolvedLogPath
         buildScriptPath  = $buildScriptPath
         workingDirectory = $resolvedWorkingDir
-        artifactBaseDir  = (Join-Path (Split-Path -Parent $scriptDirectory) 'Temp\xpz-msbuild-build')
+        causeId          = $CauseId
+        artifactBaseDir  = $artifactBaseDirValue
         pollHint         = 'Aguarde combinando DOIS sinais, nunca só a sentinela: (a) sentinela em sentinelPath com { done: true } = conclusão normal, leia logPath com a ferramenta Read; (b) heartbeat da tarefa via Get-ScheduledTask -TaskName <taskName> — se a tarefa parou de executar (State != Running) ou sumiu E a sentinela continua ausente após uma curta margem de corrida, é FALHA ANÔMALA (kill/OOM/estouro de ExecutionTimeLimit antes de escrever a sentinela): leia error e stderrPath. Pollar só a existência da sentinela deixaria a espera presa para sempre num kill duro. O helper scripts/Wait-GeneXusKbBuildDetached.ps1 encapsula essa espera (sentinela-ou-heartbeat) com timeout. Para progresso ao vivo, ler o msbuild.stdout.log do artifact dir novo sob artifactBaseDir.'
         blockingReasons  = @($blockingReasons)
     }
@@ -460,6 +467,13 @@ if (Test-IsUnderProgramFilesX86 -PathValue $resolvedSentinelPath) {
 }
 if ($blockingReasons.Count -gt 0) {
     Write-LaunchResult -Status 'bloqueado por politica de seguranca' -Summary 'Caminho inseguro sob Program Files (x86). Use pasta fora de Program Files (x86), por exemplo <ParallelKbRoot>\Temp ou o Temp do repositório.' -ExitCodeValue 46 -Started $false -TaskName $null
+    exit 46
+}
+
+# D5: raiz paralela inválida bloqueia antes de qualquer criação de diretório (inclui o loop abaixo).
+if ($artifactBaseInfo.rejected) {
+    $blockingReasons.Add($artifactBaseInfo.reason)
+    Write-LaunchResult -Status 'bloqueado por raiz paralela invalida' -Summary $artifactBaseInfo.reason -ExitCodeValue 46 -Started $false -TaskName $null -CauseId 'parallel-kb-root-invalid'
     exit 46
 }
 
