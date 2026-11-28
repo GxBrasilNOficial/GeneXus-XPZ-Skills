@@ -239,6 +239,20 @@ try {
     Assert-True -Condition ($gamStdout.Diagnostic.exitCode -ne 48) -Message ("Ruido GAM isolado nao pode sair 48; recebeu {0}." -f $gamStdout.Diagnostic.exitCode)
     Assert-True -Condition ([string]$gamStdout.Diagnostic.stdoutFilteredNoise -match 'GAM\\Platforms') -Message 'A linha GAM deveria aparecer em stdoutFilteredNoise.'
 
+    # Controle negativo: erro real de compilacao no stdout, com msBuildExitCode 0, continua sendo Categoria B (exit 48).
+    # Forma reconhecida pelo reparse (Get-ErrorLines): "error :". Linhas no formato "error CSxxxx:" nao entram em buildErrors (comportamento atual, nao coberto aqui).
+    $realStdoutLine = "C:\Projeto\Foo.csproj(10,5): error : The name 'x' does not exist in the current context."
+    $realStdout = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'real-stdout-error') -StdErrLines @() -ContextLines @(
+        "echo The active environment is 'TestEnvironment'",
+        "echo The active environment is 'TestEnvironment'",
+        (ConvertTo-CmdEchoLine -Line $realStdoutLine)
+    )
+    $realArtifact = [string]$realStdout.Diagnostic.artifacts.MsBuildFilePath
+    $artifactDirectories.Add($realArtifact)
+
+    Assert-True -Condition ($realStdout.ExitCode -eq 48 -and $realStdout.Diagnostic.exitCode -eq 48) -Message ("Erro real no stdout deveria continuar sendo Categoria B (exit 48); recebeu {0}." -f $realStdout.ExitCode)
+    Assert-True -Condition ([bool]$realStdout.Diagnostic.msBuildCategoryBBlocked) -Message 'Erro real no stdout deveria marcar msBuildCategoryBBlocked.'
+
     $mixed = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'mixed') -StdErrLines @($noise, $noise, $noise, 'ERRO REAL: detalhe preservado')
     $mixedArtifact = [string]$mixed.Diagnostic.artifacts.MsBuildFilePath
     $artifactDirectories.Add($mixedArtifact)
