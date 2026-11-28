@@ -392,6 +392,22 @@ try {
     # Preview: Open SEM CaptureOutput (preservado).
     $previewOpen = [System.IO.File]::ReadAllText([string](Invoke-WrapperScenario -Wrapper 'Preview' -ScenarioRoot (Join-Path $testRoot 'preview-open') -StdOutCmdLines $decisiveLines).Diagnostic.artifacts.MsBuildFilePath)
     Assert-True -Condition ($previewOpen -match [regex]::Escape('<OpenKnowledgeBase Directory="$(KBPath)" />')) -Message '[Preview] OpenKnowledgeBase deve permanecer sem CaptureOutput.'
+
+    # --- Raiz paralela (plano v10, D5): inexistente -> exit 46 + causeId, sem criar a raiz nem a pasta da rodada.
+    $missingRootE2E = Join-Path $testRoot 'raiz-paralela-inexistente'
+    foreach ($wrapper in @('Export', 'Import', 'Preview')) {
+        $missingRun = Invoke-WrapperScenario -Wrapper $wrapper -ScenarioRoot (Join-Path $testRoot ("root-missing-" + $wrapper.ToLower())) -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $missingRootE2E }
+        Assert-True -Condition ($missingRun.ExitCode -eq 46) -Message ("[$wrapper] raiz paralela inexistente deve dar exit 46; recebeu {0}." -f $missingRun.ExitCode)
+        Assert-True -Condition ($missingRun.Diagnostic.causeId -eq 'parallel-kb-root-invalid') -Message ("[$wrapper] causeId deveria ser parallel-kb-root-invalid; recebeu '{0}'." -f $missingRun.Diagnostic.causeId)
+        Assert-True -Condition (-not (Test-Path -LiteralPath $missingRootE2E)) -Message "[$wrapper] nao deve criar a raiz paralela inexistente."
+    }
+
+    # Raiz valida: a pasta da rodada de import/preview/export fica em <raiz>\Temp\xpz-msbuild-import-export.
+    $validRootE2E = Join-Path $testRoot 'raiz-paralela-valida'
+    New-Item -ItemType Directory -Path $validRootE2E -Force | Out-Null
+    $validPreview = Invoke-WrapperScenario -Wrapper 'Preview' -ScenarioRoot (Join-Path $testRoot 'root-valid-preview') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E }
+    $expectedFamilyRoot = Join-Path (Join-Path $validRootE2E 'Temp') 'xpz-msbuild-import-export'
+    Assert-True -Condition ([string]$validPreview.Diagnostic.artifacts.MsBuildFilePath -like ($expectedFamilyRoot + '\gx-import-preview-*')) -Message ("[Preview] com raiz valida, o .msbuild deve ficar em {0}; recebeu '{1}'." -f $expectedFamilyRoot, $validPreview.Diagnostic.artifacts.MsBuildFilePath)
 }
 finally {
     if (Test-Path -LiteralPath $testRoot -PathType Container) {
