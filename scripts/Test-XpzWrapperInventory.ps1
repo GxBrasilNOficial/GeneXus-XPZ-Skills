@@ -268,6 +268,7 @@ $optionalBaseNames = New-Object 'System.Collections.Generic.HashSet[string]' ([S
 [void]$optionalBaseNames.Add('Notify-TaskComplete')
 [void]$optionalBaseNames.Add('Resolve-KbIdentity')
 [void]$optionalBaseNames.Add('Resolve-KbGeneratedCsPath')
+[void]$optionalBaseNames.Add('Start-KbBuildAll')
 $requiresVersionExemptBaseNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 [void]$requiresVersionExemptBaseNames.Add('Test-KbPowerShellRuntime')
 

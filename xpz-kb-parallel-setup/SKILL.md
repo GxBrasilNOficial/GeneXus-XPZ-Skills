@@ -574,6 +574,13 @@ Referencia rápida para decidir o peso operacional da ausencia de cada wrapper. 
 
 ---
 
+### Wrapper de build completo (`Start-<NomeKb>KbBuildAll.ps1`, opcional)
+
+- Molde: `examples/Start-KbBuildAll.example.ps1`. Repassa ao motor `Invoke-GeneXusKbBuildAll.ps1` sempre com `-ParallelKbRoot`, e a rodada vai para `<ParallelKbRoot>\Temp\xpz-msbuild-build\`.
+- Intenção: quando o usuário pedir build completo a partir da pasta paralela, copiar o molde para `scripts\Start-<NomeKb>KbBuildAll.ps1` (nome com o prefixo da KB), ajustar `-SharedSkillsRoot` ao caminho local do repositório `GeneXus-XPZ-Skills` e executar só esse wrapper local. Nunca criar launcher auxiliar.
+- Opcional: a ausência do wrapper não é pendência do inventário (`$optionalBaseNames`). Escopo mínimo: para `-FailIfReorg`, `-DoNotExecuteReorg`, `-ForceRebuild`, watcher ou modo desacoplado, o agente chama o motor diretamente, sempre com `-ParallelKbRoot`.
+- Efeito na assinatura: a presença do molde em `examples\` muda a assinatura do contrato de setup. Depois de copiar ou atualizar o molde, executar a auditoria de setup e gravar o timestamp pelo procedimento desta skill; não é "até copiar o wrapper".
+
 ## GATE DE COMPATIBILIDADE OPERACIONAL
 
 Antes de trabalho substantivo em uma pasta paralela da KB que declare uso de `KbIntelligence`, validar quatro camadas na ordem exata executada pelo `Test-*KbIndexGate.ps1`:

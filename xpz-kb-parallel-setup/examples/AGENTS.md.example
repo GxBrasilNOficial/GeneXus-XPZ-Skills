@@ -27,7 +27,18 @@ GeneXus autorizadas pelo usuário. Em toda chamada de `Invoke-GeneXusKbBuildAll.
 pasta. Sem ele e sem `-KbMetadataPath`, o registro de eventos pós-build não é consultado e o
 wrapper avisa. Só com `-ParallelKbRoot` o wrapper grava também uma cópia do diagnóstico em
 `Temp\xpz-msbuild-build\`, que é o caminho garantido para a auditoria de setup achar o build
-mais recente.
+mais recente. Com `-ParallelKbRoot`, a pasta da rodada também fica em `Temp\xpz-msbuild-build\`
+(import e export em `Temp\xpz-msbuild-import-export\`); assim o build não grava nada no `Temp`
+da skill.
+
+Regras de artefato desta pasta:
+
+- Nenhum `.ps1` fora de `scripts\` desta pasta. Não criar launcher de uso único, nem no `Temp`
+  desta pasta, nem no `Temp` da skill, nem em outra pasta.
+- Artefatos de rodada (logs, JSON, `.msbuild`) só em `Temp\` desta pasta.
+- Se nenhum wrapper de `scripts\` cobrir a tarefa, parar e perguntar ao usuário antes de criar
+  qualquer `.ps1`.
+- Para build completo, usar o wrapper local `scripts\Start-<NomeKb>KbBuildAll.ps1`, quando existir.
 
 ## Estrutura funcional da pasta paralela da KB
 
