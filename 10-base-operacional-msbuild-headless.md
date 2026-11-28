@@ -435,6 +435,7 @@ Motivação:
 Consequência prática:
 
 - o `WorkingDirectory` do `Start-Process` não deve ser confundido com o parâmetro `-WorkingDirectory` dos wrappers (que é o diretório informado pelo chamador para artefatos e log)
+- o parâmetro `-WorkingDirectory` do wrapper não move os artefatos internos do motor: `buildall.msbuild`, `msbuild.stdout.log` e `msbuild.stderr.log` ficam no `Temp` do repositório do motor; o chamador encontra o diagnóstico em `-LogPath` e, com `-ParallelKbRoot`, em `<ParallelKbRoot>\Temp\xpz-msbuild-build\` (ver `xpz-msbuild-build`, Passo 2)
 - não alterar esse padrão sem evidência empírica concreta de falha causada por ele
 
 ### Flags MSBuild: /nodeReuse:false, /m e Verbosidade

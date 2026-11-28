@@ -11,7 +11,7 @@ posiciona versão e Environment quando informados, executa a task Export com
 parâmetros explícitos e fecha a KB. O script não executa importação.
 
 .EXAMPLE
-pwsh -NoProfile -File scripts/Invoke-GeneXusXpzExport.ps1 -KbPath "C:\GxModels\MinhaKb" -XpzPath "C:\Temp\wpObjeto.xpz" -WorkingDirectory "C:\Temp\gx-export" -LogPath "C:\Temp\gx-export\export.json" -ObjectList "WebPanel:wpObjeto" -ParallelKbRoot "C:\Dev\Prod\MinhaKbParalela" -DependencyType "None" -ReferenceType "None"
+pwsh -NoProfile -File scripts/Invoke-GeneXusXpzExport.ps1 -KbPath "C:\GxModels\MinhaKb" -XpzPath "<pasta-de-trabalho>\wpObjeto.xpz" -WorkingDirectory "<pasta-de-trabalho>\gx-export" -LogPath "<pasta-de-trabalho>\gx-export\export.json" -ObjectList "WebPanel:wpObjeto" -ParallelKbRoot "C:\Dev\Prod\MinhaKbParalela" -DependencyType "None" -ReferenceType "None"
 
 Exportação seletiva/cirúrgica de um objeto. Use DependencyType=None e
 ReferenceType=None quando a intenção for gerar pacote contendo somente os
@@ -639,7 +639,7 @@ function Invoke-MsBuildFile {
     )
 
     Add-StrategyTrace -Message ('MSBuild acionado com alvo Run em: {0}' -f $MsBuildFilePath)
-    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $MsBuildFilePath) -RedirectStandardOutput $StdOutPath -RedirectStandardError $StdErrPath -NoNewWindow -PassThru -Wait
+    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $arguments) -WorkingDirectory (Split-Path -Parent $MsBuildFilePath) -RedirectStandardOutput $StdOutPath -RedirectStandardError $StdErrPath -NoNewWindow -PassThru -Wait
     return $process.ExitCode
 }
 

@@ -459,7 +459,7 @@ if (Test-IsUnderProgramFilesX86 -PathValue $resolvedSentinelPath) {
     $blockingReasons.Add("SentinelPath sob Program Files (x86), tratado como somente leitura: $resolvedSentinelPath")
 }
 if ($blockingReasons.Count -gt 0) {
-    Write-LaunchResult -Status 'bloqueado por politica de seguranca' -Summary 'Caminho inseguro sob Program Files (x86). Use pasta sob o repositório (ex.: Temp\).' -ExitCodeValue 46 -Started $false -TaskName $null
+    Write-LaunchResult -Status 'bloqueado por politica de seguranca' -Summary 'Caminho inseguro sob Program Files (x86). Use pasta fora de Program Files (x86), por exemplo <ParallelKbRoot>\Temp ou o Temp do repositório.' -ExitCodeValue 46 -Started $false -TaskName $null
     exit 46
 }
 

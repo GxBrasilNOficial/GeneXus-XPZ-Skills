@@ -553,7 +553,7 @@ function Invoke-MsBuildFile {
     )
 
     Add-StrategyTrace -Message ('MSBuild acionado com alvo Run em: {0}' -f $MsBuildFilePath)
-    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $MsBuildFilePath) -RedirectStandardOutput $StdOutPath -RedirectStandardError $StdErrPath -NoNewWindow -PassThru
+    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $arguments) -WorkingDirectory (Split-Path -Parent $MsBuildFilePath) -RedirectStandardOutput $StdOutPath -RedirectStandardError $StdErrPath -NoNewWindow -PassThru
 
     if ($TimeoutSeconds -gt 0) {
         $completed = $process.WaitForExit($TimeoutSeconds * 1000)

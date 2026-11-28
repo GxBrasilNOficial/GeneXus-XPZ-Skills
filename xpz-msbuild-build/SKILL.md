@@ -818,126 +818,188 @@ com `Watch-GeneXusMsBuildLog.ps1` em paralelo, sem bloquear a conversa com o usu
 
 ### Por que processo desanexado
 
-`Invoke-GeneXusKbBuildAll.ps1` usa `Start-Process` internamente para o MSBuild e
-`Wait-Process` para aguardar o resultado. Se chamado diretamente pelo agente via
-PowerShell tool, bloqueia o agente durante todo o build — que pode durar minutos.
-A solução é lançar o script como processo filho desanexado e usar `run_in_background: true`
-no `Wait-Process` externo, liberando o agente para conversar com o usuário enquanto
-o build corre.
+O comando lançador retorna logo, e o build segue enquanto o harness não encerrar a árvore de
+processos desse comando. A saída do processo é gravada direto em arquivo (Passo 3), e não em
+pipe: assim o build não depende do agente continuar lendo a saída. Builds que podem passar de
+10 minutos devem usar o modo desacoplado (seção própria, adiante).
+
+Todos os passos de 1 a 6 devem estar no **mesmo comando** (`run_in_background: true` quando a
+espera for longa). O estado (variáveis e `$buildProc`) não persiste entre chamadas; para
+recuperar o processo em outro comando, use `build.pid` (Passo 6).
 
 ### Passo 1 — Preparar pastas e caminhos
 
 ```powershell
-$testDir    = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-<nome-descritivo>"
+$testDir    = "<ParallelKbRoot>\Temp\xpz-build-<nome-descritivo>-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 New-Item -Path $testDir -ItemType Directory -Force | Out-Null
 
 $monitorLog  = "$testDir\monitor.log"
 $buildLog    = "$testDir\build-all.log"
 $buildStdout = "$testDir\build-proc-stdout.txt"
 $buildStderr = "$testDir\build-proc-stderr.txt"
+$buildPid    = "$testDir\build.pid"
 ```
 
-- `$testDir` fica sob `Temp\` do repositório da skill — processos filhos têm permissão de escrita aqui.
-- Nunca usar `C:\Temp\` ou pastas fora do repositório — processos desanexados não têm acesso.
-- Escolher um nome descritivo que identifique o build (ex.: `xpz-build-20260508-pos-import`).
+- `$testDir` é **único por rodada** (data, hora e um GUID). Nunca reutilize um `$testDir`: o
+  redirecionamento trunca os arquivos na abertura e apagaria a evidência da rodada anterior.
+- Quando o build usar `-ParallelKbRoot` (pasta paralela de KB em uso), `$testDir` fica em
+  `<ParallelKbRoot>\Temp\...`, que é a área de temporários dessa pasta (ver `xpz-kb-parallel-setup`).
+  Sem pasta paralela em uso, use `Temp\` do repositório da skill.
+- Evite `C:\Temp\`: é uma raiz compartilhada da máquina, sem dono por rodada.
 
 ### Passo 2 — Capturar dirs existentes antes de iniciar
 
 ```powershell
 $artifactBase = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-msbuild-build"
+New-Item -ItemType Directory -Path $artifactBase -Force | Out-Null
 $dirsBefore   = @([System.IO.Directory]::GetDirectories($artifactBase))
 ```
 
-O script cria um dir com GUID aleatório em `$artifactBase`. Capturar a lista antes
-do início permite identificar o dir novo por diferença — sem depender de timestamp.
+O script cria um dir com GUID aleatório em `$artifactBase`. Capturar a lista imediatamente
+antes do lançamento (Passo 3, no mesmo comando) permite identificar o dir novo por diferença.
 
-### Passo 3 — Iniciar o build como processo desanexado
+`$artifactBase` é o `Temp` do repositório do motor, por desenho: `Invoke-GeneXusKbBuildAll.ps1`
+(`New-ArtifactDirectory`) grava ali o `buildall.msbuild`, o `msbuild.stdout.log` e o
+`msbuild.stderr.log`, mesmo quando `-WorkingDirectory` aponta para a pasta paralela. Com
+`-ParallelKbRoot`, a cópia do diagnóstico para auditoria vai para `<ParallelKbRoot>\Temp\xpz-msbuild-build\`.
+Não há limpeza automática desse diretório: a limpeza é manual.
+
+Nos exemplos desta skill, `C:\Dev\Knowledge\GeneXus-XPZ-Skills` é a raiz de instalação. Substitua
+pela raiz real da skill em cada instalação.
+
+### Passo 3 — Lançar o build (captura em arquivo)
 
 ```powershell
-$scriptPath = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Invoke-GeneXusKbBuildAll.ps1"
+. 'C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\GeneXusMsBuildWatcherSupport.ps1'   # ConvertTo-GeneXusProcessArgumentLine
 
+$scriptPath = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Invoke-GeneXusKbBuildAll.ps1"
 $buildArgs = @(
     '-NonInteractive', '-NoProfile', '-File', $scriptPath,
-    '-KbPath',         'C:\KBs\<nome-da-kb>',
-    '-WorkingDirectory', $testDir,        # obrigatório — pasta já criada no passo 1
-    '-LogPath',          $buildLog,       # onde o JSON de resultado será gravado
-    '-MonitorLogPath',   $monitorLog,     # conecta com Watch para timing.phases
-    '-StartWatcher'                       # wrapper lança o watcher automaticamente
-    # adicionar '-AllowReorg', '-ConfirmReorg' apenas se reorg foi autorizada pelo usuário
+    '-KbPath', 'C:\KBs\<nome-da-kb>',
+    '-WorkingDirectory', $testDir,
+    '-LogPath', $buildLog,
+    '-MonitorLogPath', $monitorLog,
+    '-EnvironmentName', '<environment de validação>',   # obrigatório quando a KB tem mais de um environment
+    '-StartWatcher'
+    # '-ParallelKbRoot', '<raiz da pasta paralela>'   # só com pasta paralela em uso
+    # '-AllowReorg', '-ConfirmReorg'                  # só se reorg foi autorizada pelo usuário
 )
+$argLine = ConvertTo-GeneXusProcessArgumentLine -Arguments $buildArgs
 
-$buildProc = Start-Process pwsh -ArgumentList $buildArgs `
-    -RedirectStandardOutput $buildStdout `
-    -RedirectStandardError  $buildStderr `
-    -NoNewWindow -PassThru
+try {
+    $buildProc = Start-Process -FilePath 'pwsh' -ArgumentList $argLine `
+        -RedirectStandardOutput $buildStdout -RedirectStandardError $buildStderr `
+        -NoNewWindow -PassThru -ErrorAction Stop
+} catch {
+    Write-Host "FALHA AO LANCAR: $($_.Exception.Message)"
+    return
+}
+$null = $buildProc.Handle    # mantém ExitCode acessível na mesma chamada
+[pscustomobject]@{
+    pid               = $buildProc.Id
+    startTimeUtcTicks = $buildProc.StartTime.ToUniversalTime().Ticks
+} | ConvertTo-Json | Set-Content -LiteralPath $buildPid -Encoding utf8
 ```
 
-- `-WorkingDirectory`: pasta criada no passo 1 — não inventar outro caminho.
-- `-LogPath`: onde o JSON de resultado será gravado ao final do build.
-- `-MonitorLogPath`: mesmo caminho do log do monitor — obrigatório quando `-StartWatcher` está presente.
-- `-StartWatcher`: o wrapper dispara `Watch-GeneXusMsBuildLog.ps1` automaticamente antes do MSBuild; elimina o passo 5 do fluxo externo quando usado.
-- `-NoNewWindow`: build roda invisível em segundo plano.
-- `-PassThru`: retorna o objeto de processo com o PID.
+- O helper cita cada item (valores com espaço, barra final e aspas são tratados). Não monte a
+  linha à mão e não passe um array cru a `-ArgumentList`.
+- `-NoNewWindow` com redirecionamento: o processo não abre janela; stdout e stderr vão para os
+  arquivos `build-proc-*.txt` durante toda a execução.
+- Se o próprio lançamento falhar, a mensagem aparece e os arquivos de saída podem não existir.
+- `build.pid` guarda o PID e o horário de início (ticks UTC) para reconhecer o processo depois,
+  mesmo que o PID tenha sido reutilizado.
+- `-StartWatcher`: o wrapper abre o Watch sozinho. Não execute o Passo 5 nesse caso.
+- `-ParallelKbRoot` (só com pasta paralela em uso): sem ele, o wrapper não consulta o metadata nem
+  o registro de eventos pós-build da pasta paralela, avisa disso no diagnóstico e não grava a cópia
+  de auditoria.
+- `-LogPath`: onde o JSON de resultado será gravado ao final do build. É a fonte de verdade do
+  resultado (Passo 6).
+- `-WorkingDirectory`: pasta criada no Passo 1; não invente outro caminho.
 
-> **Com `-StartWatcher`, o Passo 5 (Watch externo) pode ser omitido** — o wrapper já cuidou do lançamento. O Passo 4 (aguardar artifact dir) ainda é necessário quando se quer o `msbuildLog` para fins de diagnose, mas não para o watcher em si.
+### Passo 4 — Diagnóstico sob demanda (fora do fluxo padrão)
 
-### Passo 4 — Aguardar o artifact dir aparecer
+Só execute este passo se precisar localizar o `msbuild.stdout.log`. Não bloqueia.
 
 ```powershell
-$artifactDir = $null
-for ($i = 0; $i -lt 40; $i++) {
-    Start-Sleep -Milliseconds 500
-    $newDirs = @([System.IO.Directory]::GetDirectories($artifactBase) |
-                 Where-Object { $dirsBefore -notcontains $_ })
-    if ($newDirs.Count -gt 0) { $artifactDir = $newDirs[0]; break }
-}
+$artifactDir = @([System.IO.Directory]::GetDirectories($artifactBase) |
+                 Where-Object { $dirsBefore -notcontains $_ }) | Select-Object -First 1
 if ($null -eq $artifactDir) {
-    # build falhou antes de criar o dir — ler stderr para diagnose
+    if ($buildProc.HasExited) {
+        Write-Host "ENCERROU SEM CRIAR ARTEFATOS | exit=$($buildProc.ExitCode) | stderr: $buildStderr"
+    } else {
+        Write-Host "AINDA INICIALIZANDO: artefatos nao criados. Acompanhe pelo Watch e pelo Passo 6."
+    }
     return
 }
 $msbuildLog = Join-Path $artifactDir "msbuild.stdout.log"
 ```
 
-- O loop aguarda até 20 s (40 × 500 ms). Em hardware lento pode ser necessário aumentar.
-- **Usar diff de arrays** (`$dirsBefore -notcontains $_`), nunca indexar `[0]` diretamente
-  no resultado do `Where-Object` — quando há um único resultado, indexar retorna o primeiro
-  **caractere** da string, não o item.
+- **Usar diff de arrays** (`$dirsBefore -notcontains $_`), nunca indexar `[0]` diretamente no
+  resultado do `Where-Object`: com um único item, o índice devolve um caractere.
+- O diretório de artefatos normalmente aparece em poucos segundos (o wrapper o cria antes do probe).
 
-### Passo 5 — Abrir Watch em janela visível
+### Passo 5 — Watch externo (só sem -StartWatcher)
+
+Execute este passo **somente** quando o build foi lançado sem `-StartWatcher`. Com `-StartWatcher`,
+o wrapper já abre o Watch, e executar este passo abriria uma segunda janela.
 
 ```powershell
 $watchScript = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Watch-GeneXusMsBuildLog.ps1"
-
-Start-Process pwsh -ArgumentList @(
-    '-NoExit',                            # janela permanece aberta após o Watch terminar
-    '-NoProfile',
-    '-File',    $watchScript,
-    '-ProcessId',   $buildProc.Id,
-    '-LogPath',     $msbuildLog,          # msbuild.stdout.log dentro do artifact dir
-    '-MonitorLog',  $monitorLog,          # mesmo caminho que -MonitorLogPath do build
-    '-IntervalSeconds', '5'               # default; diminuir só em testes curtos
+$watchArgs = @(
+    '-NoExit', '-NoProfile', '-File', $watchScript,
+    '-ProcessId', $buildProc.Id,
+    '-LogPath', $msbuildLog,
+    '-MonitorLog', $monitorLog,
+    '-IntervalSeconds', '5'
 )
+Start-Process -FilePath 'pwsh' -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $watchArgs) -PassThru | Out-Null
 ```
 
-- Sem `-NoNewWindow` e sem redirect: Watch abre em janela nova visível ao usuário.
-- `-NoExit`: a janela permanece aberta após Watch encerrar, para o usuário ler com calma e fechar manualmente.
-- Watch exibe o contador de silêncio in-place (sem scroll) e imprime uma nova linha apenas quando há conteúdo real (fase, alerta, início/fim).
-- O arquivo `$monitorLog` recebe apenas linhas reais — não o contador de silêncio.
+- Sem `-NoNewWindow` e sem redirecionamento: o Watch abre em janela nova e visível.
+- `-NoExit`: a janela permanece aberta após o Watch terminar, para o usuário ler e fechar.
+- O Watch mostra o contador de silêncio na mesma linha; o `$monitorLog` recebe apenas linhas reais.
 
-### Passo 6 — Aguardar em background sem bloquear a conversa
+### Passo 6 — Esperar o resultado (conclusão pelo JSON)
 
 ```powershell
-# Este bloco deve ser executado com run_in_background: true no PowerShell tool.
-# O agente fica disponível para conversar com o usuário enquanto o build corre.
-# Quando Wait-Process retornar, o runtime notifica o agente automaticamente.
+# Executar com run_in_background: true. O prazo só NOTIFICA o agente: nao mata o build.
+$deadline = (Get-Date).AddMinutes(10)
+$json = $null
+while ($true) {
+    $exited = $buildProc.HasExited
+    if (Test-Path -LiteralPath $buildLog) {
+        try { $json = Get-Content -Raw -LiteralPath $buildLog | ConvertFrom-Json } catch { $json = $null }
+    }
+    if ($exited) { break }
+    if ((Get-Date) -gt $deadline) { break }
+    Start-Sleep -Seconds 5
+}
 
-Write-Host "Build PID=$($buildProc.Id) | Watch aberto | aguardando..."
-$buildProc | Wait-Process -Timeout 600    # 10 min; ajustar para KBs grandes
-Write-Host "BUILD CONCLUIDO | exit=$($buildProc.ExitCode) | log=$buildLog"
+if ($buildProc.HasExited) {
+    if ($null -ne $json -and $null -ne $json.exitCode) {
+        Write-Host "BUILD CONCLUIDO | exitCode=$($json.exitCode) | log=$buildLog"
+    } else {
+        Write-Host "INCONCLUSIVO: processo terminou (exit=$($buildProc.ExitCode)) sem JSON valido em $buildLog. Veja $buildStderr."
+    }
+} else {
+    Write-Host "PRAZO DE NOTIFICACAO VENCEU: build segue ativo PID=$($buildProc.Id). Nao foi morto. Acompanhe pelo Watch e por $buildLog."
+}
 ```
 
-**Importante:** o bloco inteiro (incluindo `Wait-Process`) deve estar em um único
-comando com `run_in_background: true`. Não dividir em dois comandos separados.
+- **Fonte de verdade:** o campo `exitCode` do JSON em `$buildLog`, e só quando o processo terminou.
+  Enquanto o processo vive, o JSON pode não existir ou estar parcial: isso não é conclusão.
+- **Os 10 minutos não são limite do build.** O limite real é `-TimeoutSeconds` do wrapper, com
+  padrão `0` (sem limite), verificado em `Invoke-GeneXusKbBuildAll.ps1`.
+- **Depois do prazo:** o build continua se o harness não encerrar a árvore de processos ao fim do
+  comando em background. Essa condição não foi verificada. Para builds que podem passar de 10 minutos,
+  use o modo desacoplado.
+- **Recuperação em outro comando:** leia `build.pid`, obtenha o processo com `Get-Process -Id` (em
+  `try/catch`) e confirme que `StartTime.ToUniversalTime().Ticks` é igual ao valor gravado. Só então
+  aguarde o `$buildLog`.
+- **Processo terminou sem JSON valido:** inconclusivo. Os `build-proc-*.txt` são evidência auxiliar,
+  não diagnóstico completo.
+- **Nova tentativa com a KB ocupada** pode retornar `exit 46` com `MSBUILD_CONCORRENTE_MESMA_KB`.
+  Esse código também é usado em outros casos; leia a causa no JSON.
 
 ### Passo 7 — Ler o resultado quando notificado
 
@@ -1007,12 +1069,14 @@ Fluxo:
 $scriptPath = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Start-GeneXusKbBuildDetached.ps1"
 & $scriptPath `
     -KbPath           'C:\KBs\<nome-da-kb>' `
-    -WorkingDirectory "C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-<descritivo>" `
-    -LogPath          "C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-<descritivo>\build-all.log" `
+    -WorkingDirectory "<ParallelKbRoot>\Temp\xpz-build-<descritivo>" `
+    -LogPath          "<ParallelKbRoot>\Temp\xpz-build-<descritivo>\build-all.log" `
     -EnvironmentName  '<env de deploy quando kb_environment_count > 1>' `
     -ParallelKbRoot   '<raiz da pasta paralela>'
     # -SentinelPath default: <LogPath>.sentinel
 ```
+
+Lance o script por `pwsh -NoProfile -File <script>` ou pela chamada `& <script>` com parâmetros nomeados. `pwsh -Command` reanalisa a string no processo filho: a citação precisa sobreviver a duas passagens, por isso não é usado para lançar scripts com JSON ou caminhos com espaço.
 
 3. O JSON retornado traz `status: build desacoplado disparado`, `taskName`, `sentinelPath`,
    `logPath` e `artifactBaseDir`. Guardar `sentinelPath` e `logPath`.
@@ -1026,8 +1090,8 @@ $scriptPath = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Start-GeneXusKbBuildD
      = **conclusão normal**:
      - `logExists=true` → o wrapper concluiu e gravou o JSON de resultado em `logPath` (caminho normal).
      - `logExists=false` com `error` preenchido → o wrapper falhou **antes** de escrever o log;
-       ler `error` e os arquivos `detached-payload-error.log` / `detached-payload-stderr.log` no
-       WorkingDirectory para diagnóstico (o payload **não** mascara mais a falha como exit cego).
+       ler `error` e os arquivos `detached-payload-error.log` / `detached-payload-stderr.log` na
+       pasta da sentinela (normalmente o WorkingDirectory) para diagnóstico (o payload **não** mascara mais a falha como exit cego).
    - **(b) heartbeat** da tarefa via `Get-ScheduledTask -TaskName <taskName>` — se a tarefa parou
      de executar (State ≠ `Running`) ou sumiu **e** a sentinela continua ausente após uma **curta
      margem de corrida**, é **falha anômala** (kill abrupto / OOM / estouro de `-ExecutionTimeLimit`
@@ -1053,8 +1117,8 @@ $scriptPath = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Start-GeneXusKbBuildD
 
 ### Observações críticas
 
-- **Não usar `C:\Temp\`** para nenhum arquivo: processos filhos desanexados não têm acesso.
-- **Não bloquear** a conversa com `Wait-Process` sem `run_in_background: true`.
+- **Evitar `C:\Temp\`** para arquivos da skill: é uma raiz compartilhada da máquina, sem dono por rodada (ver passo 1).
+- **Não bloquear** a conversa: a espera longa do Passo 6 deve usar `run_in_background: true`.
 - **`-ConfirmReorg` sem `-AllowReorg`** é bloqueado pelo script (exit 46) — nunca passar um sem o outro.
 - **`-ConfirmReorg`** substitui o `Read-Host` interativo, mas não dispensa a confirmação do usuário humano — obtê-la antes de lançar o processo.
 - **Ler resultado com `Read` tool**, não com `PowerShell(Get-Content ...)` — evita prompt desnecessário.

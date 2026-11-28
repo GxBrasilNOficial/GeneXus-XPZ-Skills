@@ -185,6 +185,15 @@ function Invoke-GeneXusKbEnvironmentRegistrationProbeProcess {
         [string]$StdErrPath
     )
 
+    # Dot-source local (so o arquivo de inventario nao passa a depender do support do watcher ao ser carregado).
+    if (-not (Get-Command -Name ConvertTo-GeneXusProcessArgumentLine -ErrorAction SilentlyContinue)) {
+        $watcherSupportPath = Join-Path (Split-Path -Parent $PSCommandPath) 'GeneXusMsBuildWatcherSupport.ps1'
+        if (-not (Test-Path -LiteralPath $watcherSupportPath -PathType Leaf)) {
+            throw "Watcher support script not found: $watcherSupportPath"
+        }
+        . $watcherSupportPath
+    }
+
     $arguments = @(
         $MsBuildFilePath
         '/nologo'
@@ -193,7 +202,7 @@ function Invoke-GeneXusKbEnvironmentRegistrationProbeProcess {
         '/target:Run'
     )
 
-    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $MsBuildFilePath) -RedirectStandardOutput $StdOutPath -RedirectStandardError $StdErrPath -NoNewWindow -PassThru -Wait
+    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $arguments) -WorkingDirectory (Split-Path -Parent $MsBuildFilePath) -RedirectStandardOutput $StdOutPath -RedirectStandardError $StdErrPath -NoNewWindow -PassThru -Wait
     return $process.ExitCode
 }
 

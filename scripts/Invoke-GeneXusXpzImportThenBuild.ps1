@@ -140,6 +140,12 @@ if (-not (Test-Path -LiteralPath $categoryBSupportPath -PathType Leaf)) {
 }
 . $categoryBSupportPath
 
+$watcherSupportPath = Join-Path (Split-Path -Parent $PSCommandPath) 'GeneXusMsBuildWatcherSupport.ps1'
+if (-not (Test-Path -LiteralPath $watcherSupportPath -PathType Leaf)) {
+    throw "Watcher support script not found: $watcherSupportPath"
+}
+. $watcherSupportPath
+
 $script:StrategyTrace = @()
 $script:Warnings = @()
 $script:BlockingReasons = @()
@@ -323,7 +329,7 @@ function Invoke-RoundtripChildScript {
 
     $process = Start-Process `
         -FilePath 'pwsh' `
-        -ArgumentList $pwshArguments `
+        -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $pwshArguments) `
         -WorkingDirectory (Split-Path -Parent $ScriptPath) `
         -RedirectStandardOutput $StdOutPath `
         -RedirectStandardError $StdErrPath `

@@ -16,7 +16,9 @@
     - wrapper que lança exceção (sem log) -> sentinela exitCode 90, logExists false, error
       preenchido e detached-payload-error.log presente (catch NÃO engole mais o erro);
     - sentinela sempre traz logExists/error/stdoutPath/stderrPath e escrita atômica (sem .tmp);
-    - modo launch: WorkingDirectory sob Program Files (x86) -> exit 46, status bloqueado.
+    - modo launch: WorkingDirectory sob Program Files (x86) -> exit 46, status bloqueado;
+    - payload com WorkingDirectory e artefatos sob Temp de pasta paralela (caminho com espaco) ->
+      sentinela e log gravados la, nada no diretorio antigo; falha (throw) grava o erro ao lado da sentinela.
 
     NÃO cobre o caminho feliz do modo launch (registra/dispara Tarefa Agendada real), por
     efeito colateral no Task Scheduler — esse caminho é validado em uso controlado.
@@ -39,6 +41,7 @@ if (-not (Test-Path -LiteralPath $utf8NoBomEncodingSupportPath -PathType Leaf)) 
     throw "UTF-8 no-BOM encoding support script not found: $utf8NoBomEncodingSupportPath"
 }
 . $utf8NoBomEncodingSupportPath
+. (Join-Path $scriptDir 'GeneXusMsBuildWatcherSupport.ps1')
 
 $script:failures = 0
 function Assert-That {
@@ -86,14 +89,14 @@ function New-MockBuildWrapper {
 }
 
 function Invoke-PayloadMode {
-    param([string]$MockBuildPath)
-    $sentinel = Join-Path $workRoot ("sentinel-{0}.json" -f ([guid]::NewGuid().ToString('N')))
-    $logPath  = Join-Path $workRoot ("result-{0}.json"   -f ([guid]::NewGuid().ToString('N')))
+    param([string]$MockBuildPath, [string]$ArtifactDir = $workRoot)
+    $sentinel = Join-Path $ArtifactDir ("sentinel-{0}.json" -f ([guid]::NewGuid().ToString('N')))
+    $logPath  = Join-Path $ArtifactDir ("result-{0}.json"   -f ([guid]::NewGuid().ToString('N')))
     $spec = [ordered]@{
         buildScriptPath = $MockBuildPath
         buildParams     = [ordered]@{
             KbPath             = 'C:\KBs\Mock'
-            WorkingDirectory   = $workRoot
+            WorkingDirectory   = $ArtifactDir
             LogPath            = $logPath
             ForceRebuild       = 'false'
             CompileMains       = 'false'
@@ -118,7 +121,7 @@ function Invoke-PayloadMode {
     if (Test-Path -LiteralPath $logPath -PathType Leaf) {
         try { $logContent = (Get-Content -LiteralPath $logPath -Raw) | ConvertFrom-Json } catch { $logContent = $null }
     }
-    $errorFile = Join-Path $workRoot 'detached-payload-error.log'
+    $errorFile = Join-Path $ArtifactDir 'detached-payload-error.log'
     $errorFileText = ''
     if (Test-Path -LiteralPath $errorFile -PathType Leaf) {
         $errorFileText = Get-Content -LiteralPath $errorFile -Raw
@@ -131,6 +134,33 @@ function Invoke-PayloadMode {
         ErrorFileText = $errorFileText
         Raw           = ($out | Out-String)
     }
+}
+
+# Lista os Start-Process com -ArgumentList de um arquivo cujo -FilePath casa com $FilePathPattern
+# e que NAO passam o valor pela ConvertTo-GeneXusProcessArgumentLine. Usa o parser (AST), entao
+# nao depende de quebra de linha nem de crase. Devolve @{ total = n; violacoes = @(...) }.
+function Get-StartProcessArgumentViolations {
+    param([string]$Path, [string]$FilePathPattern)
+    $tokens = $null; $errs = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errs)
+    $total = 0; $violacoes = @()
+    $cmds = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Start-Process' }, $true)
+    foreach ($c in $cmds) {
+        $els = @($c.CommandElements); $filePath = $null; $argVal = $null
+        for ($i = 0; $i -lt $els.Count; $i++) {
+            $e = $els[$i]
+            if ($e -is [System.Management.Automation.Language.CommandParameterAst]) {
+                $val = if ($null -ne $e.Argument) { $e.Argument } elseif ($i + 1 -lt $els.Count) { $els[$i + 1] } else { $null }
+                if ($e.ParameterName -eq 'FilePath') { $filePath = if ($val) { $val.Extent.Text } else { '' } }
+                if ($e.ParameterName -eq 'ArgumentList') { $argVal = if ($val) { $val.Extent.Text } else { '' } }
+            }
+        }
+        if ($null -ne $argVal -and $filePath -match $FilePathPattern) {
+            $total++
+            if ($argVal -notmatch 'ConvertTo-GeneXusProcessArgumentLine') { $violacoes += ('{0}:{1}' -f (Split-Path -Leaf $Path), $c.Extent.StartLineNumber) }
+        }
+    }
+    return [pscustomobject]@{ total = $total; violacoes = $violacoes }
 }
 
 try {
@@ -183,6 +213,64 @@ try {
     Assert-That (($null -ne $launchObj) -and ($launchObj.status -eq 'bloqueado por politica de seguranca')) 'launch Program Files: status bloqueado'
     Assert-That (($null -ne $launchObj) -and ($launchObj.started -eq $false)) 'launch Program Files: started=false (tarefa nao registrada)'
     Assert-That (-not (Test-Path -LiteralPath $unsafeWork -PathType Container)) 'launch Program Files: nao criou diretorio sob Program Files'
+
+    # --- 5) WorkingDirectory e artefatos sob Temp de pasta paralela, com espaco no caminho ---
+    $parallelTemp = Join-Path $workRoot 'Parallel Kb\Temp\xpz-build-contrato'
+    New-Item -ItemType Directory -Path $parallelTemp -Force | Out-Null
+    $sentinelsBefore = @(Get-ChildItem -LiteralPath $workRoot -Filter 'sentinel-*.json' -File -ErrorAction SilentlyContinue).Count
+    $mockParallel = New-MockBuildWrapper -ExitWith 0 -WriteLog
+    $r5 = Invoke-PayloadMode -MockBuildPath $mockParallel -ArtifactDir $parallelTemp
+    $sentinelsAfter = @(Get-ChildItem -LiteralPath $workRoot -Filter 'sentinel-*.json' -File -ErrorAction SilentlyContinue).Count
+    Assert-That ($r5.ExitCode -eq 0) "parallel Temp: processo retorna 0 (obtido: $($r5.ExitCode))"
+    Assert-That ($null -ne $r5.Sentinel) 'parallel Temp: sentinela gravada no Temp paralelo'
+    Assert-That ($null -ne $r5.LogContent) 'parallel Temp: LogPath gravado no Temp paralelo'
+    Assert-That ($sentinelsAfter -eq $sentinelsBefore) 'parallel Temp: nenhuma sentinela gravada no diretorio de trabalho antigo'
+    if ($null -ne $r5.Sentinel) {
+        Assert-That ($r5.Sentinel.exitCode -eq 0) "parallel Temp: sentinela exitCode 0 (obtido: $($r5.Sentinel.exitCode))"
+        Assert-That ($r5.Sentinel.logExists -eq $true) 'parallel Temp: sentinela logExists=true'
+    }
+
+    # --- 6) falha (throw) com artefatos no Temp paralelo: erro gravado ao lado da sentinela ---
+    $parallelTempFail = Join-Path $workRoot 'Parallel Kb\Temp\xpz-build-falha'
+    New-Item -ItemType Directory -Path $parallelTempFail -Force | Out-Null
+    $mockThrowParallel = New-MockBuildWrapper -ExitWith 0 -Throw
+    $r6 = Invoke-PayloadMode -MockBuildPath $mockThrowParallel -ArtifactDir $parallelTempFail
+    Assert-That ($r6.ExitCode -eq 90) "parallel Temp throw: processo retorna 90 (obtido: $($r6.ExitCode))"
+    Assert-That (-not [string]::IsNullOrWhiteSpace($r6.ErrorFileText)) 'parallel Temp throw: detached-payload-error.log gravado no Temp paralelo'
+
+    # --- 7) round-trip: a linha montada pelo helper chega integra ao filho (Start-Process + string) ---
+    $childPath = Join-Path $workRoot 'rt-child.ps1'
+    [System.IO.File]::WriteAllText($childPath, '[System.IO.File]::WriteAllText($env:XPZ_RT_OUT, (ConvertTo-Json -InputObject @($args) -Compress), (New-Object System.Text.UTF8Encoding($false)))', (Get-Utf8NoBomEncoding))
+    $rtValues = @('C:\dir com espaco\', 'a"b c', 'C:\x\"y z', '{"kb":"x y"}', 'pasta com "aspas" e \ barra', 'C:\semespaco\', '')
+    foreach ($v in $rtValues) {
+        $rtOut = Join-Path $workRoot ('rt-{0}.json' -f ([guid]::NewGuid().ToString('N')))
+        $env:XPZ_RT_OUT = $rtOut
+        $line = ConvertTo-GeneXusProcessArgumentLine -Arguments @('-NoProfile', '-File', $childPath, $v)
+        $rtProc = Start-Process -FilePath 'pwsh' -ArgumentList $line -Wait -NoNewWindow -PassThru
+        $recv = @()
+        if (Test-Path -LiteralPath $rtOut -PathType Leaf) { $recv = @((Get-Content -Raw -LiteralPath $rtOut) | ConvertFrom-Json) }
+        $label = ($v -replace '\s', '_')
+        Assert-That (($rtProc.ExitCode -eq 0) -and ($recv.Count -eq 1) -and ($recv[0] -ceq $v)) "round-trip [$label]: valor chega integro (recebidos: $($recv.Count))"
+    }
+    # controle negativo: o array cru divide o valor com espaco (defeito E4 reproduzido)
+    $rawOut = Join-Path $workRoot ('raw-{0}.json' -f ([guid]::NewGuid().ToString('N')))
+    $env:XPZ_RT_OUT = $rawOut
+    $null = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', $childPath, 'C:\dir com espaco\') -Wait -NoNewWindow -PassThru
+    $rawRecv = @()
+    if (Test-Path -LiteralPath $rawOut -PathType Leaf) { $rawRecv = @((Get-Content -Raw -LiteralPath $rawOut) | ConvertFrom-Json) }
+    Assert-That ($rawRecv.Count -ne 1) "controle negativo: array cru divide o valor com espaco (recebidos: $($rawRecv.Count))"
+    Remove-Item Env:XPZ_RT_OUT -ErrorAction SilentlyContinue
+
+    # --- 8) guarda: todo lancador MSBuild de scripts/ passa a linha pelo helper (AST) ---
+    $guard = foreach ($f in Get-ChildItem -LiteralPath $scriptDir -Filter '*.ps1' -File) {
+        Get-StartProcessArgumentViolations -Path $f.FullName -FilePathPattern 'MsBuild'
+    }
+    $guardTotal = ($guard | Measure-Object -Property total -Sum).Sum
+    $guardViol = @($guard | ForEach-Object { $_.violacoes })
+    Assert-That ($guardTotal -ge 9) "guarda: lancadores MSBuild encontrados por AST ($guardTotal)"
+    Assert-That ($guardViol.Count -eq 0) "guarda: nenhum lancador MSBuild com -ArgumentList sem o helper ($($guardViol -join '; '))"
+    $itb = Get-StartProcessArgumentViolations -Path (Join-Path $scriptDir 'Invoke-GeneXusXpzImportThenBuild.ps1') -FilePathPattern '.*'
+    Assert-That (($itb.total -ge 1) -and ($itb.violacoes.Count -eq 0)) "guarda: Invoke-GeneXusXpzImportThenBuild passa a linha pelo helper ($($itb.violacoes -join '; '))"
 } finally {
     if (Test-Path -LiteralPath $workRoot -PathType Container) {
         Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue

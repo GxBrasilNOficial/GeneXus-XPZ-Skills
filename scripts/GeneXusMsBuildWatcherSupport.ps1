@@ -56,10 +56,27 @@ function Add-GeneXusMsBuildWatcherTrace {
     }
 }
 
+# Citacao de um argumento pela regra de CommandLineToArgvW (CRT do Windows).
+# Valor vazio vira "" (senao some ao juntar a linha). Valor sem espaco/tabulacao nem aspa
+# sai como esta. Caso contrario: envolve em aspas, dobra as barras que precedem uma aspa
+# e as barras finais, e escapa cada aspa interna com \.
 function ConvertTo-GeneXusMsBuildWatcherProcessArgument {
     param([string]$Value)
 
-    return '"{0}"' -f ($Value -replace '"', '\"')
+    if ([string]::IsNullOrEmpty($Value)) { return '""' }
+    if ($Value -notmatch '[\s"]') { return $Value }
+    $r = $Value -replace '(\\*)"', '$1$1\"'
+    $r = $r -replace '(\\+)$', '$1$1'
+    return '"' + $r + '"'
+}
+
+# Junta uma lista de argumentos numa unica linha, citando cada item. Usada pelos lancadores
+# de MSBuild e pelo watcher como argumento de Start-Process -ArgumentList (que nao cita
+# array). Nao decide nada sobre o processo: so monta a linha.
+function ConvertTo-GeneXusProcessArgumentLine {
+    param([object[]]$Arguments)
+
+    return (@($Arguments) | ForEach-Object { ConvertTo-GeneXusMsBuildWatcherProcessArgument -Value ([string]$_) }) -join ' '
 }
 
 function Start-GeneXusMsBuildWatcherProcess {
@@ -85,14 +102,14 @@ function Start-GeneXusMsBuildWatcherProcess {
     try {
         $watchArgs = @(
             '-NoExit', '-NoProfile',
-            '-File', (ConvertTo-GeneXusMsBuildWatcherProcessArgument -Value $watcherScript),
+            '-File', $watcherScript,
             '-ProcessId', $PID,
-            '-LogPath', (ConvertTo-GeneXusMsBuildWatcherProcessArgument -Value $LogFilePath),
-            '-MonitorLog', (ConvertTo-GeneXusMsBuildWatcherProcessArgument -Value $MonitorLogFilePath),
+            '-LogPath', $LogFilePath,
+            '-MonitorLog', $MonitorLogFilePath,
             '-IntervalSeconds', $IntervalSeconds,
             '-SilenceThresholdSeconds', $SilenceThresholdSeconds
         )
-        $watchProc = Start-Process pwsh -ArgumentList $watchArgs -PassThru
+        $watchProc = Start-Process pwsh -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $watchArgs) -PassThru
         $WatcherContext['watcherLaunched'] = $true
         $WatcherContext['watcherPid'] = $watchProc.Id
         Add-GeneXusMsBuildWatcherTrace -Message ('Watcher iniciado automaticamente: PID={0}, script={1}' -f $watchProc.Id, $watcherScript)

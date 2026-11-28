@@ -4053,3 +4053,10 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
 - **Pós-check dos caminhos de `tool_use` como defesa independente:** conferir, no stream do `opencode run`, que todo caminho lido fica dentro do diretório validado, sem depender da regra do CLI para escolher o diretório de projeto.
 
 **Origem:** frente de 2026-11-14 (plano v4 congelado após 3 rodadas de revisão por pares); evidência e decisão na nota de 2026-11-14 do D4 em `opencode-reviewer-ro-least-privilege-design.md` e em `xpz-llm-delegate/SKILL.md`, «LIMITE CONHECIDO — `opencode run` usa o `PWD` do ambiente».
+
+## Lançadores de outras skills com `Start-Process -ArgumentList` em array — 2026-11-28
+
+- **Importância** — média (o mesmo defeito de citação da frente de 2026-11-28: valor com espaço vira vários argumentos. Hoje, nesta máquina, os caminhos desses runners não têm espaço, então o dano é latente).
+- **Maturidade** — ideia (falta triagem por lançador: os casos listados são `Invoke-Copilot.ps1` (linha 107) e `Invoke-Gemini.ps1` (linha 105), com `$runner` e `$req.FullName` sem citação; `Invoke-GeneXusForAgentsSetupSafe.ps1` (linha 245), que repassa `$args` cru; e `Test-XpzSyncCrossFlowCollisionSelfTest.ps1` (linha 50)). A varredura AST do repositório achou cerca de 45 `Start-Process -ArgumentList` fora dos lançadores MSBuild; muitos usam literais sem espaço ou já citam, então não são todos defeito.
+- **Direção.** Usar o helper `ConvertTo-GeneXusProcessArgumentLine` (em `GeneXusMsBuildWatcherSupport.ps1`) onde o valor vem de caminho do usuário, e reaproveitar a guarda AST da frente (`Test-StartGeneXusKbBuildDetachedContract.ps1`) com lista de exceções documentada, para impedir crescimento.
+- **Relacionado.** `Start-OpenCodeJob.ps1` já tem `ConvertTo-OpenCodeRunnerQuotedArg` (dobra barras finais, não escapa aspas internas): candidata a consolidação com o helper. Frente de origem: plano v5 de `xpz-msbuild-build`.

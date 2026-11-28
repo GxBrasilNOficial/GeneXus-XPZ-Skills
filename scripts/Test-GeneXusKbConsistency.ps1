@@ -89,6 +89,12 @@ if (-not (Test-Path -LiteralPath $stderrNoiseSupportPath -PathType Leaf)) {
 }
 . $stderrNoiseSupportPath
 
+$watcherSupportPath = Join-Path (Split-Path -Parent $PSCommandPath) 'GeneXusMsBuildWatcherSupport.ps1'
+if (-not (Test-Path -LiteralPath $watcherSupportPath -PathType Leaf)) {
+    throw "Watcher support script not found: $watcherSupportPath"
+}
+. $watcherSupportPath
+
 $ProgramFilesX86 = [System.IO.Path]::GetFullPath('C:\Program Files (x86)')
 $sharedPathContractScript = Join-Path (Split-Path -Parent $PSCommandPath) 'GeneXusMsBuildPathContract.ps1'
 . $sharedPathContractScript
@@ -250,7 +256,7 @@ function Invoke-MsBuildFile {
     )
 
     Add-StrategyTrace -Message ('MSBuild acionado com alvo Run em: {0}' -f $MsBuildFilePath)
-    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList $arguments `
+    $process = Start-Process -FilePath $ResolvedMsBuildPath -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $arguments) `
         -WorkingDirectory (Split-Path -Parent $MsBuildFilePath) `
         -RedirectStandardOutput $StdOutPath -RedirectStandardError $StdErrPath `
         -NoNewWindow -PassThru -Wait

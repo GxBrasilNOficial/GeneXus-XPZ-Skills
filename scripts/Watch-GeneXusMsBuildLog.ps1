@@ -50,24 +50,27 @@
     Padrão: 120. Intervalo valido: 30-3600.
 
 .EXAMPLE
-    .\Watch-GeneXusMsBuildLog.ps1 -Pid 12345 -LogPath "C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-exemplo\msbuild.stdout.log"
+    C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Watch-GeneXusMsBuildLog.ps1 -ProcessId 12345 -LogPath "C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-exemplo\msbuild.stdout.log"
 
 .EXAMPLE
-    # Iniciado pelo agente com -NoExit para janela ficar aberta após a execução:
-    Start-Process pwsh -ArgumentList @(
-        '-NoExit', '-NoProfile', '-File', '.\Watch-GeneXusMsBuildLog.ps1',
-        '-Pid', '12345',
-        '-LogPath',    'C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-exemplo\msbuild.stdout.log',
+    # Lancado pelo agente com -NoExit para a janela ficar aberta apos a execucao.
+    # Start-Process com -ArgumentList com array nao cita valores com espaco: monte a linha
+    # com ConvertTo-GeneXusProcessArgumentLine (ver xpz-msbuild-build, Passo 5).
+    . 'C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\GeneXusMsBuildWatcherSupport.ps1'
+    $watchArgs = @(
+        '-NoExit', '-NoProfile', '-File', 'C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Watch-GeneXusMsBuildLog.ps1',
+        '-ProcessId', '12345',
+        '-LogPath', 'C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-exemplo\msbuild.stdout.log',
         '-MonitorLog', 'C:\Dev\Knowledge\GeneXus-XPZ-Skills\Temp\xpz-build-exemplo\monitor.log',
         '-IntervalSeconds', '5',
         '-SilenceThresholdSeconds', '180'
     )
+    Start-Process -FilePath 'pwsh' -ArgumentList (ConvertTo-GeneXusProcessArgumentLine -Arguments $watchArgs) -PassThru | Out-Null
 
 .NOTES
-    Não usar C:\Temp\ como destino de LogPath ou MonitorLog quando o script e
-    iniciado como processo filho desanexado (Start-Process) — processos filhos
-    não tem acesso de escrita a C:\Temp\ neste ambiente. Usar pasta sob o
-    repositório da skill (ex.: GeneXus-XPZ-Skills\Temp\).
+    Evite C:\Temp\ como destino de LogPath ou MonitorLog: é uma raiz compartilhada da
+    máquina, sem dono por rodada. Prefira a pasta paralela em uso (<ParallelKbRoot>\Temp)
+    ou o Temp do repositório da skill.
 #>
 
 [CmdletBinding()]
