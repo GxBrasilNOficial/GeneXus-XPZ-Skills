@@ -661,6 +661,10 @@ não autoriza normalizar raiz, módulos pulados ou qualquer linha com `invalidos
 > `\Library\GAM\Platforms\`) **não são filtradas** — são
 > diagnósticos legítimos.
 >
+> A linha GAM filtrada não entra em `buildErrors` e, portanto, não rebaixa o build para exit 48
+> (Categoria B) em BuildAll e SpecifyGenerate, desde o commit `a06d86b` (2026-11-28). Um erro real
+> `error :` no stdout continua bloqueando como Categoria B.
+>
 > **Remediação opcional (one-time, consultiva):** quando pelo menos uma linha desse ruído
 > for filtrada para `stdoutFilteredNoise`, `Invoke-GeneXusKbBuildAll.ps1` (via
 > `scripts/GeneXusMsBuildGamPlatformsSupport.ps1`) popula `environmentRemediationHints`

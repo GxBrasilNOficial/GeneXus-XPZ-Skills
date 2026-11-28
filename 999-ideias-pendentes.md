@@ -644,7 +644,7 @@ Detalhes e critérios para retomada: [`msbuild-result-contract-v2-finalizador-co
 **Estado observado (leitura do código, não de log).**
 
 - `scripts/Read-MsBuildImportSignals.ps1`, função `Get-ErrorLines`, conta apenas linhas que casam com `error\s*:`. Linhas com código de erro, como `error CS0019:` ou `error MSB3491:`, não casam.
-- No estágio de build/import/preview, o mesmo script aplica `Get-ErrorLines` a **stdout e stderr**; `Invoke-GeneXusKbBuildAll.ps1` consome essa lista como `buildErrors`. O filtro de ruído GAM (`scripts/GeneXusMsBuildGamPlatformsSupport.ps1`) só limpa a exibição, não a classificação.
+- No estágio de build/import/preview, o mesmo script aplica `Get-ErrorLines` a **stdout e stderr**; `Invoke-GeneXusKbBuildAll.ps1` consome essa lista como `buildErrors`. O filtro de ruído GAM (`scripts/GeneXusMsBuildGamPlatformsSupport.ps1`) limpa a exibição e, desde a correção de 2026-11-28 (commit `a06d86b`), também remove as linhas GAM de `buildErrors` em BuildAll e SpecifyGenerate. Export, import e preview ainda não passam por essa remoção.
 - A mesma função serve export, import e preview. Uma correção geral muda o resultado dessas três rotas, além do BuildAll.
 
 **Efeitos.**
