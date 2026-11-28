@@ -233,3 +233,19 @@ Origem: entrada «Linhas do pós-build com contagens variáveis contam como even
 ### Rastreabilidade
 
 - `8f64aae` — Corrige falso pendente por evento pos-build no BuildAll e SpecifyGenerate.
+
+## Citação de argumentos nos lançadores MSBuild e captura de build — 2026-11-28
+
+Origem: frente de 2026-11-28 em `xpz-msbuild-build`, do plano v1 ao v5, com quatro rodadas de revisão por pares e uma regressão real do BuildAll na KB de teste. Plano final em `Temp/revisao-por-pares/20261128-plano-v5/`.
+
+**Escopo entregue.** Helper `ConvertTo-GeneXusProcessArgumentLine` em `GeneXusMsBuildWatcherSupport.ps1`, com a correção de `ConvertTo-GeneXusMsBuildWatcherProcessArgument` (valor vazio, barras finais). Dez pontos de lançamento passam a citar argumentos (BuildAll, SpecifyGenerate, Export, Import, Preview, Open headless, inventário de environments, consistência, get property e import-then-build). Self-test do launcher com round-trip por `Start-Process`, controle negativo e guarda AST (43 asserções). Skill `xpz-msbuild-build` com captura em arquivo, `build.pid` e conclusão pelo JSON do `$buildLog`. CHANGELOG nas três línguas.
+
+**Validação.** Self-tests E2E de BuildAll, SpecifyGenerate, contexto ativo, Open headless e inventário passaram. Regressão real do BuildAll na KB de teste, com `-StartWatcher` e `-ParallelKbRoot`: compilou limpo, `exitCode 0`, captura em arquivo, `build.pid` e cópia de diagnóstico gravados.
+
+**Fora do escopo.** Quatro lançadores de outras skills com array cru (`Invoke-Copilot`, `Invoke-Gemini`, `Invoke-GeneXusForAgentsSetupSafe`, `Test-XpzSyncCrossFlowCollisionSelfTest`), registrados no `999`. Log bruto do MSBuild fora da pasta paralela. Retenção do `Temp` compartilhado.
+
+### Rastreabilidade
+
+- `aa823b4` — Corrige citação de argumentos nos lançadores MSBuild e captura de build.
+- `9d0465d` — Registra triagem de enumeração, invariante do launcher e CHANGELOG da frente de citação.
+- Commit desta entrada e dos ajustes de `09` e `10`: a preencher no commit seguinte.
