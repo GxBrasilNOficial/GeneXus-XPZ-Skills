@@ -589,6 +589,9 @@ Referencia rápida para decidir o peso operacional da ausencia de cada wrapper. 
 - Não entra na tabela de scripts do 8.h, não é classificada como EQUIVALENTE ou CUSTOMIZADO e não é listada na seção `## Wrappers locais` do `AGENTS.md`.
 - Registrar em `AGENTS.md` local, na seção própria `## Remediações de máquina`, como observação: o que foi instalado, onde, em que data e para qual finalidade. Não gravar essa seção sem aprovação explícita.
 - Verificar o estado dessas remediações só por leitura. Instalar, reinstalar ou alterar uma remediação de máquina exige aprovação explícita do usuário na mesma sessão e, quando exigir administrador, deve ser feito pelo usuário.
+- Na conferência completa, procurar remediações de máquina ainda listadas em `## Wrappers locais` do `AGENTS.md` local e propor a mudança para `## Remediações de máquina`, sem aplicar sem aprovação.
+- Registrar onde a remediação grava por padrão (log, sentinela, cópia de diagnóstico) e se ela roda em todo build (por exemplo, um check no pós-build). Escrita que acontece em todo build sem ação do agente precisa ser declarada como fato na observação.
+- Pasta nativa da KB é somente leitura para agentes, e artefato de execução deve ficar no `Temp` da pasta paralela. Se uma remediação grava por padrão dentro da pasta nativa, registrar essa divergência e propor, sem aplicar, redirecionar a escrita para `<ParallelKbRoot>\Temp` (por parâmetro, se a remediação aceitar, ou por alteração da remediação na máquina). Alteração na máquina exige aprovação e, quando exigir administrador, é feita pelo usuário.
 
 ## GATE DE COMPATIBILIDADE OPERACIONAL
 

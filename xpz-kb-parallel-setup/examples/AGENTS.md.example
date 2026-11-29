@@ -223,7 +223,7 @@ dependencias ou investigacao funcional curta sobre objetos desta KB, usar
 
 Itens instalados fora desta pasta que afetam a maquina inteira (ex.: scripts na pasta `Scripts` do GeneXus, blocos no `PostBuild-Gx.bat`, ganchos do MSBuild). Observacao apenas: nao sao wrappers locais desta KB.
 
-- `<nome>`: `<o que foi instalado e onde>` (`<data>`; finalidade: `<texto>`).
+- `<nome>`: `<o que foi instalado e onde>` (`<data>`; finalidade: `<texto>`). Escreve em: `<caminhos de log, sentinela ou cópia>`. Roda em: `<todo build | sob demanda>`.
 
 ## Decisoes de setup registradas
 
