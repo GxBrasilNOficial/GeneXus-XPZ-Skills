@@ -306,7 +306,7 @@
         },
         {
           "id": "parallel-kb-root-invalid",
-          "condition": "-ParallelKbRoot informado nao e diretorio existente, esta sob Program Files (x86) ou aponta para arquivo. Bloqueio antes de criar qualquer diretorio da rodada; o launcher desacoplado emite o mesmo causeId.",
+          "condition": "-ParallelKbRoot informado esta sob Program Files (x86), aponta para arquivo ou nao e diretorio existente (em BuildAll e SpecifyGenerate, raiz inexistente bloqueia antes pelo gate de metadado, com exit 46 e sem causeId; a causa parallel-kb-root-invalid vale ali para raiz sob Program Files (x86) ou arquivo). Bloqueio antes de criar qualquer diretorio da rodada; o launcher desacoplado emite o mesmo causeId.",
           "wrappers": [
             "Invoke-GeneXusKbBuildAll.ps1",
             "Invoke-GeneXusKbSpecifyGenerate.ps1",
