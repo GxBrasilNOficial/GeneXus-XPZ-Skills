@@ -18,6 +18,9 @@ NAO invocar por `pwsh -File ... -KbEnvironmentNames a,b`: nesse modo a virgula N
 o valor chega como um unico elemento com a virgula embutida e o motor barra com
 "BLOCK: KbEnvironmentOutputDirs contem environment '...' que nao consta em -KbEnvironmentNames".
 
+.PARAMETER KbParallelRoot
+Raiz da pasta paralela da KB. Por padrão, a pasta pai de `scripts`, onde este script está. O motor exige `-KbParallelRoot` ou `-MetadataPath`.
+
 .PARAMETER SharedSkillsRoot
 Raiz local da base compartilhada `GeneXus-XPZ-Skills`.
 
@@ -108,6 +111,10 @@ if ($null -ne $runtimeExitCodeVariable -and $runtimeExitCodeVariable.Value -is [
 }
 if (-not $runtimeCommandSucceeded) {
     exit 1
+}
+
+if (-not $KbParallelRoot) {
+    $KbParallelRoot = Split-Path -Parent $PSScriptRoot
 }
 
 $engineScript = Join-Path $SharedSkillsRoot 'scripts\Set-XpzKbSourceMetadataDeployment.ps1'
