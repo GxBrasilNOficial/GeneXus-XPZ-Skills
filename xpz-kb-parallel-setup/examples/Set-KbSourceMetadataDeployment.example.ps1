@@ -21,6 +21,9 @@ o valor chega como um unico elemento com a virgula embutida e o motor barra com
 .PARAMETER SharedSkillsRoot
 Raiz local da base compartilhada `GeneXus-XPZ-Skills`.
 
+.PARAMETER PowerShellRuntimeWrapperPath
+Caminho do wrapper de runtime PowerShell. Por padrão, `Test-KbPowerShellRuntime.ps1` ao lado deste script. O gate roda antes do motor e bloqueia a gravação quando o runtime falha.
+
 .EXAMPLE
 .\Set-KbSourceMetadataDeployment.ps1 `
     -KbParallelRoot "C:\Dev\Prod\Gx_FabricaBrasil" `
@@ -78,11 +81,34 @@ param(
 
     [switch]$AsJson,
 
-    [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills"
+    [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills",
+
+    [string]$PowerShellRuntimeWrapperPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+$PowerShellRuntimeWrapperPath = if ($PowerShellRuntimeWrapperPath) {
+    $PowerShellRuntimeWrapperPath
+} else {
+    Join-Path $PSScriptRoot 'Test-KbPowerShellRuntime.ps1'
+}
+
+if (-not (Test-Path -LiteralPath $PowerShellRuntimeWrapperPath -PathType Leaf)) {
+    throw "BLOCK: wrapper de runtime PowerShell ausente: $PowerShellRuntimeWrapperPath"
+}
+
+$global:LASTEXITCODE = $null
+& $PowerShellRuntimeWrapperPath
+$runtimeCommandSucceeded = $?
+$runtimeExitCodeVariable = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+if ($null -ne $runtimeExitCodeVariable -and $runtimeExitCodeVariable.Value -is [int] -and $runtimeExitCodeVariable.Value -ne 0) {
+    exit $runtimeExitCodeVariable.Value
+}
+if (-not $runtimeCommandSucceeded) {
+    exit 1
+}
 
 $engineScript = Join-Path $SharedSkillsRoot 'scripts\Set-XpzKbSourceMetadataDeployment.ps1'
 
