@@ -583,6 +583,13 @@ Referencia rápida para decidir o peso operacional da ausencia de cada wrapper. 
 - Opcional: a ausência do wrapper não é pendência do inventário (`$optionalBaseNames`). Escopo mínimo: para `-FailIfReorg`, `-DoNotExecuteReorg`, `-ForceRebuild`, watcher ou modo desacoplado, o agente chama o motor diretamente, sempre com `-ParallelKbRoot`.
 - Efeito na assinatura: a presença do molde em `examples\` muda a assinatura do contrato de setup. Depois de copiar ou atualizar o molde, executar a auditoria de setup e gravar o timestamp pelo procedimento desta skill; não é "até copiar o wrapper".
 
+### Remediações de máquina (fora de wrapper)
+
+- Remediação de máquina é qualquer item instalado fora da pasta paralela, que afeta a instalação do GeneXus ou do MSBuild da máquina inteira (exemplos: script copiado para a pasta `Scripts` do GeneXus, bloco acrescentado a `PostBuild-Gx.bat`, gancho em `ImportAfter` do MSBuild). Ela não é wrapper local da KB.
+- Não entra na tabela de scripts do 8.h, não é classificada como EQUIVALENTE ou CUSTOMIZADO e não é listada na seção `## Wrappers locais` do `AGENTS.md`.
+- Registrar em `AGENTS.md` local, na seção própria `## Remediações de máquina`, como observação: o que foi instalado, onde, em que data e para qual finalidade. Não gravar essa seção sem aprovação explícita.
+- Verificar o estado dessas remediações só por leitura. Instalar, reinstalar ou alterar uma remediação de máquina exige aprovação explícita do usuário na mesma sessão e, quando exigir administrador, deve ser feito pelo usuário.
+
 ## GATE DE COMPATIBILIDADE OPERACIONAL
 
 Antes de trabalho substantivo em uma pasta paralela da KB que declare uso de `KbIntelligence`, validar quatro camadas na ordem exata executada pelo `Test-*KbIndexGate.ps1`:

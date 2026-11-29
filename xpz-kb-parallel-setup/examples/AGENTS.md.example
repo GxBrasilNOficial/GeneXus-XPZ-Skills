@@ -219,6 +219,12 @@ dependencias ou investigacao funcional curta sobre objetos desta KB, usar
 5. `ObjetosDaKbEmXml` e a fonte normativa; so consultar apos gate liberado e
    apenas para o conjunto minimo necessario indicado pela triagem.
 
+## Remediacoes de maquina
+
+Itens instalados fora desta pasta que afetam a maquina inteira (ex.: scripts na pasta `Scripts` do GeneXus, blocos no `PostBuild-Gx.bat`, ganchos do MSBuild). Observacao apenas: nao sao wrappers locais desta KB.
+
+- `<nome>`: `<o que foi instalado e onde>` (`<data>`; finalidade: `<texto>`).
+
 ## Decisoes de setup registradas
 
 Decisoes tomadas pelo usuario em revisoes do setup. O agente consulta esta secao antes de perguntar de novo. Cada item tem data e motivo.
