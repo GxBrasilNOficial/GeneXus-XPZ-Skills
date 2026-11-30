@@ -113,10 +113,13 @@ $scriptsToParse = @(
     'Get-KbMetadata.ps1',
     'Test-KbMetadataWrapper.ps1',
     'Test-KbStructure.ps1',
-    'Test-KbSetupAudit.ps1'
+    'Test-KbSetupAudit.ps1',
+    'Set-KbSetupAuditTimestamp.ps1'
 )
 
-foreach ($optionalScriptName in @('New-KbImportPackage.ps1', 'Set-KbSetupAuditTimestamp.ps1')) {
+# Set-KbSetupAuditTimestamp.ps1 e obrigatorio (INVENTORY_GAPS quando ausente); apenas
+# New-KbImportPackage.ps1 continua opcional.
+foreach ($optionalScriptName in @('New-KbImportPackage.ps1')) {
     if (Test-Path -LiteralPath (Join-Path $scriptsDir $optionalScriptName) -PathType Leaf) {
         $scriptsToParse += $optionalScriptName
     }

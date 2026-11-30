@@ -734,7 +734,8 @@ if (Test-Path -LiteralPath $inventoryScriptPath -PathType Leaf) {
     $inventoryStatus = 'INVENTORY_UNKNOWN: motor Test-XpzWrapperInventory.ps1 ausente'
 }
 
-# Regex de pendencia metodologica do inventario: SO estes 4 tokens bloqueiam o estado de setup.
+# Regex de pendencia metodologica do inventario: somente estes 5 tokens bloqueiam o estado de setup.
+# INVENTORY_UNKNOWN bloqueia porque o inventario nao concluiu (nao conferiu os wrappers).
 # Deliberadamente FORA daqui (por construcao, nao por acaso): INVENTORY_ENGINE_DIAGNOSTIC (infra do
 # repo de skills), INVENTORY_SURFACE_ADVISORY (reducao opcional/ValidateSet do diff de superficie) e
 # INVENTORY_HELP_ADVISORY (comment-based help: ajuda invisivel, .PARAMETER orfao, flag desconhecida
@@ -742,7 +743,7 @@ if (Test-Path -LiteralPath $inventoryScriptPath -PathType Leaf) {
 # do diff de superficie e a flag orfa no .EXAMPLE de script advanced ja chegam aqui via
 # INVENTORY_CUSTOMIZED (reasons surface_mismatch / help_example_undeclared_param). NAO adicionar os
 # rotulos de aviso a este regex (guarda-regressao: Test-XpzWrapperInventorySelfTest.ps1).
-$hasInventoryMethodologyPendencies = $inventoryStatus -match '\b(INVENTORY_GAPS|INVENTORY_SHORT_NAMING|INVENTORY_CUSTOMIZED|INVENTORY_LEGACY_ORPHANS)\b'
+$hasInventoryMethodologyPendencies = $inventoryStatus -match '\b(INVENTORY_GAPS|INVENTORY_SHORT_NAMING|INVENTORY_CUSTOMIZED|INVENTORY_LEGACY_ORPHANS|INVENTORY_UNKNOWN)\b'
 $hasMetadataWrapperPendencies = $metadataWrapperStatus -ne 'OK'
 $hasDeploymentMetadataPendencies = $deploymentMetadataStatus -in @('BLOCK', 'PENDENTE')
 
@@ -758,8 +759,20 @@ $suggestedState = switch ($true) {
     ($syncStatus -eq 'OK' -and $gateStatus -eq 'OK' -and $inventorySemanticStatus -eq 'OK' -and $packageAuditStatus -eq 'OK') { 'materializado_e_indice_validado'; break }
     ($syncStatus -eq 'OK' -and $gateStatus -eq 'OK' -and $inventorySemanticStatus -eq 'OK' -and $packageAuditStatus -eq 'NAO_ADOTADO') { 'materializado_e_indice_validado'; break }
     ($syncStatus -eq 'OK' -and $gateStatus -eq 'OK' -and $inventorySemanticStatus -eq 'OK' -and $packageAuditStatus -eq 'PENDENTE') { 'auditoria_de_empacotamento_pendente'; break }
-    default { 'wrappers_atualizados' }
+    # Estado nao previsto nas regras acima e pendencia, nunca sucesso.
+    default { 'estado_nao_modelado' }
 }
+
+# A auditoria e a fonte da assinatura repassada ao motor de gravacao e copiada no handoff.
+$signatureScriptPath = Join-Path $scriptDir 'Get-XpzSetupContractSignature.ps1'
+if (-not (Test-Path -LiteralPath $signatureScriptPath -PathType Leaf)) {
+    throw "BLOCK: motor de assinatura do contrato de setup ausente: $signatureScriptPath"
+}
+$signatureJson = & $signatureScriptPath -SkillsRoot (Split-Path -Parent $scriptDir) -AsJson
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace([string]$signatureJson)) {
+    throw "BLOCK: nao foi possivel calcular assinatura atual do contrato de setup"
+}
+$setupContractSignature = $signatureJson | ConvertFrom-Json
 
 Emit-Line -Key 'powershell/runtime' -Value $powerShellRuntimeStatus
 Emit-Line -Key 'powershell/runtime.evidencia' -Value $(if ($powerShellRuntimeRaw) { $powerShellRuntimeRaw.Replace([Environment]::NewLine, ' | ') } else { '(sem saida)' })
@@ -807,6 +820,8 @@ if ($inventoryStatus -match '\|') {
 } else {
     Emit-Line -Key 'wrappers/inventario' -Value $inventoryStatus
 }
+Emit-Line -Key 'setup_contract_signature_version' -Value ([string]$setupContractSignature.signatureVersion)
+Emit-Line -Key 'setup_contract_signature_hash' -Value ([string]$setupContractSignature.signatureHash)
 Emit-Line -Key 'estado_operacional_sugerido' -Value $suggestedState
 
 if ($AsJson) { $script:emitted | ConvertTo-Json -Depth 5 }

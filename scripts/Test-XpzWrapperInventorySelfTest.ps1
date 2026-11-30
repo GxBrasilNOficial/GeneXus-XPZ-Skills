@@ -868,6 +868,22 @@ param(
     Assert-NotContains -Text 'INVENTORY_ENGINE_DIAGNOSTIC: X(reason=writability_consumer_contract_engine_unavailable: Y)' -Pattern $blockRegex -Message 'REGRESSAO: regex de pendencia NAO pode casar engine_unavailable'
     Assert-NotContains -Text 'INVENTORY_HELP_ADVISORY: X(reason=help_invisible)' -Pattern $blockRegex -Message 'REGRESSAO: regex de pendencia NAO pode casar INVENTORY_HELP_ADVISORY'
     Assert-Contains -Text 'INVENTORY_CUSTOMIZED: X(reason=help_example_undeclared_param:-AsJson)' -Pattern $blockRegex -Message 'regex de pendencia DEVE casar help_example_undeclared_param (bloqueia via CUSTOMIZED)'
+    Assert-Contains -Text 'INVENTORY_UNKNOWN: nao foi possivel inferir o prefixo KB' -Pattern $blockRegex -Message 'regex de pendencia DEVE casar INVENTORY_UNKNOWN (inventario inconclusivo bloqueia)'
+
+    # Cobertura da tabela de classificacao: toda categoria emitida pelo inventario tem
+    # uma linha em SKILL.md. A checagem e por categoria, nao por motivo (L1.2 do plano).
+    $skillsRootForTable = Split-Path -Parent $scriptDir
+    $skillPath = Join-Path $skillsRootForTable 'xpz-kb-parallel-setup\SKILL.md'
+    $inventorySource = [System.IO.File]::ReadAllText($inventoryScriptPath)
+    $emittedCategories = @([regex]::Matches($inventorySource, '\bINVENTORY_[A-Z_]+\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+    $skillTableLines = @([System.IO.File]::ReadAllLines($skillPath) | Where-Object { $_ -match '^\s*\|' })
+    foreach ($category in $emittedCategories) {
+        $categoryPattern = '(?<![A-Za-z0-9_])' + [regex]::Escape($category) + '(?![A-Za-z0-9_])'
+        $categoryRows = @($skillTableLines | Where-Object { $_ -match $categoryPattern })
+        if ($categoryRows.Count -eq 0) {
+            throw "ASSERT_FAILED: categoria $category emitida pelo inventario sem linha na tabela de classificacao de SKILL.md"
+        }
+    }
 
     # Detector Copy dirigido: molde legado, splat renomeado e negativos reais.
     $legacyCopy = @'

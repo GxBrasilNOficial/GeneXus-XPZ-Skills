@@ -72,6 +72,28 @@ function Invoke-Freshness {
     return ($output -join [Environment]::NewLine).Trim()
 }
 
+function Invoke-TimestampEngine {
+    param(
+        [string]$ScriptPath,
+        [string]$KbParallelRoot,
+        [string]$SkillsRoot,
+        [string]$ExpectedSignatureHash
+    )
+
+    $engineArgs = @('-KbParallelRoot', $KbParallelRoot, '-SkillsRoot', $SkillsRoot,
+                    '-ExpectedSignatureHash', $ExpectedSignatureHash)
+    $output = & pwsh -NoProfile -File $ScriptPath @engineArgs 2>&1 | ForEach-Object { $_.ToString() }
+    return [pscustomobject]@{
+        exit = $LASTEXITCODE
+        output = ($output -join ' ')
+    }
+}
+
+function Assert-True {
+    param([bool]$Cond, [string]$Message)
+    if (-not $Cond) { throw "ASSERT_FAILED: $Message" }
+}
+
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('xpz-setup-contract-signature-selftest-{0}' -f ([guid]::NewGuid().ToString('N')))
 $skillsRoot = Join-Path $tempRoot 'skills'
 $kbRoot = Join-Path $tempRoot 'kb'
@@ -126,8 +148,28 @@ last_setup_audit_run_at: $auditTimestamp
     Assert-Contains -Text $migrationOutput -Pattern 'AUDIT_REQUIRED: campo setup_contract_signature_version ausente' -Message 'metadata sem assinatura deve exigir auditoria de migracao'
 
     $setTimestampPath = Join-Path $tempScriptsDir 'Set-XpzSetupAuditTimestamp.ps1'
-    $setOutput = & $setTimestampPath -KbParallelRoot $kbRoot -SkillsRoot $skillsRoot -AuditTimestamp $auditTimestamp 2>&1 | ForEach-Object { $_.ToString() }
-    Assert-Contains -Text ($setOutput -join ' ') -Pattern 'SETUP_AUDIT_TIMESTAMP_OK' -Message 'gravacao de timestamp deve passar'
+    $signatureJson = & (Join-Path $tempScriptsDir 'Get-XpzSetupContractSignature.ps1') -SkillsRoot $skillsRoot -AsJson
+    $currentHash = [string](($signatureJson | ConvertFrom-Json).signatureHash)
+    $metadataBefore = [System.IO.File]::ReadAllText($metadataPath)
+
+    # Hash valido no formato, mas divergente: BLOCK, exit 1 e metadata intacto.
+    $divergent = Invoke-TimestampEngine -ScriptPath $setTimestampPath -KbParallelRoot $kbRoot -SkillsRoot $skillsRoot -ExpectedSignatureHash ('0' * 64)
+    Assert-True ($divergent.exit -ne 0) 'hash divergente deve terminar com exit diferente de zero'
+    Assert-Contains -Text $divergent.output -Pattern 'BLOCK' -Message 'hash divergente deve emitir BLOCK'
+    Assert-True ([System.IO.File]::ReadAllText($metadataPath) -eq $metadataBefore) 'hash divergente nao pode alterar o metadata'
+
+    # Formato invalido: BLOCK, exit 1 e metadata intacto.
+    $invalid = Invoke-TimestampEngine -ScriptPath $setTimestampPath -KbParallelRoot $kbRoot -SkillsRoot $skillsRoot -ExpectedSignatureHash 'hash-invalido'
+    Assert-True ($invalid.exit -ne 0) 'hash em formato invalido deve terminar com exit diferente de zero'
+    Assert-Contains -Text $invalid.output -Pattern 'BLOCK' -Message 'hash em formato invalido deve emitir BLOCK'
+    Assert-True ([System.IO.File]::ReadAllText($metadataPath) -eq $metadataBefore) 'hash invalido nao pode alterar o metadata'
+
+    # Hash em maiusculas e aceito; o gravado e o calculado, em minusculas.
+    $uppercase = Invoke-TimestampEngine -ScriptPath $setTimestampPath -KbParallelRoot $kbRoot -SkillsRoot $skillsRoot -ExpectedSignatureHash $currentHash.ToUpperInvariant()
+    Assert-True ($uppercase.exit -eq 0) "hash em maiusculas deveria ser aceito; obtido exit $($uppercase.exit): $($uppercase.output)"
+    Assert-Contains -Text $uppercase.output -Pattern 'SETUP_AUDIT_TIMESTAMP_OK' -Message 'gravacao de timestamp deve passar'
+    $metadataAfter = [System.IO.File]::ReadAllText($metadataPath)
+    Assert-True ($metadataAfter -match ('(?m)^setup_contract_signature_hash:\s*{0}\s*$' -f [regex]::Escape($currentHash))) 'o hash gravado deve ser o calculado, em minusculas'
 
     $gateOnlyOutput = Invoke-Freshness -KbRoot $kbRoot -SkillsRoot $skillsRoot
     Assert-Contains -Text $gateOnlyOutput -Pattern '^GATE_ONLY$' -Message 'assinatura gravada deve liberar caminho leve'

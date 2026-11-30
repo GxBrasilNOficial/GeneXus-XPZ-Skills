@@ -23,6 +23,11 @@
     G. source_mask_degraded com sufixo invalido -> unknown e PENDENTE.
     H. source_mask_degraded=true sem aviso -> contrato incompleto.
     I. source_mask_degraded=false com aviso -> estado inconsistente.
+    NM. Sync OK, gate OK e semantica do indice PENDENTE, sem pendencia metodologica
+        (inventario nao bloqueante) -> estado_nao_modelado, nunca sucesso.
+    UNK. INVENTORY_UNKNOWN (prefixo da KB nao inferivel) -> atualizacao_metodologica_pendente.
+    SIG. As chaves setup_contract_signature_version e setup_contract_signature_hash
+        sao emitidas no -AsJson com os nomes literais e o hash em minusculas.
 #>
 
 Set-StrictMode -Version Latest
@@ -719,6 +724,65 @@ kb_environment_post_build_event_hashes: NETFrameworkSQLServer=$pbFamily1
 
   # W: sem build com eventos em Temp\ -> SEM_EVIDENCIA (reaproveita o caso L)
   Assert-True ($rl.json.'pos-build/base' -eq 'SEM_EVIDENCIA') "W: pos-build/base SEM_EVIDENCIA esperado sem build; obtido $($rl.json.'pos-build/base')"
+
+  # SIG: a auditoria emite a assinatura atual com os nomes literais do handoff e do motor.
+  Assert-True ($rc.json.'setup_contract_signature_version' -eq 'xpz-setup-contract-signature-v1') "SIG: versao da assinatura ausente ou divergente; obtido $($rc.json.'setup_contract_signature_version')"
+  Assert-True ([string]$rc.json.'setup_contract_signature_hash' -match '^[0-9a-f]{64}$') "SIG: hash da assinatura deve ter 64 hex minusculos; obtido $($rc.json.'setup_contract_signature_hash')"
+
+  # UNK: prefixo da KB nao inferivel -> INVENTORY_UNKNOWN bloqueia, nunca estado de sucesso.
+  # A fixture tem scripts\ (para nao cair na ausencia de pasta) e um .ps1 sem prefixo Kb.
+  $unk = New-SetupAuditFixture -GateText @'
+Write-Output 'writability_coverage: complete-in-model'
+Write-Output 'source_mask_degraded: false'
+Write-Output 'inventory_validation_status: OK'
+Write-Output 'GATE_OK'
+'@
+  $unkScripts = Join-Path $unk.Root 'scripts'
+  [void](New-Item -ItemType Directory -Path $unkScripts -Force)
+  [System.IO.File]::WriteAllText((Join-Path $unkScripts 'ns.ps1'), "# sem prefixo de KB`n", $utf8NoBom)
+  $runk = Invoke-XpzSelfTestScript -ScriptPath $engine -ScriptArgs @(
+    '-KbRoot', $unk.Root, '-GateWrapperPath', $unk.Gate, '-MetadataWrapperTestPath', $unk.Metadata,
+    '-PowerShellRuntimeTestPath', $unk.Runtime, '-NamingWrapperPath', $unk.Naming, '-AsJson')
+  Assert-True ([string]$runk.json.'wrappers/inventario' -match 'INVENTORY_UNKNOWN') "UNK: inventario deveria emitir INVENTORY_UNKNOWN; obtido $($runk.json.'wrappers/inventario')"
+  Assert-True ($runk.json.estado_operacional_sugerido -eq 'atualizacao_metodologica_pendente') "UNK: estado atualizacao_metodologica_pendente esperado; obtido $($runk.json.estado_operacional_sugerido)"
+
+  # NM: sync OK com gate OK, semantica PENDENTE e inventario nao bloqueante -> estado_nao_modelado.
+  # Copia-se o motor para scripts\ da fixture com stubs de inventario e assinatura: assim o caso
+  # exercita o default do switch sem depender de um inventario real (que exigiria wrappers completos).
+  $nm = New-SetupAuditFixture -GateText @'
+Write-Output 'writability_coverage: complete-in-model'
+Write-Output 'source_mask_degraded: false'
+Write-Output 'inventory_validation_status: PENDENTE'
+Write-Output 'GATE_OK'
+'@
+  $nmScripts = Join-Path $nm.Root 'scripts'
+  [void](New-Item -ItemType Directory -Path $nmScripts -Force)
+  $nmEngine = Join-Path $nmScripts 'Test-XpzSetupAudit.ps1'
+  Copy-Item -LiteralPath $engine -Destination $nmEngine -Force
+  [System.IO.File]::WriteAllText((Join-Path $nmScripts 'Test-XpzKbDeploymentMetadata.ps1'), @'
+param([string]$MetadataPath)
+Write-Output 'DEPLOYMENT_METADATA_PLAUSIBILITY_OK'
+exit 0
+'@, $utf8NoBom)
+  foreach ($nmSupport in @('GeneXusMsBuildPostBuildEventsSupport.ps1', 'GeneXusKbDeploymentEnvironmentSupport.ps1',
+                           'GeneXusKbHostingKindSupport.ps1', 'GeneXusMsBuildActiveContextSupport.ps1')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $nmSupport) -Destination (Join-Path $nmScripts $nmSupport) -Force
+  }
+  [System.IO.File]::WriteAllText((Join-Path $nmScripts 'Test-XpzWrapperInventory.ps1'), @'
+param([string]$KbParallelRoot, [string]$SkillsExamplesPath)
+Write-Output 'INVENTORY_OK'
+exit 0
+'@, $utf8NoBom)
+  [System.IO.File]::WriteAllText((Join-Path $nmScripts 'Get-XpzSetupContractSignature.ps1'), @'
+param([string]$SkillsRoot, [string]$ManifestPath, [switch]$AsJson)
+'{"status":"SETUP_CONTRACT_SIGNATURE_OK","signatureVersion":"xpz-setup-contract-signature-v1","signatureHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+exit 0
+'@, $utf8NoBom)
+  $rnm = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs @(
+    '-KbRoot', $nm.Root, '-GateWrapperPath', $nm.Gate, '-MetadataWrapperTestPath', $nm.Metadata,
+    '-PowerShellRuntimeTestPath', $nm.Runtime, '-NamingWrapperPath', $nm.Naming, '-AsJson')
+  Assert-True ($null -ne $rnm.json) "NM: stdout deveria ser JSON parseavel"
+  Assert-True ($rnm.json.estado_operacional_sugerido -eq 'estado_nao_modelado') "NM: estado_nao_modelado esperado; obtido $($rnm.json.estado_operacional_sugerido); stdout=$($rnm.stdout)"
 
   'XPZ_SETUP_AUDIT_CONTRACT_SELFTEST_OK'
 }

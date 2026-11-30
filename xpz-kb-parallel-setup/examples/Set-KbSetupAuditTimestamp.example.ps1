@@ -14,6 +14,10 @@ setup_apto_com_metadata_pendente da PRE-CONDICAO, com aprovacao explicita quando
 
 Depois de gravar, rerodar Test-*KbSetupFreshness.ps1 (esperar GATE_ONLY) e Test-*KbIndexGate.ps1 (GATE_OK).
 
+.PARAMETER ExpectedSignatureHash
+Assinatura do contrato emitida pela auditoria (campo setup_contract_signature_hash).
+Obrigatorio; o motor recusa a gravacao se divergir da assinatura atual.
+
 .PARAMETER AuditTimestamp
 Timestamp ISO 8601 opcional. Quando omitido, o motor usa o instante atual.
 
@@ -21,14 +25,17 @@ Timestamp ISO 8601 opcional. Quando omitido, o motor usa o instante atual.
 Repassa saida JSON do motor compartilhado.
 
 .EXAMPLE
-.\Set-KbSetupAuditTimestamp.ps1
+.\Set-KbSetupAuditTimestamp.ps1 -ExpectedSignatureHash "hash_sha256_de_64_caracteres_da_auditoria"
 
 .EXAMPLE
-.\Set-KbSetupAuditTimestamp.ps1 -AuditTimestamp "2026-05-27T22:45:00-03:00" -AsJson
+.\Set-KbSetupAuditTimestamp.ps1 -ExpectedSignatureHash "hash_sha256_de_64_caracteres_da_auditoria" -AuditTimestamp "2026-05-27T22:45:00-03:00" -AsJson
 #>
 
 param(
     [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills",
+
+    [Parameter(Mandatory = $true)]
+    [string]$ExpectedSignatureHash,
 
     [string]$AuditTimestamp,
 
@@ -71,6 +78,7 @@ if (-not (Test-Path -LiteralPath $enginePath -PathType Leaf)) {
 $params = @{
     KbParallelRoot = $KbParallelRoot
     SkillsRoot = $SharedSkillsRoot
+    ExpectedSignatureHash = $ExpectedSignatureHash
 }
 
 if ($AuditTimestamp) {

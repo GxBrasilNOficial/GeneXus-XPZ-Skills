@@ -120,3 +120,4 @@ Do NOT use this skill para:
 - Requer permissões de admin para instalar/remover
 - Logs de sincronização devem ser acessíveis para monitoramento
 - Máximo recomendado: 5-10 daemons simultâneos (limite prático do sistema)
+- Concorrência com a auditoria de setup: a `xpz-kb-parallel-setup` aceita, sem trava, o risco de a auditoria regravar `kb-source-metadata.md` por cima de um sync concorrente (regressão de `last_xpz_materialization_run_at`, com possível `GATE_OK` falso no gate de índice), porque sem daemon ativo o cenário exige duas sessões na mesma pasta. Antes de pôr o daemon em uso efetivo, reabrir essa decisão.

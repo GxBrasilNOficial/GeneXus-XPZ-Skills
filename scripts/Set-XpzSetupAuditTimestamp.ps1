@@ -12,6 +12,12 @@
 
     Projetado para ser chamado pelo wrapper local Set-*KbSetupAuditTimestamp.ps1 após auditoria
     completa com estado canonico bem-sucedido ou no subestado setup_apto_com_metadata_pendente.
+    O hash esperado deve ser o emitido pela auditoria; se divergir do calculado aqui, nada e gravado.
+
+.PARAMETER ExpectedSignatureHash
+    Assinatura do contrato emitida pela auditoria (SHA-256 de 64 caracteres hexadecimais).
+    Obrigatorio. Comparado sem diferenciar maiusculas e minusculas com a assinatura atual;
+    a gravacao registra sempre o hash calculado pelo motor, nunca o valor recebido.
 
 .PARAMETER KbParallelRoot
     Raiz da pasta paralela da KB (deve conter kb-source-metadata.md).
@@ -29,13 +35,16 @@
     String "SETUP_AUDIT_TIMESTAMP_OK: <timestamp>" ou JSON com status.
 
 .EXAMPLE
-    .\Set-XpzSetupAuditTimestamp.ps1 -KbParallelRoot "C:\DevTests\Gx_MyCinema"
+    .\Set-XpzSetupAuditTimestamp.ps1 -KbParallelRoot "C:\DevTests\Gx_MyCinema" -ExpectedSignatureHash "hash_sha256_de_64_caracteres_da_auditoria"
 #>
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$KbParallelRoot,
+
+    [Parameter(Mandatory = $true)]
+    [string]$ExpectedSignatureHash,
 
     [string]$AuditTimestamp,
 
@@ -46,6 +55,10 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+if ($ExpectedSignatureHash -notmatch '^[0-9a-fA-F]{64}$') {
+  throw "BLOCK: ExpectedSignatureHash nao e um hash SHA-256 valido (64 caracteres hexadecimais): '$ExpectedSignatureHash'"
+}
 
 $metadataPath = Join-Path $KbParallelRoot 'kb-source-metadata.md'
 
@@ -82,6 +95,12 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($signatureJson)) {
 }
 
 $currentSignature = $signatureJson | ConvertFrom-Json
+
+# Checagem unica, antes de ler o metadata: a assinatura auditada precisa ser a atual.
+$currentSignatureHash = [string]$currentSignature.signatureHash
+if (-not [string]::Equals([string]$ExpectedSignatureHash, $currentSignatureHash, [System.StringComparison]::OrdinalIgnoreCase)) {
+  throw ("BLOCK: assinatura do contrato de setup divergente; esperado={0} atual={1}" -f $ExpectedSignatureHash, $currentSignatureHash)
+}
 
 $fileContext = Get-TextFileLineContext -Path $metadataPath
 $fileLines = $fileContext.Lines

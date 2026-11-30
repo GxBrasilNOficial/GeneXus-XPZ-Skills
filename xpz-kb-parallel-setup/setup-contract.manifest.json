@@ -1,6 +1,6 @@
 {
   "signatureVersion": "xpz-setup-contract-signature-v1",
-  "description": "Superficie compartilhada que define o contrato de setup da pasta paralela da KB.",
+  "description": "Superficie compartilhada que define o contrato de setup da pasta paralela da KB. O manifesto lista a superficie do contrato, nao as dependencias de execucao; dependencias sao cobertas pelos self-tests.",
   "include": [
     "xpz-kb-parallel-setup/SKILL.md",
     "xpz-kb-parallel-setup/examples/*",

@@ -24,6 +24,7 @@ if (-not (Test-Path -LiteralPath $utf8NoBomEncodingSupportPath -PathType Leaf)) 
 
 $scriptDir = Split-Path -Parent $PSCommandPath
 $timestampScriptPath = Join-Path $scriptDir 'Set-XpzSetupAuditTimestamp.ps1'
+$signatureScriptPath = Join-Path $scriptDir 'Get-XpzSetupContractSignature.ps1'
 
 function Get-CarriageReturnCount {
     param([string]$Path)
@@ -101,6 +102,8 @@ $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('xpz-setup-audit-ts-eol
 $updateRoot = Join-Path $tempRoot 'update'
 $insertRoot = Join-Path $tempRoot 'insert'
 $auditTimestamp = '2026-05-28T12:34:56.7890123+00:00'
+$signatureJson = & $signatureScriptPath -SkillsRoot (Split-Path -Parent $scriptDir) -AsJson
+$expectedSignatureHash = [string](($signatureJson | ConvertFrom-Json).signatureHash)
 
 try {
     [void](New-Item -ItemType Directory -Path $updateRoot -Force)
@@ -109,7 +112,7 @@ try {
     $updateMetadataPath = New-LfMetadataFixture -RootPath $updateRoot -IncludeAuditField
     Assert-ZeroCr -Path $updateMetadataPath -Message 'fixture update deve iniciar sem CR'
 
-    $updateOutput = & $timestampScriptPath -KbParallelRoot $updateRoot -AuditTimestamp $auditTimestamp 2>&1 | ForEach-Object { $_.ToString() }
+    $updateOutput = & $timestampScriptPath -KbParallelRoot $updateRoot -ExpectedSignatureHash $expectedSignatureHash -AuditTimestamp $auditTimestamp 2>&1 | ForEach-Object { $_.ToString() }
     if ($updateOutput -notmatch 'SETUP_AUDIT_TIMESTAMP_OK') {
         throw "ASSERT_FAILED: update nao retornou SETUP_AUDIT_TIMESTAMP_OK | output=$updateOutput"
     }
@@ -122,7 +125,7 @@ try {
     $insertMetadataPath = New-LfMetadataFixture -RootPath $insertRoot
     Assert-ZeroCr -Path $insertMetadataPath -Message 'fixture insert deve iniciar sem CR'
 
-    $insertOutput = & $timestampScriptPath -KbParallelRoot $insertRoot -AuditTimestamp $auditTimestamp 2>&1 | ForEach-Object { $_.ToString() }
+    $insertOutput = & $timestampScriptPath -KbParallelRoot $insertRoot -ExpectedSignatureHash $expectedSignatureHash -AuditTimestamp $auditTimestamp 2>&1 | ForEach-Object { $_.ToString() }
     if ($insertOutput -notmatch 'SETUP_AUDIT_TIMESTAMP_OK') {
         throw "ASSERT_FAILED: insert nao retornou SETUP_AUDIT_TIMESTAMP_OK | output=$insertOutput"
     }
