@@ -310,6 +310,26 @@ try {
         Assert-True -Condition ($sgCopyDoc.status -eq $sgCopyCase.Diagnostic.status -and [string]$sgCopyDoc.observedContext.ActiveEnvironment -eq 'TestEnvironment' -and [string]$sgCopyDoc.artifacts.ParallelKbDiagnosticCopyPath -eq $sgCopyPath) -Message ("{0}: a copia deveria ser o mesmo diagnostico emitido (status, ActiveEnvironment e o proprio caminho)." -f $sgCopyCase.Name)
     }
     Assert-True -Condition ($null -eq $sgNoMetadata.Diagnostic.artifacts.PSObject.Properties['ParallelKbDiagnosticCopyPath']) -Message 'SG2 (sem -ParallelKbRoot) nao deveria citar nem gravar copia do diagnostico.'
+
+    # Raiz paralela invalida (inexistente, arquivo, sob Program Files (x86)): exit 46 com causeId,
+    # antes do gate de metadado, sem criar a raiz.
+    $irMissing = Join-Path $testRoot 'raiz-paralela-inexistente'
+    $irFile = Join-Path $testRoot 'raiz-paralela-arquivo.txt'
+    [System.IO.File]::WriteAllText($irFile, 'x', [System.Text.UTF8Encoding]::new($false))
+    $irCases = @(
+        @{ Name = 'inexistente'; Root = $irMissing },
+        @{ Name = 'arquivo'; Root = $irFile }
+    )
+    $irProgramFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+    if (-not [string]::IsNullOrWhiteSpace($irProgramFilesX86) -and (Test-Path -LiteralPath $irProgramFilesX86 -PathType Container)) {
+        $irCases += @{ Name = 'program-files-x86'; Root = $irProgramFilesX86 }
+    }
+    foreach ($irCase in $irCases) {
+        $irRun = Invoke-SpecifyGenerateScenario -ScenarioRoot (Join-Path $testRoot ('root-invalid-' + $irCase.Name)) -StdErrLines @() -ExtraWrapperParams @{ ParallelKbRoot = $irCase.Root }
+        Assert-True -Condition ($irRun.ExitCode -eq 46) -Message ("[raiz {0}] deveria dar exit 46; recebeu {1}." -f $irCase.Name, $irRun.ExitCode)
+        Assert-True -Condition ($irRun.Diagnostic.causeId -eq 'parallel-kb-root-invalid') -Message ("[raiz {0}] causeId deveria ser parallel-kb-root-invalid; recebeu '{1}'." -f $irCase.Name, $irRun.Diagnostic.causeId)
+    }
+    Assert-True -Condition (-not (Test-Path -LiteralPath $irMissing)) -Message '[raiz inexistente] nao deve criar a raiz paralela.'
 }
 finally {
     foreach ($msBuildFilePath in $artifactDirectories) {

@@ -921,6 +921,14 @@ try {
         $confirmCostlyBuildOptionsMode = 'parameter'
     }
 
+    # Raiz paralela validada antes do gate de metadado: raiz inexistente, sob Program Files (x86)
+    # ou arquivo sai com causeId parallel-kb-root-invalid, nao com metadata ausente.
+    $artifactBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) -Family 'build'
+    if ($artifactBase.rejected) {
+        Write-Output (New-GeneXusParallelKbRootBlockJson -WrapperName 'Invoke-GeneXusKbSpecifyGenerate.ps1' -ParallelKbRoot $ParallelKbRoot -Reason $artifactBase.reason)
+        exit 46
+    }
+
     $envResolution = Resolve-GeneXusKbValidationEnvironment -EnvironmentName $EnvironmentName -KbMetadataPath $KbMetadataPath -ParallelKbRoot $ParallelKbRoot
     $script:DeploymentEnvironmentContext = $envResolution.Context
 
@@ -995,11 +1003,6 @@ try {
         Add-StrategyTrace -Message 'VerboseLog habilitado para detalhamento adicional.'
     }
 
-    $artifactBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) -Family 'build'
-    if ($artifactBase.rejected) {
-        Write-Output (New-GeneXusParallelKbRootBlockJson -WrapperName 'Invoke-GeneXusKbSpecifyGenerate.ps1' -ParallelKbRoot $ParallelKbRoot -Reason $artifactBase.reason)
-        exit 46
-    }
     $artifactDirectory = New-ArtifactDirectory -BaseDirectory $artifactBase.baseDirectory
     $probeLogPath = Join-Path $artifactDirectory 'probe-stage.json'
     $script:TimingLog['probeStart'] = Get-GeneXusMsBuildNowIso

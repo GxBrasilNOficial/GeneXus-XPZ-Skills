@@ -516,6 +516,26 @@ try {
         Assert-True -Condition (-not ($pbCopyBytes.Length -ge 3 -and $pbCopyBytes[0] -eq 0xEF -and $pbCopyBytes[1] -eq 0xBB -and $pbCopyBytes[2] -eq 0xBF)) -Message ("{0}: a copia nao deveria ter BOM." -f $pbCopyCase.Name)
     }
     Assert-True -Condition ($null -eq $pbN1.Diagnostic.artifacts.PSObject.Properties['ParallelKbDiagnosticCopyPath']) -Message 'PB1 (sem -ParallelKbRoot) nao deveria citar nem gravar copia do diagnostico.'
+
+    # Raiz paralela invalida (inexistente, arquivo, sob Program Files (x86)): exit 46 com causeId,
+    # antes do gate de metadado, sem criar a raiz.
+    $irMissing = Join-Path $testRoot 'raiz-paralela-inexistente'
+    $irFile = Join-Path $testRoot 'raiz-paralela-arquivo.txt'
+    [System.IO.File]::WriteAllText($irFile, 'x', [System.Text.UTF8Encoding]::new($false))
+    $irCases = @(
+        @{ Name = 'inexistente'; Root = $irMissing },
+        @{ Name = 'arquivo'; Root = $irFile }
+    )
+    $irProgramFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+    if (-not [string]::IsNullOrWhiteSpace($irProgramFilesX86) -and (Test-Path -LiteralPath $irProgramFilesX86 -PathType Container)) {
+        $irCases += @{ Name = 'program-files-x86'; Root = $irProgramFilesX86 }
+    }
+    foreach ($irCase in $irCases) {
+        $irRun = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot ('root-invalid-' + $irCase.Name)) -StdErrLines @() -ExtraWrapperParams @{ ParallelKbRoot = $irCase.Root }
+        Assert-True -Condition ($irRun.ExitCode -eq 46) -Message ("[raiz {0}] deveria dar exit 46; recebeu {1}." -f $irCase.Name, $irRun.ExitCode)
+        Assert-True -Condition ($irRun.Diagnostic.causeId -eq 'parallel-kb-root-invalid') -Message ("[raiz {0}] causeId deveria ser parallel-kb-root-invalid; recebeu '{1}'." -f $irCase.Name, $irRun.Diagnostic.causeId)
+    }
+    Assert-True -Condition (-not (Test-Path -LiteralPath $irMissing)) -Message '[raiz inexistente] nao deve criar a raiz paralela.'
 }
 finally {
     foreach ($msBuildFilePath in $artifactDirectories) {
