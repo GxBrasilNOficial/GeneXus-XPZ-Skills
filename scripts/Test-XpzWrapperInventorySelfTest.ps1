@@ -905,6 +905,31 @@ $forward.ObjectNames = @($forward.ObjectNames) + $trimmed
     $renamed = $legacyCopy.Replace('$forward', '$renamedSplat').Replace('@forward', '@renamedSplat').Replace('$trimmed', '$renamedNames').Replace('.ObjectNames =', "['ObjectNames'] =")
     $renamedPath = New-SurfaceFixture $tempRoot $renamed
     if (-not (Test-XpzCopyObjectListTypeLoss $renamedPath)) { throw 'ASSERT_FAILED: splat/variáveis renomeadas não reconhecidos' }
+    # Forma real do molde legado (anterior a fa1aa1cb): repassa -ObjectNames literal e depois
+    # acrescenta os nomes extraídos de -ObjectList na mesma chave. Caso de campo que escapava.
+    $legacyMoldeCopy = @'
+#requires -Version 7.4
+param([string]$FrontName,[string[]]$ObjectNames,[string[]]$ObjectList)
+$engine = Join-Path $SharedSkillsRoot 'scripts/Copy-GeneXusAcervoToFront.ps1'
+$argsForScript = @{ FrontName = $FrontName }
+if ($null -ne $ObjectNames -and $ObjectNames.Count -gt 0) {
+    $argsForScript.ObjectNames = $ObjectNames
+}
+if ($null -ne $ObjectList -and $ObjectList.Count -gt 0) {
+    $objectListNames = @($ObjectList | ForEach-Object {
+        $item = [string]$_
+        if ($item -match '^[^:]+:(?<name>.+)$') { $Matches['name'] } else { $item }
+    })
+    $argsForScript.ObjectNames = @($argsForScript.ObjectNames) + $objectListNames
+}
+& $engine @argsForScript
+'@
+    $legacyMoldePath = New-SurfaceFixture $tempRoot $legacyMoldeCopy
+    if (-not (Test-XpzCopyObjectListTypeLoss $legacyMoldePath)) { throw 'ASSERT_FAILED: forma real do molde legado Copy não reconhecida' }
+    # Repasse literal DEPOIS da escrita com nomes extraídos pode limpar o valor: não prova perda.
+    $legacyMoldeCleanedAfter = $legacyMoldeCopy.Replace('& $engine @argsForScript', '$argsForScript.ObjectNames = $ObjectNames' + "`n" + '& $engine @argsForScript')
+    $legacyMoldeCleanedAfterPath = New-SurfaceFixture $tempRoot $legacyMoldeCleanedAfter
+    if (Test-XpzCopyObjectListTypeLoss $legacyMoldeCleanedAfterPath) { throw 'ASSERT_FAILED: falso positivo Copy com repasse literal posterior' }
     foreach ($negative in @(
         $legacyCopy.Replace('& $engine @forward', '& $engine -ObjectList $ObjectList'),
         $legacyCopy.Replace('Copy-GeneXusAcervoToFront.ps1', 'Invoke-GeneXusXpzExport.ps1'),

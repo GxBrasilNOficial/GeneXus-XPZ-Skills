@@ -129,7 +129,14 @@ function Test-XpzCopyObjectListTypeLoss {
                     $_.Left -is [System.Management.Automation.Language.IndexExpressionAst]) -and
                 $_.Left.Extent.Text -match ('^\$' + [regex]::Escape($splat) + '(\.ObjectNames|\[[''"]ObjectNames[''"]\])$')
             })
-            if ($nameWrites.Count -gt 1) { continue }
+            # Excecao dirigida ao molde legado real: uma escrita anterior que so repassa o
+            # parametro literal ($splat.ObjectNames = $ObjectNames) nao remove tipo e e sobrescrita
+            # pela escrita seguinte que acrescenta os nomes extraidos. So vale quando todos os
+            # repasses literais vem ANTES da escrita restante; repasse depois dela pode limpar o valor.
+            $passThroughWrites = @($nameWrites | Where-Object { $_.Right.Extent.Text.Trim() -ieq '$ObjectNames' })
+            $otherWrites = @($nameWrites | Where-Object { $_.Right.Extent.Text.Trim() -ine '$ObjectNames' })
+            if ($otherWrites.Count -gt 1) { continue }
+            if ($otherWrites.Count -eq 1 -and @($passThroughWrites | Where-Object { $_.Extent.StartOffset -gt $otherWrites[0].Extent.StartOffset }).Count -gt 0) { continue }
             foreach ($a in $assigns) {
                 if ($a.Extent.EndOffset -gt $call.Extent.StartOffset) { continue }
                 $left = $a.Left
