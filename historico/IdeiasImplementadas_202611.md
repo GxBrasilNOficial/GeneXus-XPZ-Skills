@@ -255,7 +255,7 @@ Origem: frente de 2026-11-28 em `xpz-msbuild-build` e `xpz-kb-parallel-setup`, d
 
 **Escopo entregue.** Com `-ParallelKbRoot` válido, a pasta da rodada de BuildAll, SpecifyGenerate, Export, Import, ImportPreview e do launcher desacoplado vai para `<ParallelKbRoot>\Temp\xpz-msbuild-build` (build) ou `<ParallelKbRoot>\Temp\xpz-msbuild-import-export` (import/export). Função `Get-GeneXusMsBuildArtifactBaseDirectory` em `GeneXusMsBuildLogPathSupport.ps1`. Sem o parâmetro, nada muda. Molde opcional `Start-KbBuildAll.example.ps1` na skill de setup, com regra de artefato no `AGENTS.md.example` e passo 8.f.3 na SKILL.
 
-**Breaking.** Raiz inexistente, sob `Program Files (x86)` ou arquivo bloqueia com exit 46 e causa `parallel-kb-root-invalid`. Muda casos antes com exit 35, sucesso ou 47, conforme o CHANGELOG. Em BuildAll e SpecifyGenerate, raiz inexistente já bloqueava antes, pelo gate de metadado. Reassinatura única das pastas paralelas existentes.
+**Breaking.** Raiz inexistente, sob `Program Files (x86)` ou arquivo bloqueia com exit 46 e causa `parallel-kb-root-invalid`. Muda casos antes com exit 35, sucesso ou 47, conforme o CHANGELOG. Em BuildAll e SpecifyGenerate, o gate de metadado rodava antes e respondia aos três casos sem `causeId`; corrigido em 2026-11-30 (ver «Ajustes pós-revisão da frente de setup»). Reassinatura única das pastas paralelas existentes.
 
 **Validação.** Self-tests de build, SpecifyGenerate, pós-build, auditoria, contexto ativo (Export, Import e ImportPreview, com raiz inválida e válida), contrato do launcher e base da pasta passaram. Smoke de Export, Import e desacoplado com raiz inexistente saiu com 46 sem criar pasta. Teste real de setup na pasta paralela `Gx_FabricaBrasil`: assinatura regravada, `AGENTS.md` com as regras de artefato, wrapper criado. O wrapper não foi testado com build.
 
@@ -269,3 +269,61 @@ Origem: frente de 2026-11-28 em `xpz-msbuild-build` e `xpz-kb-parallel-setup`, d
 - `dd97050` — Adiciona o molde opcional Start-KbBuildAll na skill de setup.
 - `e53af42` — Cobre a raiz paralela invalida no E2E de Export, Import e ImportPreview.
 - `37372b4` — Compara regras de artefato do AGENTS local com o molde na auditoria de setup.
+
+## Frente de setup da pasta paralela: procedimento de auditoria e lote 1 do contrato — 2026-11-28 a 2026-11-30
+
+Origem: testes de campo de `xpz-kb-parallel-setup` em duas pastas paralelas reais (uma KB de teste e uma de produção), seguidos do plano do lote 1, da v1 à v5, com pareceres de agentes independentes. Plano final em `Temp/plano-lote1-skill-setup-v5.md` (decisões nas seções 11 a 14).
+
+**Escopo entregue.**
+
+- **Procedimento de auditoria (2026-11-28 a 2026-11-29):**
+  - comparação das regras de artefato do `AGENTS.md` local com o molde (8.f.3);
+  - linha obrigatória de rota de build no handoff (8.f.4);
+  - leitura integral do 8.h exigida pelo ato de gravar o timestamp;
+  - decisões de setup registradas no `AGENTS.md` local, para não perguntar de novo;
+  - separação entre remediações de máquina e wrappers locais;
+  - menu 8.c com as quatro opções.
+- **Lote 1 (2026-11-29):**
+  - `-ExpectedSignatureHash` obrigatório no molde e no motor `Set-XpzSetupAuditTimestamp.ps1`, com recusa `BLOCK` quando o hash diverge da assinatura atual;
+  - a auditoria emite `setup_contract_signature_*`;
+  - o `default` do estado sugerido passa a `estado_nao_modelado`;
+  - `INVENTORY_UNKNOWN` passa a bloquear;
+  - handoff com chaves fechadas (`leitura_8h`, `gravacao`);
+  - tabela por categoria de inventário no 8.a.ii.
+- **Ajustes de campo (2026-11-30):**
+  - menu 8.c restaurado para `INVENTORY_CUSTOMIZED`;
+  - mapeamento fechado entre categoria, classe do 8.h e menu (exceção 4 para `INVENTORY_LEGACY_ORPHANS`);
+  - lista de itens exigidos mais estrita que a do molde continua EQUIVALENTE;
+  - premissa falsa de warnings de parse removida.
+- **Molde de deploy de metadata:** gate de runtime e default de `KbParallelRoot`.
+- **Detector `copy_objectlist_type_loss`:** reconhece o molde legado real, que grava `ObjectNames` duas vezes. Antes era falso negativo.
+
+**Validação.**
+
+- Piloto na KB de teste no `db19dbf`. O `BLOCK` forçado foi feito sobre uma cópia do metadata: exit 1, metadata intacto e controle positivo OK.
+- Recarimbo das duas pastas contra a assinatura do `3d637e3`, com leitura 8.h integral e `GATE_ONLY` e `GATE_OK` em seguida.
+- Self-tests da auditoria e do inventário, incluindo a fixture do molde legado de Copy.
+
+**Fora do escopo.** O motor não comprova que a leitura 8.h aconteceu: houve uma sessão que declarou `leitura_8h: feita` sem ter lido. Isso fica para o lote 2 (recibo de leitura por hash, conferido pelo motor), registrado no `999` (`lote2-setup-recibo-leitura-8h-20261130`).
+
+### Ajustes pós-revisão da frente de setup
+
+- **Raiz paralela inválida em BuildAll e SpecifyGenerate.** O gate de metadado rodava antes da validação da raiz e respondia aos três casos inválidos (inexistente, arquivo, sob `Program Files (x86)`) com exit 46 e sem `causeId`. A validação passou a vir antes do gate, e os testes ponta a ponta dos dois motores ganharam os três casos.
+- **Enumerações de inventário.** `INVENTORY_UNKNOWN` foi incluído na tabela do plano consolidado e na lista do 8.g4 da skill de setup.
+
+### Rastreabilidade
+
+- `37372b4`, `0011465`, `096ea0e`, `f5ed4a7`, `18a57a2`, `7b0b71e`, `b02d54b`, `d73da30`, `9c29fc5`, `10d7ba3`, `c9cbbda`, `d3c6006`, `a1e97a3`, `e4254c0`, `0043244` — procedimento de auditoria.
+- `d3b0e02`, `3cb9378` — molde de deploy de metadata.
+- `401fb8c`, `bd1ac1f`, `317cf9f`, `0034cd3` — lote 1.
+- `ad2280f`, `f5088f3`, `db19dbf`, `ec017a9`, `55e2944`, `3d637e3` — ajustes de campo e registro do lote 2.
+
+## Ruído GAM no stdout não rebaixa mais o build para exit 48 — 2026-11-28
+
+Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms`, que o filtro GAM já isolava, voltava pelo reparse do log bruto (`Read-MsBuildImportSignals`) para a lista de erros da Categoria B e rebaixava um build limpo para exit 48. Ela saiu dessa lista. Um erro real no stdout continua rebaixando o build: o E2E do BuildAll cobre esse caso como controle negativo.
+
+### Rastreabilidade
+
+- `a06d86b` — Remove o ruído GAM do stdout da lista de erros da Categoria B.
+- `2c26d68` — Cobre erro real no stdout como controle negativo da Categoria B no E2E do BuildAll.
+- `62258ea` — Sincroniza a documentação do ruído GAM com a remoção de `buildErrors`.
