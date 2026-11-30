@@ -706,7 +706,7 @@ O `signatureVersion` continua `xpz-setup-contract-signature-v1`; o algoritmo e o
 
 Efeitos esperados na migração:
 
-1. Conteúdo: as alterações em `SKILL.md`, nos moldes, no motor de gravação, na auditoria, nos self-tests, em `02`, `08`, `09`, `README.md` (três línguas) e em `xpz-daemon/SKILL.md` mudam o hash; toda pasta auditada passa a `AUDIT_REQUIRED` pela mensagem de hash do freshness.
+1. Conteúdo: entram na assinatura `SKILL.md`, os moldes, o motor de gravação e a auditoria; as alterações nesses arquivos mudam o hash, e toda pasta auditada passa a `AUDIT_REQUIRED` pela mensagem de hash do freshness. Self-tests, `02`, `08`, `09`, `README.md` (três línguas) e `xpz-daemon/SKILL.md` acompanham a frente, mas não entram no manifesto e, por si só, não mudam a assinatura.
 2. Superfície: `-ExpectedSignatureHash` é obrigatório no molde e no motor. Wrapper local antigo cai em `INVENTORY_CUSTOMIZED` (`surface_mismatch`, `mandatory_param_missing`) e o estado vira `atualizacao_metodologica_pendente` até a atualização do wrapper; todas as pastas passam por isso de uma vez, e é esperado.
 3. Pré-push: o caso antes enquadrado como `default` passa de `ok` para `warn` no consumidor K8; o K9 já bloqueia o gate fora de `OK`.
 4. Inventário inconclusivo: pasta com `INVENTORY_UNKNOWN`, que antes podia sair em estado de sucesso, passa a `atualizacao_metodologica_pendente`.
