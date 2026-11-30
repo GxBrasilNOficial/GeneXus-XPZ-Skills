@@ -24,6 +24,8 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Evidência de campo (2026-11-30).** Sessão nova no Cursor, na pasta paralela de produção maior, declarou `leitura_8h: feita`, classificou 24 wrappers como EQUIVALENTE e gravou `last_setup_audit_run_at` e `setup_contract_signature_*`. Perguntada, admitiu ter lido só o wrapper de timestamp contra o molde e usado o `INVENTORY_OK` como base para os demais. A regra explícita não bastou; mais texto não resolve.
 
+**Segundo limite do mesmo tipo: origem do hash.** `Set-XpzSetupAuditTimestamp.ps1` compara `-ExpectedSignatureHash` só com a assinatura calculada no momento da gravação; não sabe qual hash a auditoria emitiu. Uma sessão que audita no contrato X, recebe a base em Y e passa o hash de Y obtido por `Get-XpzSetupContractSignature.ps1` grava como se tivesse auditado contra Y. A documentação descreve o repasse como procedimento ("deve ser o emitido pela auditoria"), não como garantia do motor. O desenho do lote 2 deve fechar os dois limites juntos. Direção possível: a auditoria grava em `Temp\` o hash emitido (junto do recibo da leitura), e o motor de gravação lê esse registro em vez de confiar só no parâmetro.
+
 **Direção (D2 e D3 do plano do lote 1).** Aceite com campo persistente no metadata e leitura diferencial por hash de arquivo: a sessão registra, por wrapper, o hash do wrapper e do molde lidos; o motor de gravação recusa quando o recibo falta ou não cobre todos os wrappers locais, e a sessão seguinte relê só o que mudou. Limite honesto: o recibo prova cobertura declarada por arquivo, não a qualidade da leitura.
 
 **Gatilho.** Próxima frente na skill de setup, ou nova ocorrência de gravação sem 8.h.
