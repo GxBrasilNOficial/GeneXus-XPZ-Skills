@@ -131,6 +131,7 @@ Consolidar **todos** os itens abaixo que a auditoria tiver identificado; omitir 
 | `INVENTORY_GAPS` / scripts AUSENTE em 8.h | Wrappers ou gates ausentes previstos | `atualizar_bootstrap_local` a partir dos `.example.ps1` | Sim |
 | `INVENTORY_SHORT_NAMING` | Naming curto de wrapper | Renome canonico em lote (8.c exceção 2) | Sim, confirmacao em lote |
 | `INVENTORY_LEGACY_ORPHANS` | Script legado lado a lado com canonico | Remocao segura + atualizar referencias (8.f.1) | Sim |
+| `INVENTORY_UNKNOWN` | Inventário inconclusivo (pasta `scripts/` ou `examples/` ausente, prefixo da KB não inferível) | Corrigir a causa emitida no motivo e reauditar (tabela canônica de 8.a.ii) | Sim, quando a correção gravar na pasta |
 | `INVENTORY_CUSTOMIZED` (não SHORT_NAMING) | Wrapper divergente do exemplo | Menu 8.c ou caso deterministico → `corrigir_wrapper_local` | Sim, por script ou lote |
 | `INVENTORY_SURFACE_ADVISORY` (consultivo, não bloqueia) | Wrapper local defasado do molde por reducao opcional/`ValidateSet` (diff de superficie `param()`) | Realinhar a superficie ao molde preservando defaults locais; nunca recopiar integral | Sim, se o usuário optar por realinhar |
 | `INVENTORY_HELP_ADVISORY` (consultivo, não bloqueia) | Comment-based help: ajuda invisivel a `Get-Help`, `.PARAMETER` sem `$x` declarado ou flag desconhecida no `.EXAMPLE` de script simple | Restaurar a ajuda (linha em branco antes do bloco de ajuda quando `#requires` colado, remover `.PARAMETER` orfao, corrigir a flag do exemplo); nunca tratar como bloqueio | Sim, se o usuário optar por corrigir |
@@ -1002,6 +1003,7 @@ Antes de perguntar, procurar no `AGENTS.md` local a seção `## Decisões de set
     - `INVENTORY_SHORT_NAMING`: ver tabela canônica em 8.a.ii; bloqueia, entra como CUSTOMIZADO com renome canônico em lote e referências atualizadas.
     - `INVENTORY_CUSTOMIZED`: ver tabela canônica em 8.a.ii; bloqueia, entra como CUSTOMIZADO com o motivo emitido, sem reclassificação.
     - `INVENTORY_LEGACY_ORPHANS`: ver tabela canônica em 8.a.ii; bloqueia, entra como CUSTOMIZADO/legado com limpeza aprovada.
+    - `INVENTORY_UNKNOWN`: ver tabela canônica em 8.a.ii; bloqueia, o inventário não concluiu; corrigir a causa do motivo e reauditar, nunca declarar estado de sucesso.
     - `INVENTORY_RECOMMENDED_MISSING`: ver tabela canônica em 8.a.ii; consultivo, aparece no handoff com oferta de criação.
     - `INVENTORY_SURFACE_ADVISORY`: ver tabela canônica em 8.a.ii; consultivo, não rebaixa o estado e não deduplica o `surface_mismatch` bloqueante.
     - `INVENTORY_HELP_ADVISORY`: ver tabela canônica em 8.a.ii; consultivo, mas reproduzir literalmente no handoff e oferecer a correção.
