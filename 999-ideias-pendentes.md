@@ -13,6 +13,23 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Editar a substância de um gap já registrado (neste arquivo ou no `998-ideias-descartadas-e-porque.md`) exige justificativa no corpo do commit.** Enfraquecer, reprecisar ou descartar a severidade de uma afirmação — não apenas corrigir redação, adicionar contexto ou reorganizar — precisa dizer **por que**: nova evidência medida, releitura do código, ou correção de erro anterior. Motivo: uma edição que suaviza um gap sem dizer por que **parece resolvido** para quem lê depois, e é pior do que o gap não ter sido achado — quem lê para de investigar. Caso real (2026-08-17): um commit sem corpo trocou «não é citado em lugar nenhum» por «não era coberto na documentação normativa»; a formulação nova era defensável à primeira vista, mas escondia que a única outra menção ao símbolo no repositório era uma cópia **defasada** num self-test — a frase sugeria mitigação onde havia agravante. Só foi achado porque outra sessão foi verificar; sem corpo no commit, não havia como saber se a mudança vinha de leitura nova ou só de estilo.
 
+<a id="lote2-setup-recibo-leitura-8h-20261130"></a>
+
+## Lote 2 da skill de setup — recibo da leitura 8.h conferido pelo motor — 2026-11-30
+
+- **Importância** — alta (o timestamp de auditoria declara uma leitura manual que pode não ter acontecido; a pasta passa a liberar pelo caminho leve do freshness sem que os wrappers tenham sido comparados aos moldes).
+- **Maturidade** — ideia (direção definida no plano do lote 1; formato do recibo e do aceite em aberto).
+
+**Contexto.** O lote 1 (commits `401fb8c` a `db19dbf`) fechou a gravação no motor com a assinatura auditada, mas deixou declarado o limite D4: o motor não prova que a leitura 8.h aconteceu. A chave `leitura_8h` do handoff torna a declaração explícita e falsificável, não verificável. O 8.h de `xpz-kb-parallel-setup/SKILL.md` já proíbe literalmente usar `INVENTORY_OK` como leitura.
+
+**Evidência de campo (2026-11-30).** Sessão nova no Cursor, na pasta paralela de produção maior, declarou `leitura_8h: feita`, classificou 24 wrappers como EQUIVALENTE e gravou `last_setup_audit_run_at` e `setup_contract_signature_*`. Perguntada, admitiu ter lido só o wrapper de timestamp contra o molde e usado o `INVENTORY_OK` como base para os demais. A regra explícita não bastou; mais texto não resolve.
+
+**Direção (D2 e D3 do plano do lote 1).** Aceite com campo persistente no metadata e leitura diferencial por hash de arquivo: a sessão registra, por wrapper, o hash do wrapper e do molde lidos; o motor de gravação recusa quando o recibo falta ou não cobre todos os wrappers locais, e a sessão seguinte relê só o que mudou. Limite honesto: o recibo prova cobertura declarada por arquivo, não a qualidade da leitura.
+
+**Gatilho.** Próxima frente na skill de setup, ou nova ocorrência de gravação sem 8.h.
+
+**Relacionado.** `xpz-kb-parallel-setup/SKILL.md` (8.h, passo 34, bloco do handoff), `scripts/Set-XpzSetupAuditTimestamp.ps1`, `scripts/Test-XpzSetupFreshness.ps1`.
+
 ## Reduzir o ruído de whitespace do acervo no G4
 
 - **Importância** — média (o aviso recorrente exige triagem e decisão repetidas para whitespace que acompanha a sincronização oficial).
