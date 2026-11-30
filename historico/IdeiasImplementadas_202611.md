@@ -317,6 +317,7 @@ Origem: testes de campo de `xpz-kb-parallel-setup` em duas pastas paralelas reai
 - `d3b0e02`, `3cb9378` — molde de deploy de metadata.
 - `401fb8c`, `bd1ac1f`, `317cf9f`, `0034cd3` — lote 1.
 - `ad2280f`, `f5088f3`, `db19dbf`, `ec017a9`, `55e2944`, `3d637e3` — ajustes de campo e registro do lote 2.
+- `8ef61ff`, `05e997a` — ajustes pós-revisão (raiz paralela antes do gate de metadado; `INVENTORY_UNKNOWN` no plano e no 8.g4).
 
 ## Ruído GAM no stdout não rebaixa mais o build para exit 48 — 2026-11-28
 
