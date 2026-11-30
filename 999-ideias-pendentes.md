@@ -30,6 +30,21 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Relacionado.** `xpz-kb-parallel-setup/SKILL.md` (8.h, passo 34, bloco do handoff), `scripts/Set-XpzSetupAuditTimestamp.ps1`, `scripts/Test-XpzSetupFreshness.ps1`.
 
+<a id="raiz-paralela-identidade-vs-kbpath-20261130"></a>
+
+## Recusar `-ParallelKbRoot` igual ou interno à pasta nativa da KB — 2026-11-30
+
+- **Importância** — média (uma chamada direta ao motor com a raiz trocada cria `Temp\xpz-msbuild-*` dentro da pasta nativa, que é somente leitura para agentes; não grava objeto da KB).
+- **Maturidade** — pesquisa feita (direção resolvida; falta gatilho de caso real).
+
+**Contexto.** `Get-GeneXusMsBuildArtifactBaseDirectory` (`scripts/GeneXusMsBuildLogPathSupport.ps1`) aceita como raiz paralela qualquer diretório existente fora de `Program Files (x86)`. Não confere se a pasta é a raiz paralela da KB. Com `-ParallelKbRoot` apontando para a pasta nativa (confusão com `-KbPath`), Export, Import e ImportPreview criam a pasta da rodada dentro dela. Em BuildAll e SpecifyGenerate o risco é menor: desde `8ef61ff` a raiz é validada antes do gate de metadado, e esse gate exige `kb-source-metadata.md` na raiz quando não há `-KbMetadataPath`. Os wrappers locais montam a raiz a partir da própria pasta paralela, então o caso só surge em chamada direta ao motor.
+
+**Direção.** Nos pontos de entrada que recebem `-KbPath` e `-ParallelKbRoot` (BuildAll, SpecifyGenerate, Export, Import, ImportPreview e o launcher desacoplado; `Invoke-GeneXusXpzImportThenBuild.ps1` só repassa a raiz e herda a recusa), recusar com exit 46 e `causeId=parallel-kb-root-invalid` uma raiz igual a `-KbPath` ou interna a ele, comparando caminhos normalizados sem diferenciar maiúsculas. Fica descartada a exigência de `ObjetosDaKbEmXml` ou de `kb-source-metadata.md` na raiz: seria uma mudança incompatível para fixtures e pastas em primeira carga. Cobrir a recusa nos E2E existentes.
+
+**Gatilho.** Ocorrência real de raiz trocada, ou a próxima frente que mexer no helper.
+
+**Relacionado.** `scripts/GeneXusMsBuildLogPathSupport.ps1`, `scripts/Start-GeneXusKbBuildDetached.ps1`, `xpz-msbuild-build/SKILL.md`, `xpz-msbuild-import-export/SKILL.md`.
+
 ## Reduzir o ruído de whitespace do acervo no G4
 
 - **Importância** — média (o aviso recorrente exige triagem e decisão repetidas para whitespace que acompanha a sincronização oficial).
