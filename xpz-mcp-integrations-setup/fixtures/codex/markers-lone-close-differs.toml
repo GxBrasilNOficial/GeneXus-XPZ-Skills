@@ -1,0 +1,7 @@
+model = "gpt-5"
+
+[mcp_servers.jev]
+command = "pwsh"
+args = ["-NoProfile", "-File", "__LAUNCHER__"]
+env = { JEV_API_BASE_URL = "__BASE_URL__", JEV_MCP_MODEL = "outro-modelo" }
+# <<< xpz-mcp-integrations-setup:jev <<<

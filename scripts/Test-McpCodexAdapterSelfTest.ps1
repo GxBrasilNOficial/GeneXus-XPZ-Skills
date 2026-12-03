@@ -152,6 +152,34 @@ try {
     $unbalancedResult = Update-McpCodexConfig -Path $unbalanced -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install
     Assert-True ($unbalancedResult.status -eq 'entrada_em_conflito') "(unbalanced) esperado entrada_em_conflito; obtido $($unbalancedResult.status)"
     Assert-True ((Read-Text -Path $unbalanced) -ceq $before) '(unbalanced) arquivo intacto'
+    # 5b. Caso restrito: so o marcador de fechamento e o bloco identico ao emitido. O adaptador
+    # repoe a abertura (com WhatIf antes); qualquer outra forma continua em entrada_em_conflito.
+    $loneClose = New-Fixture -Name 'markers-lone-close.toml'
+    $loneBefore = Read-Text -Path $loneClose
+    $loneWhatIf = Update-McpCodexConfig -Path $loneClose -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install -WhatIf
+    Assert-True ($loneWhatIf.status -eq 'planned' -and $loneWhatIf.repairedMarker -eq $true) "(lone-close-whatif) esperado planned com repairedMarker; obtido $($loneWhatIf.status)"
+    Assert-True ((Read-Text -Path $loneClose) -ceq $loneBefore) '(lone-close-whatif) arquivo intacto'
+    $loneResult = Update-McpCodexConfig -Path $loneClose -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install
+    Assert-True ($loneResult.status -eq 'written') "(lone-close) esperado written; obtido $($loneResult.status)"
+    $loneText = Read-Text -Path $loneClose
+    Assert-True (@([regex]::Matches($loneText, '# >>> xpz-mcp-integrations-setup:jev >>>')).Count -eq 1) '(lone-close) um marcador de abertura'
+    Assert-True (@([regex]::Matches($loneText, '# <<< xpz-mcp-integrations-setup:jev <<<')).Count -eq 1) '(lone-close) um marcador de fechamento'
+    Assert-True ($loneText -match '(?m)^model = "gpt-5"') '(lone-close) demais chaves preservadas'
+    $loneAgain = Update-McpCodexConfig -Path $loneClose -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install
+    Assert-True ($loneAgain.status -eq 'unchanged') "(lone-close-again) esperado unchanged; obtido $($loneAgain.status)"
+    foreach ($negName in @('markers-lone-close-differs.toml', 'markers-lone-close-extra.toml')) {
+        $negPath = New-Fixture -Name $negName
+        $negBefore = Read-Text -Path $negPath
+        $negResult = Update-McpCodexConfig -Path $negPath -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install
+        Assert-True ($negResult.status -eq 'entrada_em_conflito') "($negName) esperado entrada_em_conflito; obtido $($negResult.status)"
+        Assert-True ((Read-Text -Path $negPath) -ceq $negBefore) "($negName) arquivo intacto"
+    }
+    $loneRemove = New-Fixture -Name 'markers-lone-close.toml'
+    $loneRemoveBefore = Read-Text -Path $loneRemove
+    $loneRemoveResult = Update-McpCodexConfig -Path $loneRemove -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action remove
+    Assert-True ($loneRemoveResult.status -eq 'entrada_em_conflito') "(lone-close-remove) esperado entrada_em_conflito; obtido $($loneRemoveResult.status)"
+    Assert-True ((Read-Text -Path $loneRemove) -ceq $loneRemoveBefore) '(lone-close-remove) arquivo intacto'
+
     $foreign = New-Fixture -Name 'foreign-between-markers.toml'
     $before = Read-Text -Path $foreign
     $foreignResult = Update-McpCodexConfig -Path $foreign -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install

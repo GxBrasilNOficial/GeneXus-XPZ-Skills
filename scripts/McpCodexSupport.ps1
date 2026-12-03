@@ -330,6 +330,52 @@ function Remove-McpCodexSection {
     return ($kept -join "`n")
 }
 
+function Get-McpCodexLoneCloseRepair {
+    <#
+    .SYNOPSIS
+        Caso restrito de reparo: so o marcador de fechamento existe e o bloco
+        [mcp_servers.jev] que o precede e byte-identico ao emitido agora.
+    .OUTPUTS
+        Texto com o marcador de abertura reposto logo antes do cabecalho, ou $null
+        quando o caso nao e exatamente este (qualquer outra forma fica fail-closed).
+    #>
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory = $true)][string]$ExpectedBlockText,
+        [Parameter(Mandatory = $true)][string]$NewLine
+    )
+    $markers = Get-McpCodexMarkers
+    $lines = @($Text -split "`n" | ForEach-Object { $_.TrimEnd("`r") })
+    $openLines = @()
+    $closeLines = @()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -ceq $markers.Open) { $openLines += $i }
+        elseif ($lines[$i] -ceq $markers.Close) { $closeLines += $i }
+    }
+    if ($openLines.Count -ne 0 -or $closeLines.Count -ne 1) { return $null }
+    $closeAt = $closeLines[0]
+
+    $scan = Get-McpCodexHeaderScan -Text $Text
+    if ($scan.ExactHeaders.Count -ne 1 -or $scan.SubHeaders.Count -ne 0 -or $scan.OtherHeaders.Count -ne 0) { return $null }
+    $headerAt = $scan.ExactHeaders[0]
+
+    # Conteudo emitido = linhas entre os marcadores do bloco esperado (cabecalho ... env).
+    $expectedLines = @($ExpectedBlockText -split "`n")
+    if ($expectedLines.Count -lt 3) { return $null }
+    $content = @($expectedLines[1..($expectedLines.Count - 2)])
+    if ($headerAt + $content.Count -ne $closeAt) { return $null }
+    for ($k = 0; $k -lt $content.Count; $k++) {
+        if ($lines[$headerAt + $k] -cne $content[$k]) { return $null }
+    }
+
+    $out = [System.Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($i -eq $headerAt) { $out.Add($markers.Open) }
+        $out.Add($lines[$i])
+    }
+    return ($out -join $NewLine)
+}
+
 function Update-McpCodexConfig {
     <#
     .SYNOPSIS
@@ -376,13 +422,70 @@ function Update-McpCodexConfig {
 
     $block = Get-McpCodexBlockInfo -Text $document.Text
     if ($block.state -eq 'unbalanced') {
+        # Caso restrito (unico reparo automatico de marcador): so falta a abertura e o bloco
+        # que a precede e byte-identico ao emitido. Qualquer outra forma segue fail-closed.
+        $repairText = $null
+        if ($Action -in @('auto', 'install')) {
+            $repairText = Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $snippet -NewLine $eol
+        }
+        if ($null -eq $repairText) {
+            return [pscustomobject]@{
+                status  = 'entrada_em_conflito'
+                path    = $Path
+                action  = $Action
+                reason  = 'marcadores do bloco jev desbalanceados ou duplicados'
+                written = $false
+                snippet = $snippet
+            }
+        }
+        $repairProbe = Invoke-McpTomlProbe -Text $repairText
+        if (-not $repairProbe.Ok -or [string]$repairProbe.CanonicalJson -ne [string]$originalProbe.CanonicalJson) {
+            return [pscustomobject]@{
+                status  = 'edicao_manual_necessaria'
+                path    = $Path
+                action  = $Action
+                reason  = 'reposicao do marcador alteraria o TOML; nada gravado'
+                written = $false
+                snippet = $snippet
+            }
+        }
+        $repairEntryHash = Get-McpTextHash -Text (Get-McpCodexBlockContentFromText -BlockText $snippet)
+        $repairDiff = @(Compare-Object -ReferenceObject @($document.Text -split "`n") -DifferenceObject @($repairText -split "`n") |
+            ForEach-Object { [pscustomobject]@{ side = [string]$_.SideIndicator; line = [string]$_.InputObject } })
+        if ($WhatIf) {
+            return [pscustomobject]@{
+                status       = 'planned'
+                path         = $Path
+                action       = 'install'
+                reason       = 'marcador de abertura ausente; reposicao planejada (caso restrito)'
+                repairedMarker = $true
+                entryHash    = $repairEntryHash
+                expectedHash = $repairEntryHash
+                documentHash = $document.Hash
+                written      = $false
+                diff         = $repairDiff
+                newText      = $repairText
+            }
+        }
+        $repairWrite = Write-McpTextTransactional `
+            -Path $Path `
+            -Text $repairText `
+            -EncodingKind $document.EncodingKind `
+            -ExpectedHash $document.Hash `
+            -ExpectedLength ([long]$document.Length) `
+            -ExpectedLastWriteTimeUtc $document.LastWriteTimeUtc
         return [pscustomobject]@{
-            status  = 'entrada_em_conflito'
-            path    = $Path
-            action  = $Action
-            reason  = 'marcadores do bloco jev desbalanceados ou duplicados'
-            written = $false
-            snippet = $snippet
+            status         = $repairWrite.Status
+            path           = $Path
+            action         = 'install'
+            reason         = 'marcador de abertura reposto (caso restrito)'
+            repairedMarker = $true
+            entryHash      = $repairEntryHash
+            expectedHash   = $repairEntryHash
+            documentHash   = $repairWrite.Hash
+            backupPath     = $repairWrite.BackupPath
+            written        = ($repairWrite.Status -eq 'written')
+            diff           = $repairDiff
         }
     }
 
