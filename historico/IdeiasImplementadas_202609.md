@@ -446,3 +446,11 @@ Decisões que o desenho congelado não fechava, documentadas nos cabeçalhos dos
 ### Rastreabilidade
 
 - `c1188bc03` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A pendência de levantamento (Copilot, Gemini, Antigravity e subagente nativo) permanece no 999.
+
+## Replacement de quebra divergente de EOL — erro 29 `REPLACEMENT_EOL_MISMATCH` (2026-09-29, movido do 999)
+
+**EOL do Replacement — RESOLVIDO (2026-09-29).** A decisão em aberto foi fechada por decisão humana: com fonte de EOL uniforme (CRLF/LF/CR), um `Replacement` de quebra divergente (ou com EOL misto dentro dele) passa a ser **erro** `29 REPLACEMENT_EOL_MISMATCH`, nada gravado (apply e dry-run); fonte `Mixed` segue diagnóstico (`null` + `sourceEolMixed`) e grava; `Replacement` sem quebra ou com o mesmo EOL segue `OK`. Sem switch de exceção. Registrado no `CHANGELOG` (quinta quebra) e na nota aditiva de 2026-09-29 de `edit-genexus-xml-surgical-design.md`.
+
+### Rastreabilidade
+
+- `d7bd6230` — commit que endureceu o motor cirúrgico com o erro 29. Texto movido do `999-ideias-pendentes.md` em 2026-12-03.

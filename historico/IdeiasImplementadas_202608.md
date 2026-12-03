@@ -117,3 +117,17 @@ São **três criadores distintos** (MiniMax, Z.ai/GLM, NVIDIA Nemotron). O fix i
 ### Rastreabilidade
 
 - `0a7dd4d6` — commit que gravou este texto no `999-ideias-pendentes.md` (descarte do backend mimo; os achados foram preservados por independerem dele). Movido para este arquivo em 2026-12-03. A restrição de desenho permanece no 999.
+
+## Centralização da fonte de verdade dos backends — nível 3 (gate de paridade), 2026-08-19 (movido do 999)
+
+**Nível 3 — gate consultivo derivando do CÓDIGO (RESOLVIDO em 2026-08-19).** Implementado via `scripts/Test-PrePushBackendEnumerationParity.ps1` (+ self-test `scripts/Test-PrePushBackendEnumerationParitySelfTest.ps1` com 9 cenários e exit 0) derivando a verdade do `$AdapterScript` de `scripts/Invoke-LlmDelegatePanelDispatch.ps1`, e integrado no orquestrador mecânico `scripts/Invoke-PrePushMechanicalChecks.ps1`. Sinaliza unidades lógicas que enumerem subconjuntos próprios dos backends sem justificação/marcador de ignore (`<!-- backend-parity: ignore -->`).
+
+**Invariante irmão absorvido no desenho do nível 3 (Gap 1 e Gap 2 resolvidos).** O dispatcher foi saneado promovendo `$AdapterCdCapable` para o topo junto aos demais mapas (`$AdapterScript`, `$ExeParam`, `$ContentionKeys`, `$AdapterDefaultTimeoutSec`), o self-test `Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` ganhou AST Guard estrito de paridade entre os 5 mapas, `ValidateSet` de autorização e preferidos, e probe dinâmico de timeout; e a governança de `$ContentionKeys` foi documentada em `xpz-llm-delegate/SKILL.md`.
+
+**Arquivos previstos (nível 3)** — novos: `scripts/Test-PrePushBackendEnumerationParity.ps1` + self-test próprio. Alterados: `scripts/Invoke-PrePushMechanicalChecks.ps1` (tabela de gates, execução e objeto `gates` do JSON), `13-revisao-pre-push.md` (dono da rotina: prosa + tabela de gates), `09-inventario-e-rastreabilidade-publica.md` (entrada do script) e `08-guia-para-agente-gpt.md` (bullet do gate). Mais `CHANGELOG` trilíngue.
+
+**Ressalva de desenho do nível 3 (histórico).** O `newTokenPropagation` já emitia candidatas consultivas por rodada. O gate novo de backend enumeration parity foi desenhado com parser de unidades lógicas (parágrafos, itens de lista, blocos), exclusão de Domínio B (`Cursor`), suporte a marcadores `<!-- backend-parity: ignore -->` / `# backend-parity: ignore` e validação estrita com saldo zero de findings no baseline.
+
+### Rastreabilidade
+
+- `3e891510` — commit que materializou o nível 3 da centralização (gate, self-test e integração). Texto movido do `999-ideias-pendentes.md` em 2026-12-03.
