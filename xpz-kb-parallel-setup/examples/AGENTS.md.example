@@ -236,7 +236,9 @@ Decisoes tomadas pelo usuario em revisoes do setup. O agente consulta esta secao
 
 ## Regras GeneXus/XPZ
 
-- Em tarefas GeneXus, usar a skill `nexa`.
+- Em tarefas de modelagem, análise de objetos ou consulta de estrutura desta KB, usar a skill `nexa`, só para sintaxe e conhecimento: nesta pasta ela não chama `gx` nem grava texto.
+- Perguntas de existência, localização, impacto, dependentes ou dependências de objetos seguem a seção `Triagem Por Indice` (`xpz-index-triage`); não consultar a `nexa` antes.
+- Tarefas cobertas por skill `xpz-*` específica (import_file.xml, XML exportado, pacote de importação, ObjectsIdentityMapping, import, sync ou build via MSBuild) seguem apenas essa skill.
 - Em tarefas XPZ, `import_file.xml`, XML exportado da KB, pacote de importacao
   ou `ObjectsIdentityMapping`, usar a skill `xpz-*` aplicavel.
 - Em importacao headless via MSBuild (`Invoke-GeneXusXpzImport.ps1` do motor
