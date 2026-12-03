@@ -3357,7 +3357,7 @@ Para `xpz-builder`, isso significaria expor um vocabulário de operações de al
 **Importância:** média
 **Maturidade:** pesquisa feita
 
-**Origem:** fechamento da frente Evo1 / prompts externos de pasta paralela (KB com addon Smart Devices Plus, GeneXus 18 U13), 2026-05-30. Entrada no catálogo upstream em commit `1866c52`; self-test fixture Evo1 descartado em `998-ideias-descartadas-e-porque.md`.
+**Origem:** prompts externos de pasta paralela (KB com addon Smart Devices Plus, GeneXus 18 U13), 2026-05-30. O tipo `SmartDevicesApplication` já entrou no catálogo upstream (commit `1866c52`); a fixture Evo1 foi descartada (ver `998-ideias-descartadas-e-porque.md`).
 
 ### Problema concreto que motiva a ideia
 
