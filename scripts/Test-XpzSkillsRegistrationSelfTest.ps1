@@ -79,12 +79,18 @@ function Assert-Equal {
 
 $fakeRepo = New-TempDir
 $fakeProfile = New-TempDir
+$fakeLocal = New-TempDir
 $brokenTarget = Join-Path $fakeProfile 'broken-target'
 $originalProfile = $env:USERPROFILE
 $originalPath = $env:PATH
+$originalLocalAppDataS1 = $env:LOCALAPPDATA
 
 try {
     $env:PATH = ''
+    # Isola LOCALAPPDATA e monta um payload falso do GeneXus for Agents (só nexa),
+    # para que a auditoria de skills externas nao dependa da instalacao da maquina.
+    $env:LOCALAPPDATA = $fakeLocal
+    New-FakeSkill -SkillRepoRoot (Join-Path $fakeLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills') -Name 'nexa' | Out-Null
     # Inventario: skill-a, skill-b, skill-c (com SKILL.md). skill-removida sem SKILL.md.
     New-FakeSkill -SkillRepoRoot $fakeRepo -Name 'skill-a' | Out-Null
     New-FakeSkill -SkillRepoRoot $fakeRepo -Name 'skill-b' | Out-Null
@@ -174,7 +180,8 @@ try {
 finally {
     $env:PATH = $originalPath
     $env:USERPROFILE = $originalProfile
-    foreach ($p in @($fakeProfile, $fakeRepo)) {
+    $env:LOCALAPPDATA = $originalLocalAppDataS1
+    foreach ($p in @($fakeProfile, $fakeRepo, $fakeLocal)) {
         if (Test-Path -LiteralPath $p) {
             Get-ChildItem -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue |
                 ForEach-Object { try { $_.Attributes = 'Normal' } catch { } }
