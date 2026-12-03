@@ -1114,7 +1114,7 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 - **Restrição de desenho:** nunca trocar o catch-all `"*": deny` por lista de negações explícitas; é ele que mantém a contenção quando o CLI ganha ferramentas novas. Medição de 2026-08-16 em `historico/IdeiasImplementadas_202608.md`.
 - **Segue ADIADO após o recorte:** (a) mecanizar cwd-seguro — escolher ambiente sem outros segredos não-versionados continua operacional; `read` autoriza caminhos relativos a `instance.worktree`, que pode diferir do cwd. Logs/caches, links/aliases, nomes fora dos padrões (`.env~`/`.env-example`), dados já no prompt/dossiê, instruções automáticas e nomes visíveis seguem residuais. (b) liberar opencode em `kb-sensitive`/pasta paralela — continua `unavailable` no dispatcher; depende da contenção mais ampla e provisão project-local, sem alteração nesta frente.
 
-**Origem:** recorte **adiado** da frente least-privilege do revisor opencode (D-min), congelada por revisão por pares (8 rodadas / 4 famílias) e **implementada** em 2026-07-04. Ver o histórico.
+**Origem:** recorte **adiado** da frente least-privilege do revisor opencode (D-min), congelada por revisão por pares (8 rodadas / 4 famílias). A frente foi implementada em 2026-07-04 (ver `historico/IdeiasImplementadas_202607.md`); o que resta é só o eixo de leitura.
 
 <a id="skill-xpz-llm-delegate-invariante-catch-all-20261203"></a>
 
