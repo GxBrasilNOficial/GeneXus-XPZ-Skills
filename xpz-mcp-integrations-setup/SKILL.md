@@ -11,6 +11,10 @@ agente. A v1 cobre o **Jev/System One** (`@jkudish/jev-mcp` 0.13.0) em
 (`components/jev.json`); o fornecedor implementado e **`compatible`** com o
 preset **Command Code**.
 
+**Escopo de uso:** esta skill e operada somente a partir deste repositorio (ver
+`AGENTS.md`). Seus efeitos, como a configuracao do Jev nos clientes, valem globalmente
+para todas as sessoes; a skill em si nao e vinculada nos harnesses.
+
 Esta skill **nao** gerencia skills, instrucionais globais, skills oficiais do GeneXus for Agents (payload), bootstrap
 git nem o MCP interno do Cursor. Isso continua com a `xpz-skills-setup`.
 

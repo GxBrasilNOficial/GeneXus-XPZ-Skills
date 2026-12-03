@@ -565,9 +565,12 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    exige nativo; Cursor **OK só** com nativo em `~/.cursor/skills/` — vínculo só em
    `.agents`/`.claude`/`.codex` é compat e **marca `REGISTRATION_GAPS`**; Antigravity
    lê `.gemini/config` e `.agents`).
-   O inventário de skills XPZ exclui `xpz-mcp-integrations-setup`: é componente MCP
-   externo (fronteira com a skill `xpz-mcp-integrations-setup`), e não skill de registro
-   nos harnesses. Vínculo dela em algum harness é tratado como órfão, não como gap.
+   O inventário de skills XPZ exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`:
+   as duas são operadas somente a partir deste repositório (ver `AGENTS.md`), e seus
+   efeitos valem globalmente. `xpz-mcp-integrations-setup` é a skill que gerencia o
+   componente MCP externo Jev (fronteira com esta skill). Vínculo de qualquer uma das
+   duas num harness aparece como órfão, marca `REGISTRATION_GAPS` e deve ser removido,
+   sem tocar na pasta do repositório.
    O motor trata diretórios compartilhados (`.agents/skills/`) de forma deduplicada
    via `(Resolve-Path).Path` canonizado. O motor é **somente leitura**: não cria nem remove vínculos.
    Este `SKILL.md` permanece a fonte das regras que o motor implementa. Além das skills internas, o motor

@@ -371,9 +371,10 @@ function Refine-ExternalToolStatus {
 $root = Resolve-RepoRoot -Requested $RepoRoot
 $profileRoot = Get-ProfileRoot
 
-# Excecoes do inventario: componentes MCP externos pertencem a xpz-mcp-integrations-setup
-# (fronteira em xpz-skills-setup/SKILL.md). Nao sao skills de registro XPZ nos harnesses.
-$registryExcluded = @('xpz-mcp-integrations-setup')
+# Excecoes do inventario: as duas skills de setup sao operadas somente a partir deste
+# repositorio (ver AGENTS.md). Seus efeitos valem globalmente, mas elas nao sao vinculadas
+# nos harnesses; um vinculo delas num harness aparece como orfao e deve ser removido.
+$registryExcluded = @('xpz-skills-setup', 'xpz-mcp-integrations-setup')
 
 # Inventario: subpastas da raiz que contem SKILL.md, sem as excecoes acima
 $inventory = @(

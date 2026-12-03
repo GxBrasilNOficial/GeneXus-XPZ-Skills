@@ -55,6 +55,7 @@
 - Antes de pesquisar uma task, abordagem ou ideia nova relacionada às skills XPZ, consultar `999-ideias-pendentes.md` e `998-ideias-descartadas-e-porque.md`. O que já foi avaliado está registrado lá — não repetir a pesquisa.
 - Para retirar entradas de `999-ideias-pendentes.md`, seguir a política do topo desse arquivo: destino da resolução e do descarte, e releitura do estado atual antes de propor migração.
 - Ao usar ou contornar os scripts desta base, seguir a seção `Scripts das skills XPZ`.
+- Setup do registro das skills XPZ (`xpz-skills-setup`) e de componentes MCP (`xpz-mcp-integrations-setup`) é feito somente a partir desta pasta, lendo o `SKILL.md` correspondente. Os efeitos (vínculos das skills XPZ, configuração de cliente do Jev) valem globalmente; essas duas skills não são vinculadas nos harnesses e não se espera encontrá-las em sessões de outras pastas.
 
 ## Scripts das skills XPZ
 
