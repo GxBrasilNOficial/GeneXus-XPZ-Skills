@@ -2143,7 +2143,7 @@ degradação de performance pós-import que se beneficiaria da compactação.
 **Origem:** sugestão recebida de agente externo em 2026-05-10, verificada empiricamente na
 mesma sessão contra `GX_KB_wsEducacaoSpTeste`.
 
-**Status em 2026-05-20:** a subfrente conceitual de classificação e comunicação foi registrada em `historico/IdeiasImplementadas_202605.md`. Esta entrada permanece pendente apenas quanto à capacidade operacional de diagnóstico SQL somente leitura.
+**Escopo:** apenas a capacidade operacional de diagnóstico SQL somente leitura; a classificação conceitual já está em `historico/IdeiasImplementadas_202605.md`.
 
 ### Problema concreto que motiva a ideia
 
