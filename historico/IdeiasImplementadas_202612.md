@@ -2,10 +2,10 @@
 
 Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido implementadas ou incorporadas ao contrato metodológico vigente.
 
-## Formalizar regra de retirada de pendências: reler estado atual + distinção 998 vs histórico
+## Formalizar regra de retirada de pendências: reler estado atual + distinção 998 vs histórico [RESOLVIDO em 2026-12-03]
 
 - **Importância** — média (sem a regra, agente propõe destino errado: entrada resolvida vai para 998 em vez do histórico mensal, ou manuscrito é construído sobre visão stale da entrada).
-- **Maturidade** — pronta para implementar (lição extraída e validada; falta só gravar no lugar certo).
+- **Maturidade** — **resolvida** em 2026-12-03 (regra gravada em `b1370c3`). Estado na data do registro (2026-06-23): pronta para implementar (lição extraída e validada; faltava só gravar no lugar certo).
 - **Achado (2026-06-23):** agente construiu manuscrito inteiro de migração ao 998 sem reler a entrada do 999 — que já tinha uma RESOLUÇÃO e pertencia ao **histórico mensal**, não ao 998 (rejeitadas). O painel diverso (5 vozes / 3 famílias) é que pegou a contradição com o estado real da entrada. Dois gaps distintos: (1) não reler o estado atual antes de propor retirada; (2) não distinguir 998 (ideia rejeitada) de `historico/IdeiasImplementadas` (ideia resolvida/implementada).
 - **Direção:** adicionar regra curta ao `AGENTS.md` (seção «Revisão pré-push») e/ou à própria «Política de retirada» no topo deste arquivo. Texto candidato: *"Antes de propor migrar ou descartar uma entrada, reler o estado ATUAL da entrada — ela pode já ter RESOLUÇÃO ou estado avançado. Entrada resolvida/implementada vai ao histórico mensal; entrada rejeitada vai ao 998."*
 
