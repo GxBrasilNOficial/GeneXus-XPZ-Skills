@@ -328,3 +328,37 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 - `a06d86b` — Remove o ruído GAM do stdout da lista de erros da Categoria B.
 - `2c26d68` — Cobre erro real no stdout como controle negativo da Categoria B no E2E do BuildAll.
 - `62258ea` — Sincroniza a documentação do ruído GAM com a remoção de `buildErrors`.
+
+## Patch de `.xlsx`: formato Real `[$R$-416]` corrompido por expansão PowerShell — atualização de 2026-11-15
+
+**Atualização 2026-11-15.** Orientação preventiva incorporada em `xpz-builder/responsibilities-by-type/procedure.md`; helper e self-test permanecem ideias. Na investigação adicional, a expansão apareceu na saída de erro de uma tentativa que falhou antes de salvar; a evidência primária da ocorrência anterior não foi recuperada. Não há prova de corrupção salva nessa tentativa.
+
+### Rastreabilidade
+
+- `4f1c4666` — texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A ideia pendente permanece no 999.
+
+## Leitura de larguras `.xlsx`: consulta openpyxl e intervalos `<col min max>` — atualização de 2026-11-15
+
+**Atualização 2026-11-15.** A cautela documental foi incorporada em `xpz-builder/responsibilities-by-type/procedure.md`; helper e self-test permanecem ideias. A consulta específica por `column_dimensions[k].width` foi reproduzida com openpyxl 3.1.5 para uma entrada agrupada M–P; isso não demonstra defeito geral da biblioteca nem largura efetiva de 13 no Excel.
+
+### Rastreabilidade
+
+- `4f1c4666` — texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A ideia pendente permanece no 999.
+
+## Checklist genérico: ExcelDocument + Template (AutoFit e formatos) — atualizações de 2026-11-15 e 2026-11-18
+
+**Atualização 2026-11-15.** O checklist preventivo foi incorporado em `xpz-builder/responsibilities-by-type/procedure.md`. Permanecem como investigação residual a recuperação da evidência primária do efeito visual de `AutoFit` e a verificação do comportamento além da fronteira de linhas formatadas. A investigação confirmou uma fronteira no modelo antigo, mas não localizou saída que demonstre o sintoma após ela; encontrou texto preparado para mudar `AutoFit`, não a comparação visual. As afirmações categóricas e soluções propostas abaixo são o registro anterior, não garantias universais.
+
+**Atualização 2026-11-18.** A frente criou o satélite `xpz-builder/responsibilities-by-type/file.md` (perfil `File` + `.xlsx`) e o molde `ArquivoModeloPlanilhaExemplo_xlsx` em `01h`. Dois modos de falha entram na trilha: (1) root de `xl/worksheets/sheet*.xml` prefixado → o gravador regenera `sheetData/row/c` sem namespace e um leitor que resolve namespace vê a aba vazia; (2) `numFmt` "General" customizado (`numFmtId != 0`) em coluna mista bloqueia o formato de data (o serial é exibido). A checagem é por **uso** (resolver `cellXfs`/`numFmt` na coluna que recebe `.Date`/`.Number`), não por presença na tabela de estilos; a regra "mixed + default" é do consumidor observado. O helper consultivo continua ideia, com a ressalva de que precisa do mapa de colunas da `Procedure` (não basta a tabela de estilos).
+
+### Rastreabilidade
+
+- `4f1c4666` (atualização de 2026-11-15) e `b599d092` (atualização de 2026-11-18) — textos gravados originalmente no `999-ideias-pendentes.md`; movidos para este arquivo em 2026-12-03. A ideia pendente (helper consultivo e investigação residual) permanece no 999.
+
+## Pendência — `evidence_file` formal para arestas de aba gerada (KbIntelligence) — origem da opção B (2026-11-18)
+
+**Origem:** implementação de 2026-11-18 (opção B: `.Popup` + actions de `WorkWithForWeb` escopadas por aba gerada).
+
+### Rastreabilidade
+
+- `464a0df5` — texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A separação formal de `evidence_file` permanece pendente no 999.

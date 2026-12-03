@@ -871,3 +871,19 @@ Plano **convergido/congelado por revisão por pares** Fase 2 (6 rodadas, manuscr
 - Commit base do motor isolado: `d4706ff` (`Co-Authored-By: Felipe Neves`). Commits do PASSO 4 (integração + doc): ver o commit de fechamento desta frente.
 - Revisão por pares Fase 2: manuscrito congelado em `Temp/revpares-pr1motor/manuscrito-v2.8.5-fase2-CONGELADO.md` (gitignored).
 - `999-ideias-pendentes.md` — entrada do motor retirada (esta migração); substituída pela entrada nova da limitação §9.
+
+## Catálogo semântico de operações em `xpz-builder` — atualização de 2026-06-09 (`-BeforeControlName`)
+
+**Atualização (2026-06-09):** o `Add-GeneXusButton.ps1` ganhou a âncora simétrica `-BeforeControlName` (insere a nova `<cell>` **antes** da célula do controle folha; mutuamente exclusiva com `-AfterControlName` via parameter sets). Reusa toda a validação fail-closed existente (folha, `RESPONSIVE_UNSAFE`, unicidade) sem alteração; o primitivo `Invoke-GeneXusXmlLiteralPatch` em `GeneXusXmlSurgicalEditSupport.ps1` ganhou o modo `InsertBefore`.
+
+### Rastreabilidade
+
+- `50dec20e9` — texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. O catálogo e os demais resíduos permanecem no 999.
+
+## Mensagem acionável uniforme de "frente não aberta" nos demais scripts que recebem `-FrontFolder` — caminho mínimo aplicado em 2026-06-13
+
+O caminho mínimo foi aplicado: mensagem acionável (prefixo `FRENTE_NAO_ABERTA:`, cita `-ReuseIfExists`, aponta o `New-`) em `Copy-GeneXusAcervoToFront.ps1` e em `Test-GeneXusFrontAcervoDrift.ps1` (único gate comprovadamente upstream do Copy), mais reforço documental (`xpz-builder/SKILL.md` gate 9-FD, `quality-checklist.md`).
+
+### Rastreabilidade
+
+- `6c9ef50fa` — texto gravado originalmente no `999-ideias-pendentes.md`; trecho de execução movido para este arquivo em 2026-12-03. O resíduo deliberadamente adiado permanece no 999.

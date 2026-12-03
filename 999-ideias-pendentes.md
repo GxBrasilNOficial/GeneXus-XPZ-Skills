@@ -258,8 +258,6 @@ Descrição: no GeneXus, `\"` dentro de literal é uma barra seguida do fechamen
 
 ## Patch de `.xlsx`: formato Real `[$R$-416]` corrompido por expansão PowerShell — 2026-11-14
 
-**Atualização 2026-11-15.** Orientação preventiva incorporada em `xpz-builder/responsibilities-by-type/procedure.md`; helper e self-test permanecem ideias. Na investigação adicional, a expansão apareceu na saída de erro de uma tentativa que falhou antes de salvar; a evidência primária da ocorrência anterior não foi recuperada. Não há prova de corrupção salva nessa tentativa.
-
 - **Importância** — média (workaround conhecido: string literal / Python; sem isso o modelo importa “ok” e a moeda Real some ou vira lixo visual).
 - **Maturidade** — orientação documental incorporada; helper e teste automatizado permanecem ideias.
 
@@ -283,8 +281,6 @@ O `$R$` é sintaxe do Excel (código de moeda + LCID 416 = pt-BR), **não** vari
 <a id="xlsx-openpyxl-col-min-max-larguras-20261114"></a>
 
 ## Leitura de larguras `.xlsx`: consulta openpyxl e intervalos `<col min max>` — 2026-11-14
-
-**Atualização 2026-11-15.** A cautela documental foi incorporada em `xpz-builder/responsibilities-by-type/procedure.md`; helper e self-test permanecem ideias. A consulta específica por `column_dimensions[k].width` foi reproduzida com openpyxl 3.1.5 para uma entrada agrupada M–P; isso não demonstra defeito geral da biblioteca nem largura efetiva de 13 no Excel.
 
 - **Importância** — média (agente “valida” larguras erradas, regrava modelo que já estava certo ou deixa coluna fora do esperado; sofrimento real na frente RelTitulos).
 - **Maturidade** — orientação documental incorporada; helper e teste automatizado permanecem ideias.
@@ -311,10 +307,6 @@ O `$R$` é sintaxe do Excel (código de moeda + LCID 416 = pt-BR), **não** vari
 <a id="exceldocument-template-autofit-formatos-20261114"></a>
 
 ## Checklist genérico: ExcelDocument + Template (AutoFit e formatos) — 2026-11-14
-
-**Atualização 2026-11-15.** O checklist preventivo foi incorporado em `xpz-builder/responsibilities-by-type/procedure.md`. Permanecem como investigação residual a recuperação da evidência primária do efeito visual de `AutoFit` e a verificação do comportamento além da fronteira de linhas formatadas. A investigação confirmou uma fronteira no modelo antigo, mas não localizou saída que demonstre o sintoma após ela; encontrou texto preparado para mudar `AutoFit`, não a comparação visual. As afirmações categóricas e soluções propostas abaixo são o registro anterior, não garantias universais.
-
-**Atualização 2026-11-18.** A frente criou o satélite `xpz-builder/responsibilities-by-type/file.md` (perfil `File` + `.xlsx`) e o molde `ArquivoModeloPlanilhaExemplo_xlsx` em `01h`. Dois modos de falha entram na trilha: (1) root de `xl/worksheets/sheet*.xml` prefixado → o gravador regenera `sheetData/row/c` sem namespace e um leitor que resolve namespace vê a aba vazia; (2) `numFmt` "General" customizado (`numFmtId != 0`) em coluna mista bloqueia o formato de data (o serial é exibido). A checagem é por **uso** (resolver `cellXfs`/`numFmt` na coluna que recebe `.Date`/`.Number`), não por presença na tabela de estilos; a regra "mixed + default" é do consumidor observado. O helper consultivo continua ideia, com a ressalva de que precisa do mapa de colunas da `Procedure` (não basta a tabela de estilos).
 
 **Evidências adicionais de 2026-11-15.** Duas saídas semelhantes de Por Operação apresentaram larguras da coluna A de aproximadamente 116,45 e 10,0; não foi comprovado qual configuração de `AutoFit` ou qual modelo produziu cada saída. Em uma saída Pessoa analítica candidata, valores monetários examinados mantiveram formato monetário até a linha 2000 e um valor numérico na linha 2001 estava em `General`. O modelo antigo da mesma família apresenta essa fronteira, mas sua vinculação exata à execução não foi comprovada; não foi localizada confirmação visual da linha 2001.
 
@@ -377,7 +369,7 @@ O `$R$` é sintaxe do Excel (código de moeda + LCID 416 = pt-BR), **não** vari
 - **Importância** — média (falsos avisos demonstrados reduzem a confiança na revisão; conferência manual permite distinguir os casos).
 - **Maturidade** — ideia (reconhecimento de controles de formulário ainda precisa ser definido; leitura de atributos e recorte de predicados implementados).
 
-**Origem e parte resolvida.** Itens A2/C1 do relato de 2026-10-05, com origem em `C:\Dev\Prod\Gx_FabricaBrasil\Temp\handoff-observacoes-skills-xpz.md`, consultado somente para leitura. A correção dos nomes XML/descritores e o recorte de IsEmpty/IsNull com máscara lexical foram implementados e validados em 2026-10-11 conforme v2 autorizada; evidências, limites e origem preservados em [histórico mensal](historico/IdeiasImplementadas_202610.md#qualidade-dos-avisos-de-coerência-de-transaction-e-sanidade-de-source--recorte-v2). A redução medida na referência oficial não encerra o resíduo: Coherence ainda avisa sobre `btn_Enter.Caption` e `btn_Enter.TooltipText` como atributos desconhecidos.
+**Origem.** Itens A2/C1 do relato de 2026-10-05, com origem em `C:\Dev\Prod\Gx_FabricaBrasil\Temp\handoff-observacoes-skills-xpz.md`, consultado somente para leitura. A redução medida na referência oficial não encerra o resíduo: Coherence ainda avisa sobre `btn_Enter.Caption` e `btn_Enter.TooltipText` como atributos desconhecidos.
 
 **Recorte residual.** Definir separadamente como reconhecer controles de formulário por evidência estrutural, sem liberação por prefixo `btn_*` ou semelhança de nome. O plano v2 não autorizou esse reconhecimento. A correção de nomes/predicados já validada não implica cobertura de controles nem autorização de outras funções.
 
@@ -971,7 +963,7 @@ Critério para retomar: caso real em que a ausência do cache Codex prejudique a
 - <!-- backend-parity: ignore --> **Maturidade** — **parcial**: fatia Antigravity feita com evidência real (`Individual quota reached`, 2026-09-16). Gemini/Copilot **não têm assinatura nesta máquina** para reproduzir o caso real — permanecem pendentes. **Não** fechar o item `999:857` (contrato tipado amplo dos adapters restantes).
 
 <!-- backend-parity: ignore -->
-**Origem:** frente da detecção de 429 no `Invoke-OpenCode` (2026-06-21), nascida de uma pré-push reforçada em que 3 modelos `ollama-cloud` (kimi/minimax/glm) "estouraram timeout" sem causa visível — era a **cota semanal** esgotada da conta ollama-cloud. Fatias opencode implementada em 2026-08-30, Claude Code e Codex implementadas em 2026-09-01, Antigravity `public-review` em 2026-09-16.
+**Origem:** frente da detecção de 429 no `Invoke-OpenCode` (2026-06-21), nascida de uma pré-push reforçada em que 3 modelos `ollama-cloud` (kimi/minimax/glm) "estouraram timeout" sem causa visível — era a **cota semanal** esgotada da conta ollama-cloud.
 
 ## Retry / re-despacho no caminho assíncrono opencode (`Start-`/`Watch-OpenCodeJob`)
 
@@ -1163,7 +1155,7 @@ São **três criadores distintos** (MiniMax, Z.ai/GLM, NVIDIA Nemotron). O fix i
 - <!-- backend-parity: ignore --> Copilot, Gemini, Antigravity: **não levantados**; o harness marca `unsupported`.
 - Subagente nativo: a ferramenta de subagente não aceita esforço; não verificado se herda o da sessão.
 
-**Origem:** ressalva levantada em 2026-08-16 ao promover o Codex `gpt-5.6-luna` a rank 1; persistência schema 3 em 2026-08-27 (manuscrito v20); aplicação nos adapters em 2026-09-28.
+**Origem:** ressalva levantada em 2026-08-16 ao promover o Codex `gpt-5.6-luna` a rank 1.
 
 ## Resposta `stop` porém quase-vazia escapa do veredito e do retry (gate de qualidade/aderência ausente)
 
@@ -1361,7 +1353,6 @@ A `decisao-001` adiou o runbook 2b até 2 experimentos (003 Transaction + 004 Pr
 - **Importância** — média (a opção B mantém a linha verificável apontando `source_file` para o XML da WorkWith, mas mistura arquivo do objeto de origem e arquivo da evidência; a separação formal evita interpretação errada e prepara schema 6).
 - **Maturidade** — ideia (duas opções de desenho — coluna anulável em `evidence` ou tabela própria — ainda sem escolha fechada; o gatilho é o próximo bump de schema ou nova aresta derivada).
 
-**Origem:** implementação de 2026-11-18 (opção B: `.Popup` + actions de `WorkWithForWeb` escopadas por aba gerada).
 **Estado atual (B):** a aresta da aba tem como origem o `WebPanel` gerado (`wcname`) e guarda a linha no XML da WorkWith. Para manter a linha verificável, `evidence.source_file` recebe o XML da WorkWith e as consultas (`who-uses`/`show-evidence`/`impact-basic`/`functional-trace-basic`/`css-class-usage`) leem esse campo. O XML da aba continua em `objects.file_path`/`object-info`.
 **O que falta (C):** separar formalmente “arquivo do objeto de origem” de “arquivo da evidência”. Opções: coluna `evidence_file` anulável em `evidence` (schema 6) ou tabela própria de evidência derivada. `source_file` volta a ser o XML do objeto de origem; `evidence_file` aponta o XML onde a linha existe. Atualizar consultas para devolver os dois campos, o gate/schema, os self-tests e a documentação; rebuild completo.
 **Critério de aceite:** para `WebPanel:WPExemploOrigemAbaA -> WebPanel:WPExemploDestinoAbaA`, `source_file` = `WebPanel/WPExemploOrigemAbaA.xml`, `evidence_file` = `WorkWithForWeb/WWExemploAbaA.xml`, `line` = 275 (exemplo); para arestas normais, `evidence_file` = `source_file`. Nenhuma escrita direta no SQLite; fluxo oficial de rebuild.
@@ -2728,7 +2719,7 @@ Implementar quando houver: (a) caso real recente de migração em lote (10+ call
 **Importância:** baixa
 **Maturidade:** ideia
 
-**Origem:** fechamento do enxugamento do `09` (2026-06-15). O candidato 1 (sinal `PUBLIC_TRACEABILITY_VERBOSE_LINE`, que detecta entrada de script voltando ao formato verboso) foi implementado junto da frente. Sobra o candidato 2, mais complexo.
+**Origem:** fechamento do enxugamento do `09` (2026-06-15). Sobra o candidato 2, mais complexo.
 
 ### Problema
 
@@ -3361,13 +3352,13 @@ No FBgx18MCP, build longo vira job em background; o canal MCP devolve `job_id` r
 **Importância:** média
 **Maturidade:** ideia (primeira operação materializada)
 
-**Atualização (2026-06-08, Frente C):** a primeira operação do catálogo foi **materializada** — `scripts/Add-GeneXusButton.ps1` adiciona botão a `WebPanel` (forma `<action>`/`<ucw>`, inserção em tabela Flex após controle folha nomeado, stub de `Event`, bump de `lastUpdate`, fail-closed `RESPONSIVE_UNSAFE`); regressão em `scripts/Test-GeneXusAddButtonContract.ps1`. O restante do catálogo (outras operações e tipos) permanece ideia.
+O restante do catálogo (outras operações e tipos) permanece ideia.
 
-**Atualização (2026-06-09):** o `Add-GeneXusButton.ps1` ganhou a âncora simétrica `-BeforeControlName` (insere a nova `<cell>` **antes** da célula do controle folha; mutuamente exclusiva com `-AfterControlName` via parameter sets). Reusa toda a validação fail-closed existente (folha, `RESPONSIVE_UNSAFE`, unicidade) sem alteração; o primitivo `Invoke-GeneXusXmlLiteralPatch` em `GeneXusXmlSurgicalEditSupport.ps1` ganhou o modo `InsertBefore`. Permanecem ideia, neste mesmo helper: âncora por tabela nomeada / inserção como última célula, célula não-folha e reescrita segura de `responsiveSizes` em Responsive preenchido.
+Permanecem ideia, neste mesmo helper: âncora por tabela nomeada / inserção como última célula, célula não-folha e reescrita segura de `responsiveSizes` em Responsive preenchido.
 
 ### Insumo da `nexa`: piloto de correspondência semântica para propriedades XPZ
 
-**Origem (2026-07-26):** estudo comparativo da skill `nexa`, à época mantida no repositório `genexuslabs/genexus-skills` (hoje inacessível; base atual de instalação = `GxBrasilNOficial/genexus-skills-from-zip` / pasta `GeneXus-Skills-From-Zip` — ver `xpz-skills-setup`), frente aos catálogos, moldes e gates desta base.
+**Origem (2026-07-26):** estudo comparativo da skill `nexa`, à época mantida no repositório `genexuslabs/genexus-skills` (hoje inacessível), frente aos catálogos, moldes e gates desta base.
 
 Antes de implementar `Set-XpzTransactionProperty`, avaliar um piloto de correspondência entre o conceito documentado pela `nexa` e sua serialização XPZ empiricamente comprovada. Exemplo inicial: conceito `Business Component` na `nexa` versus propriedade `idISBUSINESSCOMPONENT` no XML XPZ.
 
@@ -3582,8 +3573,6 @@ Implementar somente após dois pedidos reais de documentação/triagem humana, e
 **Importância:** baixa
 **Maturidade:** pesquisa feita (Fase 1 implementada; Fase 2 carece de caso concreto)
 
-**Origem:** a Fase 1 desta frente foi implementada em 2026-06-10 (gate intra-objeto em `Test-GeneXusTransactionCoherence.ps1`, finding `wwp-screen-code-on-non-generated-transaction`) e migrada para `historico/IdeiasImplementadas_202606.md`. Restou esta subfrente residual. Contexto e desenho completo (D1-D4, distinção WWP DVelop × Work With nativo, painel multi-modelo) estão no histórico.
-
 ### O que falta (Fase 2)
 
 A Fase 1 detecta a contradição **dentro do XML da Transaction** (`GenerateObject=False` + código de tela WWP órfão em Events/Rules). A Fase 2 é a checagem de **nível de pacote**: um batch que carrega `PatternInstance WorkWithPlus*` e/ou derivados (`*WW`, `*WWDS`, `*General`, `*Prompt`, `*View`) cujo pai é uma Transaction `GenerateObject=False`. É outra natureza de análise (correlação cross-objeto no `ExportFile`, não intra-objeto), por isso seria um **script novo** (ex.: `Test-GeneXusPackageWWPCoherence.ps1`), não extensão do gate de coerência.
@@ -3602,8 +3591,6 @@ A Fase 1 detecta a contradição **dentro do XML da Transaction** (`GenerateObje
 
 **Importância:** baixa
 **Maturidade:** pesquisa feita (Procedure implementado; outros tipos carecem de acervo com evidência)
-
-**Origem:** a Frente A do lote CPJAPP foi **implementada em 2026-06-13** — gate type-aware `procedural-in-conditions` (`fail`) no `Test-GeneXusSourceSanity.ps1` para **Procedure** (`type 84a12160`) com a parte Conditions (`763f0d8b`) não-vazia; migrada para `historico/IdeiasImplementadas_202606.md`. Restou esta subfrente residual.
 
 ### O que falta
 
@@ -3624,7 +3611,7 @@ O gate usa um mapa extensível `objectType → partes-proibidas-não-vazias` (ho
 **Importância:** baixa (gap de ergonomia/DX; o fluxo real — `Copy-GeneXusAcervoToFront.ps1` e o gate 9-FD `Test-GeneXusFrontAcervoDrift.ps1` — já foi tratado)
 **Maturidade:** pesquisa feita (direção resolvida por painel de 4 modelos em 2026-06-13; falta decidir entre duplicação e helper compartilhado)
 
-**Origem:** sessão 2026-06-13, relato externo (agente pulou `New-KbFront`, criou a pasta da frente manualmente e bateu no `throw` opaco do `Copy`). O caminho mínimo foi aplicado: mensagem acionável (prefixo `FRENTE_NAO_ABERTA:`, cita `-ReuseIfExists`, aponta o `New-`) em `Copy-GeneXusAcervoToFront.ps1` e em `Test-GeneXusFrontAcervoDrift.ps1` (único gate comprovadamente upstream do Copy), mais reforço documental (`xpz-builder/SKILL.md` gate 9-FD, `quality-checklist.md`). Esta entrada é o resíduo deliberadamente adiado.
+**Origem:** sessão 2026-06-13, relato externo (agente pulou `New-KbFront`, criou a pasta da frente manualmente e bateu no `throw` opaco do `Copy`). Esta entrada é o resíduo deliberadamente adiado.
 
 ### O gap
 
