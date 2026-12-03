@@ -3591,9 +3591,9 @@ A entrada permanece aqui só pelos resíduos: decisões de escopo do painel (`sc
 
 **Caso concreto que motivou (2026-06-28):** o usuário queria as 4 vozes **NVIDIA** (`nvidia/deepseek-ai/deepseek-v4-pro`, `nvidia/z-ai/glm-5.1`, `nvidia/moonshotai/kimi-k2.6`, `nvidia/minimaxai/minimax-m2.7`) como **backup** das 3 `ollama-cloud` (`deepseek-v4-pro`, `kimi-k2.7-code`, `glm-5.2`), usadas quando o ollama-cloud está em cota. Observado na mesma frente: as NVIDIA de raciocínio (`deepseek-v4-pro`/`glm-5.1`) tendiam a **estourar 280s** (agravado por sessão concorrente) e as coder (`kimi-k2.6`/`minimax-m2.7`) **truncavam por `tool-calls`** — então o backup precisava de **tolerância a falha por voz**, não só troca de provider. O schema v2 cobre esse caso como `fallbackChain[]`.
 
-**Origem:** frente de revisão por pares da feature de criação/alteração de objeto `API` GeneXus (2026-06-28); pedido explícito do usuário. A implementação passa por **revisão por pares + pré-push** como toda mudança de mecanismo da skill.
-
 ## Gate scriptado da Face 3 da API (smoke de runtime automatizado) — evolução futura
+
+**Origem:** frente de revisão por pares da feature de criação/alteração de objeto `API` GeneXus (2026-06-28); pedido explícito do usuário. A implementação passa por **revisão por pares + pré-push** como toda mudança de mecanismo da skill.
 
 **Origem:** desmembrado da frente «Criar/alterar objeto GeneXus do tipo `API` (from-spec, com segurança GAM) nas skills XPZ», **concluída e migrada** para `historico/IdeiasImplementadas_202607.md` (2026-07-01). Aquela frente resolveu a **Face 3** (prova de runtime do enforcement GAM) por **checklist textual + sub-estado pós-build**, documentado em `xpz-builder/responsibilities-by-type/api-gam-runtime.md`.
 
