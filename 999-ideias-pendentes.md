@@ -595,13 +595,13 @@ Regra derivada: **não introduzir contagem de backends/adapters em prosa; referi
 
 **Contexto.** O gate de paridade de backends (nível 3 da entrada «Centralizar a fonte de verdade», aplicado em 2026-08-19) procura enumerações parciais de backends na documentação. O marcador `<!-- backend-parity: ignore -->` declara um recorte intencional. A regra do `13` §2 o limita a conteúdo fechado por natureza: nota de medição datada, registro de incidente ou comparação entre backends específicos.
 
-**Achado (2026-11-16).** Medição por remoção dos marcadores em cópia do `HEAD` (o repositório não foi alterado): 42 achados novos. Doze são trechos normativos vivos: `08-guia-para-agente-gpt.md:237`; `09-inventario-e-rastreabilidade-publica.md:208-209`; `15-revisao-por-pares.md:78, 80, 81`; `xpz-llm-delegate/SKILL.md:25, 352, 358, 417, 445, 1115`. Os outros 30 estão no backlog `999` e em registros de design congelados. Três marcadores não têm efeito e podem sair sem novo achado: `xpz-llm-delegate/SKILL.md:971` e `14-revisao-pre-push-reforcada.md:40, 69`. As linhas são as do registro de 2026-11-16 e podem ter mudado.
+**Achado (2026-11-16).** Medição por remoção dos marcadores em cópia do `HEAD` (o repositório não foi alterado): 42 achados novos. Doze são trechos normativos vivos: `08-guia-para-agente-gpt.md:237`; `09-inventario-e-rastreabilidade-publica.md:208-209`; `15-revisao-por-pares.md:78, 80, 81`; `xpz-llm-delegate/SKILL.md:25, 352, 358, 417, 445, 1115`. Os outros 30 estão no backlog `999` e em registros de design congelados. Três marcadores não têm efeito e podem sair sem novo achado: `xpz-llm-delegate/SKILL.md:971` e `14-revisao-pre-push-reforcada.md:40, 69`. As linhas são as do registro de 2026-11-16 e podem ter mudado. Isso contradiz o que o item «Limite conhecido» da entrada «Centralizar» diz sobre não mascarar findings reais no acervo atual.
 
 **Opções.**
-1. Triar cada unidade viva como `live-contract` em `scripts/PrePushEnumerationTriage.json`, com os membros exatos e justificativa. A decisão expira quando o conjunto canônico muda.
+1. Triar cada unidade viva como `live-contract` em `scripts/PrePushEnumerationTriage.json`, com os membros exatos e justificativa. Conforme o `13` §2, a validade fica limitada ao conjunto canônico registrado e expira quando ele muda.
 2. Reescrever cada trecho sem enumeração parcial de backends, referindo a lista canônica.
 
-Na prática, provavelmente uma mistura. Os três marcadores sem efeito podem sair.
+Remover os três marcadores sem efeito.
 
 **Relacionado.** Entrada «Centralizar a fonte de verdade do conjunto de backends/adapters (três níveis)»; `13-revisao-pre-push.md` §2; `scripts/Test-PrePushBackendEnumerationParity.ps1`; `scripts/PrePushEnumerationTriage.json`.
 
