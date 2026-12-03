@@ -431,3 +431,18 @@ Decisões que o desenho congelado não fechava, documentadas nos cabeçalhos dos
 ### Rastreabilidade
 
 - `c1188bc03` — texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03.
+
+## Declarar o nível de esforço de raciocínio por revisor/harness — registro de execução de 2026-08-27 e 2026-09-28 (movido do 999)
+
+**O que já foi resolvido.** Schema 3 persiste o pedido humano (2026-08-27). Em 2026-09-28, o `Invoke-LlmDelegatePanelDispatch.ps1` passou a repassar o campo top-level `reasoningEffort` ao CLI e a registrar `effortRequested`/`effortApplied`/`effortDetail` (`applied`, `unsupported`, `notDeclaredByModel`, `notDispatched`, `unset`); valor fora do enum vira `error` fail-closed. Cobertura em `Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` (seção 8f) e `Test-LlmDelegatePeerReviewCloseoutSelfTest.ps1` (caso 32).
+
+**Levantamento por harness (2026-09-28, CLIs desta máquina):**
+- Claude Code 2.1.280: `--effort low|medium|high|xhigh|max` → aplicado (`Invoke-ClaudeCode.ps1`/`Invoke-ClaudeCodeAsync.ps1 -Effort`).
+- Codex 0.158: `-c model_reasoning_effort=<nível>` → aplicado (`Invoke-Codex.ps1 -ReasoningEffort`); sobrepõe o `config.toml` global, que deixa de decidir em silêncio.
+- opencode 1.18.30: `--variant`, mas só vale para variantes que o catálogo declara por modelo; `commandcode/*` e `opencode/big-pickle` declaram `variants` vazio → `notDeclaredByModel` (nada a fazer do nosso lado).
+- <!-- backend-parity: ignore --> Copilot, Gemini, Antigravity: **não levantados**; o harness marca `unsupported`.
+- Subagente nativo: a ferramenta de subagente não aceita esforço; não verificado se herda o da sessão.
+
+### Rastreabilidade
+
+- `c1188bc03` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A pendência de levantamento (Copilot, Gemini, Antigravity e subagente nativo) permanece no 999.

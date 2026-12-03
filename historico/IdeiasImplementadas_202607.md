@@ -133,3 +133,11 @@ Gap encadeado, achado na passada seguinte da mesma pré-push: com o watcher enxe
 - Resíduo simétrico do mesmo absoluto, fechado na rodada seguinte: a **mensagem canônica** de `max-turns-exhausted` dizia «gastou todos os turnos antes de produzir resposta» — e é reusada justamente no caminho `failureAfterText`, onde houve texto. Reescrita para admitir texto parcial. Na mesma passada, o detector ganhou o gatilho `Reached maximum number of turns (N)`: a mensagem real de `errors[]` **não** casava `reached max turns`, e a detecção dependia só de o subtype vir prefixado na evidência montada.
 - Cobertura fechada na varredura semântica do intervalo completo (2026-07-26): até então **nenhum** self-test executava `Watch-ClaudeCodeJob.ps1` — as funções da biblioteca eram cobertas isoladamente, mas a ligação entre elas e o `<GUID>.result.json` não tinha rede, justo onde o comportamento novo aparece. O self-test passou a dirigir o watcher de ponta a ponta contra stream sintético (texto parcial + evento real de `error_max_turns`, com o processo dono já morto), afirmando `status=completed`, `error` nulo e `failureAfterText` com a mensagem de `errors[]`.
 - Self-test: `OK: Test-ClaudeCodeCliSupportSelfTest.ps1` (66 casos).
+
+## Tier `primary`/`backup` na lista de revisores preferidos — eixo implementado em 2026-07-10 (movido do 999)
+
+**Status 2026-07-10:** eixo `primary`/`backup` implementado como schema v2 com titulares ordenados por `rank` e `fallbackChain[]` ordenado `0..N` por titular, com recibo auditável (`skippedAfterSuccess`, `skippedByPolicy`, `notAttempted`, `countsForDiversity=false`) e bloqueio de `insufficientDiversityAfterFallback`. A entrada permanece aqui só pelos resíduos: decisões de escopo do painel (`scopeDecision`/`defaultScope`) e single-flight fora da `fallbackChain`.
+
+### Rastreabilidade
+
+- `7b656f410` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Os resíduos (escopo do painel e single-flight) permanecem no 999.
