@@ -4,6 +4,8 @@
 
 Quando uma entrada deste arquivo for resolvida, implementada ou incorporada ao contrato metodológico vigente, ela deve ser movida para o arquivo mensal correspondente em `historico/IdeiasImplementadas_YYYYMM.md` antes de ser retirada daqui. Este arquivo deve manter apenas ideias ainda pendentes ou subfrentes residuais explicitamente abertas.
 
+Entrada descartada ou rejeitada vai ao `998-ideias-descartadas-e-porque.md`. Antes de propor migrar ou descartar qualquer entrada deste arquivo, reler o estado atual dela: a entrada pode já ter resolução registrada, e nesse caso o destino é o mensal em `historico/`, não o 998.
+
 Cada entrada usa dois campos curtos logo abaixo do titulo:
 
 - **Importância** — quanto dói se a ideia nunca for implementada. Valores: `baixa` (útil mas dispensável), `média` (gap real com workaround manual), `alta` (risco de dano efetivo, como contaminação de KB, perda de trabalho ou falso negativo crítico).
