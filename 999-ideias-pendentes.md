@@ -1084,6 +1084,29 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 
 **Origem:** triagem humana na pré-push reforçada do Open API Builder (gap G4 do Claude semantic-only, 2026-08-28); usuário pediu anotar no `999` após confirmar que as entradas do dia não cobriam o caso.
 
+## Extrair `Find-GitExecutable` compartilhado (cópia triplicada nos motores de skills-setup / nexa)
+
+- **Importância** — baixa/média (hoje as três cópias coincidem; divergência futura entre bootstrap e auditoria produziria veredito diferente sem gate mecânico detectar).
+- **Maturidade** — ideia (não refatorar na frente corrente; registrar e extrair em sessão dedicada).
+
+**Revisão em 2026-12-03:** a entrada foi descartada no 998 pelo commit `fac5667`, sem decisão registrada, e foi restaurada como pendência. Constatação técnica: hoje só resta uma cópia de `Find-GitExecutable`, em `scripts/Initialize-XpzSkillsRepoGit.ps1`. Faltam mais estudos antes de confirmar a necessidade de extrair o helper.
+
+**Estado medido (pré-push reforçada, 2026-08-28).** `Find-GitExecutable` está **idêntico** em:
+
+1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
+2. `scripts/Initialize-NexaRepoGit.ps1`
+3. `scripts/Test-XpzSkillsRegistration.ps1` (auditoria read-only passou a depender de git para bootstrap da `nexa`)
+
+Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%\Programs\Git\cmd`). O repositório já tem convenção de suporte compartilhado por dot-source (`*CliSupport.ps1`, `GeneXusObjectTypeCatalogSupport.ps1`, etc.).
+
+**Direção candidata (não implementar agora).** Extrair para um `GitExecutableSupport.ps1` (ou estender suporte existente), dot-source nos três consumidores, self-test de descoberta com fixture de paths. Avaliar se scoop/choco/portátil devem entrar no fallback — ortogonal à extração.
+
+**Não** misturar com hotfixes de self-test da auditoria nexa (PATH mínimo já tratado à parte).
+
+**Relacionado:** `xpz-skills-setup/SKILL.md`; `scripts/Test-XpzSkillsRegistration.ps1`; `scripts/Initialize-NexaRepoGit.ps1`; `scripts/Initialize-XpzSkillsRepoGit.ps1`.
+
+**Origem:** gap G2 do Claude (semantic-only) na pré-push reforçada de 2026-08-28 (HEAD `b21c808`); triagem humana pediu anotar no `999` sem refatorar nesta frente.
+
 ## Confinar leitura do revisor opencode + liberar em `kb-sensitive`/pasta paralela (eixo de leitura — ADIADO)
 
 - **Importância** — alta (risco de vazamento efetivo de segredo local: arquivos `.env` costumam conter senhas, tokens, chaves de API e strings de conexão; os eixos de execução/escrita e rede por tool já foram fechados, mas a leitura dentro do cwd ainda pode expor segredo ao modelo externo).
