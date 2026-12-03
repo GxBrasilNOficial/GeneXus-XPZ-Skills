@@ -581,14 +581,29 @@ Regra derivada: **não introduzir contagem de backends/adapters em prosa; referi
   - **Maturidade** — ideia / backlog futuro.
   - **Diagnóstico:** O regex de detecção do marcador em `scripts/Test-PrePushBackendEnumerationParity.ps1` avalia a linha textual bruta, casando o padrão mesmo quando contido estritamente dentro de spans de código inline (entre crases, ex.: `` `<!-- backend-parity: ignore -->` ``). No acervo atual isso não mascara findings reais, mas constitui vetor teórico de silenciamento acidental se uma citação em prosa ocorrer em unidade que contenha enumeração parcial real de backends.
   - **Direção futura:** Refinar o extrator em `Test-PrePushBackendEnumerationParity.ps1` para ignorar correspondências contidas dentro de delimitadores de código inline (spans de crases) antes de classificar `$hasIgnore`.
-- **Pendência (2026-11-16): marcadores `backend-parity: ignore` sobre contrato vivo (ABERTO).** Medição por remoção dos marcadores em cópia do `HEAD` (o repositório não foi alterado): 42 achados novos. Doze são trechos normativos vivos: `08-guia-para-agente-gpt.md:237`; `09-inventario-e-rastreabilidade-publica.md:208-209`; `15-revisao-por-pares.md:78, 80, 81`; `xpz-llm-delegate/SKILL.md:25, 352, 358, 417, 445, 1115`. Os outros 30 estão no backlog `999` e em registros de design congelados. Três marcadores não têm efeito e podem sair sem novo achado: `xpz-llm-delegate/SKILL.md:971` e `14-revisao-pre-push-reforcada.md:40, 69`. Isso contradiz o que o item acima diz sobre não mascarar findings reais.
-  - **Importância** — média: o `13` §2 reserva o marcador a conteúdo fechado; em contrato vivo ele silencia o gate sem registro.
-  - **Maturidade** — decisão humana pendente. Opções: triar cada unidade viva como `live-contract` em `scripts/PrePushEnumerationTriage.json`, ou reescrever o trecho sem enumeração parcial de backends. Remover os três marcadores sem efeito.
+- **Pendência (2026-11-16): marcadores `backend-parity: ignore` sobre contrato vivo (ABERTO)** — virou entrada própria no 999: «Marcadores `backend-parity: ignore` sobre contrato vivo — decisão de triagem ou reescrita».
 
 **Relacionado:**
 - `scripts/Test-PrePushGateEnumerationParity.ps1` (padrão a espelhar)
 - `scripts/Test-PrePushNewTokenPropagation.ps1` (o gate cego a este caso)
 - A entrada «Registro de backend novo na `xpz-llm-delegate`» (invariante dos mapas + nota de `$ContentionKeys`). O destino operacional do Gemini CLI (#5) nesta máquina foi descartado em `998-ideias-descartadas-e-porque.md` (família `google` via Antigravity). Isso **não** é gap da skill ainda listar o #5 no inventário.
+
+## Marcadores `backend-parity: ignore` sobre contrato vivo — decisão de triagem ou reescrita — 2026-11-16
+
+- **Importância** — média (o `13` §2 reserva o marcador a conteúdo fechado; em contrato vivo ele silencia o gate sem registro).
+- **Maturidade** — decisão humana pendente. Tarefa grande: deve ser feita em sessão própria.
+
+**Contexto.** O gate de paridade de backends (nível 3 da entrada «Centralizar a fonte de verdade», aplicado em 2026-08-19) procura enumerações parciais de backends na documentação. O marcador `<!-- backend-parity: ignore -->` declara um recorte intencional. A regra do `13` §2 o limita a conteúdo fechado por natureza: nota de medição datada, registro de incidente ou comparação entre backends específicos.
+
+**Achado (2026-11-16).** Medição por remoção dos marcadores em cópia do `HEAD` (o repositório não foi alterado): 42 achados novos. Doze são trechos normativos vivos: `08-guia-para-agente-gpt.md:237`; `09-inventario-e-rastreabilidade-publica.md:208-209`; `15-revisao-por-pares.md:78, 80, 81`; `xpz-llm-delegate/SKILL.md:25, 352, 358, 417, 445, 1115`. Os outros 30 estão no backlog `999` e em registros de design congelados. Três marcadores não têm efeito e podem sair sem novo achado: `xpz-llm-delegate/SKILL.md:971` e `14-revisao-pre-push-reforcada.md:40, 69`. As linhas são as do registro de 2026-11-16 e podem ter mudado.
+
+**Opções.**
+1. Triar cada unidade viva como `live-contract` em `scripts/PrePushEnumerationTriage.json`, com os membros exatos e justificativa. A decisão expira quando o conjunto canônico muda.
+2. Reescrever cada trecho sem enumeração parcial de backends, referindo a lista canônica.
+
+Na prática, provavelmente uma mistura. Os três marcadores sem efeito podem sair.
+
+**Relacionado.** Entrada «Centralizar a fonte de verdade do conjunto de backends/adapters (três níveis)»; `13-revisao-pre-push.md` §2; `scripts/Test-PrePushBackendEnumerationParity.ps1`; `scripts/PrePushEnumerationTriage.json`.
 
 ## Evolução futura de fidelidade textual em XML GeneXus antes do empacotamento
 
