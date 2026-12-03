@@ -568,23 +568,9 @@ Oito das nove foram achadas **depois** da pré-push formal: por revisão externa
 
 **Direção decidida (usuário, 2026-08-06): centralizar a fonte de verdade em vez de multiplicar listas.** A política já existia em parte — vários pontos do `02` e do `15` trazem «dono normativo: `xpz-llm-delegate/SKILL.md` — não duplicar aqui», e os commits `0711394`, `1f661ce` e `bb22400` desta frente já converteram enumerações em ponteiro. Os gaps de 2026-08-06 são exatamente os lugares onde isso **não** foi feito. Três níveis, do mais barato ao mais caro:
 
-**Nível 1 — eliminar contagens numéricas (FEITO em 2026-08-06).** A contagem quase nunca acrescenta informação e é a forma mais traiçoeira de defasagem. Corrigidas por **remoção**, não por atualização, **inclusive as que ainda estavam certas** — contagem correta hoje é bomba-relógio no próximo backend, e o custo de removê-la é zero:
-
-- `xpz-llm-delegate/SKILL.md` — «Há **seis** motores de delegação» → «Os motores de delegação (backends) ativos são»; «nos **quatro** não-opencode» → «nos não-opencode listados acima». Os identificadores `#1`..`#6` **permanecem**: são identidade estável de cada backend (citada em todo o repo como «backend #6»), não contagem do conjunto.
-- `scripts/Test-LlmDelegateStdinHandlingSelfTest.ps1` — cabeçalho da seção (D) e o texto sobre stdin-based/argument-based passam a referir a lista `$messagePathAdapters`, sem número.
-- <!-- backend-parity: ignore --> `09-inventario-e-rastreabilidade-publica.md` — «nos **7** adapters Codex/…/Antigravity» → «nos adapters Codex/…/Antigravity» (a lista completa já está na própria frase; o número era redundante).
-- `999` (entrada do `mimo`) — «os **6** backends atuais» → «os backends atuais». *(Aquela entrada foi **descartada** em 2026-08-16 e migrada para `998-ideias-descartadas-e-porque.md`; o item permanece aqui como registro do que o nível 1 corrigiu, não como ponteiro para frente viva.)*
-
-- `999` (origem da varredura do Achado D) — «nenhum dos **cinco**» → «nenhum deles». Este sobreviveu a **duas** passadas de limpeza e foi achado por revisão externa; ver as lições de instrumento abaixo.
+**Nível 1 — eliminar contagens numéricas (FEITO em 2026-08-06).** Aplicado em 2026-08-06; detalhe em `historico/IdeiasImplementadas_202608.md`.
 
 Regra derivada: **não introduzir contagem de backends/adapters em prosa; referir a lista.** Fora do escopo por serem registro imutável: `CHANGELOG`, `historico/` e documentos de design congelados (ex.: `opencode-reviewer-ro-least-privilege-design.md`, que fala de «4 backends» porque eram quatro quando foi escrito).
-
-**Duas lições de INSTRUMENTO — insumo direto para o v1 do nível 3 (medidas em 2026-08-06).** A varredura por contagem falhou duas vezes seguidas na **mesma linha** (`999`, origem do Achado D), por defeitos do buscador, não por ausência de busca:
-
-1. **Uma ocorrência por linha mascara as demais.** O script parava no primeiro padrão que casasse. A linha começa com «frente **dos 4** achados» (nome próprio de uma frente histórica); o buscador reportou esse trecho, a triagem o classificou como falso positivo e **descartou a linha inteira** — onde, mais adiante, estava a contagem real. Corolário para o gate: reportar **todas** as ocorrências por linha, nunca a primeira.
-2. **Marcação markdown quebra o casamento.** O texto era `nenhum dos **cinco**`; exigir `\s+` entre a preposição e o número não casa por causa do negrito. Mesmo modo de falha já registrado para crases em regex de identificador. Corolário: o separador do gate precisa tolerar `*`, `_` e `` ` `` entre as peças.
-
-Ambas se somam à causa já registrada (truncar a linha em N chars para triar rápido). As três são a mesma doença: **reduzir a evidência antes de triá-la**. Um gate que reincida em qualquer uma delas produz falso negativo com cara de varredura limpa — pior que não ter gate.
 
 **Nível 2 — ponteiro onde é duplicação pura (ABERTO).** Seguir o que `0711394` já fez, caso a caso. A decisão em aberto é **onde não se aplica**: nem toda lista é duplicação. O `09` é inventário público — enumerar é a razão de existir dele; comentários de código precisam ser autocontidos (um comentário «ver `SKILL.md`» é pior para quem lê o script); e `13`/`14` **não** repetem a lista da skill, elas a **recortam por outro eixo** (`git-capable` vs `semantic-only`, `argv-limited` vs `stdin-dossier-capable`) — esse recorte é conhecimento da pré-push, não da skill. Distinção que governa a triagem: **enumeração normativa** (define o conjunto — deve ter dono único) vs **enumeração derivada** (aplica o conjunto a um eixo — legítima, mas precisa do nível 3).
 

@@ -131,3 +131,27 @@ São **três criadores distintos** (MiniMax, Z.ai/GLM, NVIDIA Nemotron). O fix i
 ### Rastreabilidade
 
 - `3e891510` — commit que materializou o nível 3 da centralização (gate, self-test e integração). Texto movido do `999-ideias-pendentes.md` em 2026-12-03.
+
+## Centralização da fonte de verdade dos backends — nível 1 (eliminar contagens numéricas), 2026-08-06 (movido do 999)
+
+**Nível 1 — eliminar contagens numéricas (FEITO em 2026-08-06).** A contagem quase nunca acrescenta informação e é a forma mais traiçoeira de defasagem. Corrigidas por **remoção**, não por atualização, **inclusive as que ainda estavam certas** — contagem correta hoje é bomba-relógio no próximo backend, e o custo de removê-la é zero:
+
+- `xpz-llm-delegate/SKILL.md` — «Há **seis** motores de delegação» → «Os motores de delegação (backends) ativos são»; «nos **quatro** não-opencode» → «nos não-opencode listados acima». Os identificadores `#1`..`#6` **permanecem**: são identidade estável de cada backend (citada em todo o repo como «backend #6»), não contagem do conjunto.
+- `scripts/Test-LlmDelegateStdinHandlingSelfTest.ps1` — cabeçalho da seção (D) e o texto sobre stdin-based/argument-based passam a referir a lista `$messagePathAdapters`, sem número.
+- <!-- backend-parity: ignore --> `09-inventario-e-rastreabilidade-publica.md` — «nos **7** adapters Codex/…/Antigravity» → «nos adapters Codex/…/Antigravity» (a lista completa já está na própria frase; o número era redundante).
+- `999` (entrada do `mimo`) — «os **6** backends atuais» → «os backends atuais». *(Aquela entrada foi **descartada** em 2026-08-16 e migrada para `998-ideias-descartadas-e-porque.md`; o item permanece aqui como registro do que o nível 1 corrigiu, não como ponteiro para frente viva.)*
+
+- `999` (origem da varredura do Achado D) — «nenhum dos **cinco**» → «nenhum deles». Este sobreviveu a **duas** passadas de limpeza e foi achado por revisão externa; ver as lições de instrumento abaixo.
+
+Regra derivada: **não introduzir contagem de backends/adapters em prosa; referir a lista.** Fora do escopo por serem registro imutável: `CHANGELOG`, `historico/` e documentos de design congelados (ex.: `opencode-reviewer-ro-least-privilege-design.md`, que fala de «4 backends» porque eram quatro quando foi escrito).
+
+**Duas lições de INSTRUMENTO — insumo direto para o v1 do nível 3 (medidas em 2026-08-06).** A varredura por contagem falhou duas vezes seguidas na **mesma linha** (`999`, origem do Achado D), por defeitos do buscador, não por ausência de busca:
+
+1. **Uma ocorrência por linha mascara as demais.** O script parava no primeiro padrão que casasse. A linha começa com «frente **dos 4** achados» (nome próprio de uma frente histórica); o buscador reportou esse trecho, a triagem o classificou como falso positivo e **descartou a linha inteira** — onde, mais adiante, estava a contagem real. Corolário para o gate: reportar **todas** as ocorrências por linha, nunca a primeira.
+2. **Marcação markdown quebra o casamento.** O texto era `nenhum dos **cinco**`; exigir `\s+` entre a preposição e o número não casa por causa do negrito. Mesmo modo de falha já registrado para crases em regex de identificador. Corolário: o separador do gate precisa tolerar `*`, `_` e `` ` `` entre as peças.
+
+Ambas se somam à causa já registrada (truncar a linha em N chars para triar rápido). As três são a mesma doença: **reduzir a evidência antes de triá-la**. Um gate que reincida em qualquer uma delas produz falso negativo com cara de varredura limpa — pior que não ter gate.
+
+### Rastreabilidade
+
+- `9c8570da` — commit que gravou o nível 1 no `999-ideias-pendentes.md`. Texto movido para este arquivo em 2026-12-03; a regra derivada permanece no 999.
