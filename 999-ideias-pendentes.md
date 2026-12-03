@@ -356,7 +356,7 @@ O `$R$` é sintaxe do Excel (código de moeda + LCID 416 = pt-BR), **não** vari
 - **Importância** — média (BOM em `.ps1`/`.md` já passou self-test/parse e só caiu na âncora Codex da pré-push reforçada, custando rodada extra; disciplina manual existe no `AGENTS.md` e falhou nesta sessão).
 - **Maturidade** — ideia (direção clara; falta decidir escopo exato do gate e se entra no orquestrador ou em script satélite).
 
-**Origem.** Na correção do predicado ACL só-dono do vault MCP (`e37bbd7`), a ferramenta `StrReplace` regravou `scripts/Test-McpLauncherSelfTest.ps1` com BOM UTF-8 (`EF BB BF`). O pai do commit não tinha BOM; no mesmo commit `McpVaultSupport.ps1` e o JSON de triagem ficaram limpos. Self-test/parse verdes; o passo mecânico atual não barra BOM; Codex `gpt-6-luna` apontou o gap na remonte da reforçada (`3952a3fe…`). Removido em `a48c178`.
+**Origem.** Na correção do predicado ACL só-dono do vault MCP (`e37bbd7`), a ferramenta `StrReplace` regravou `scripts/Test-McpLauncherSelfTest.ps1` com BOM UTF-8 (`EF BB BF`). O pai do commit não tinha BOM; no mesmo commit `McpVaultSupport.ps1` e o JSON de triagem ficaram limpos. Self-test/parse verdes; o passo mecânico atual não barra BOM; Codex `gpt-6-luna` apontou o gap na remonte da reforçada (`3952a3fe…`). O BOM acidental foi corrigido em `a48c178`; nenhum gate verifica BOM ainda.
 
 **Proposta (não implementar nesta frente).** Em `scripts/Invoke-PrePushMechanicalChecks.ps1` (ou helper chamado por ele), falhar se algum arquivo do intervalo `BaseRef..HEAD` (e/ou working tree staged) começar com `EF BB BF`, pelo menos para `.ps1` e `.md` deste repositório. Complementa — não substitui — a disciplina de `Show-FileWhitespace.ps1 -Mode encoding` após edição.
 
