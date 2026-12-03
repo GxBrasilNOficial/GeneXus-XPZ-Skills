@@ -263,7 +263,7 @@ JSON de máquina no stdout por padrão, sempre — inclusive quando a gravação
 
 **Nomenclatura:** `-AcervoPath` segue a família de empacotamento/drift. A divergência
 `-AcervoPath` / `-AcervoFolder` / `-CorpusFolder` é pré-existente, **não tem gate**, e está
-registrada em `999:3157-3183`; esta frente não a resolve.
+registrada em `999` na entrada «Três nomes de parâmetro para a mesma pasta do acervo»; esta frente não a resolve.
 
 **O alias `-Path` tem gate, e a v7 silenciava sobre ele** *(qwen v7, P2-7)*.
 `Test-XpzParameterNamingContract.ps1` assere "entrada primária simples: `-InputPath` com
@@ -918,7 +918,7 @@ entre o plano e a aplicação* (corrida, na Fase 2). *(big-pickle v4, P2-10)*
   Caminho observado com n=1, não regra do GeneXus. **Registrar em `999`** uma medição futura
   (importação com `checksum=""` em KB de ensaio) para fechar a questão com evidência em vez
   de argumento. *(big-pickle v4)* **A entrada nova precisa referenciar e distinguir** a que
-  já existe em `999:1479-1504`, que trata da task MSBuild `CalculateChecksums` — pergunta
+  já existe em `999`, na entrada «CalculateChecksums + AreObjectsEqual», que trata da task MSBuild `CalculateChecksums` — pergunta
   diferente (granularidade e comparação antes/depois do import). Sem essa distinção, um
   implementador futuro pode marcar a obrigação como cumprida pela entrada errada.
   *(qwen v7, P2-9)*
@@ -1001,9 +1001,9 @@ Além do motor e do seu teste de contrato:
   se a entrada não for feita.
 - **Roteiro de recuperação manual** a partir do journal (§5).
 - Entrada em `999` sobre a medição futura de `checksum=""`, referenciando e distinguindo
-  `999:1479-1504`.
+  a entrada «CalculateChecksums + AreObjectsEqual».
 - Entrada em `999` sobre a divergência `-AcervoPath`/`-AcervoFolder`/`-CorpusFolder` —
-  **já gravada** em `999:3157-3183`.
+  **já gravada** na entrada «Três nomes de parâmetro para a mesma pasta do acervo».
 
 ## 14. O que foi recusado dos pareceres
 

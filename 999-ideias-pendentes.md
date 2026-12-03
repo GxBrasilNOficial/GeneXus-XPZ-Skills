@@ -957,7 +957,7 @@ Critério para retomar: caso real em que a ausência do cache Codex prejudique a
 
 - <!-- backend-parity: ignore --> **Importância** — média. Falta o mesmo diagnóstico nos **outros backends**: `Invoke-Gemini` e `Invoke-Copilot`.
 - **Limitação consciente da fatia opencode (documentada 2026-08-30):** o log do provider é **global à máquina**; a classificação usa só janela temporal (mtime + timestamp de linha, quando existe), sem sessão/job/PID. Runs concorrentes (incluindo o painel em paralelo) podem cruzar atribuição de 429/cota. Dono da nota: `xpz-llm-delegate/SKILL.md` (bloco HTTP 410 / limite). Evolução possível: correlacionar evidência de log por sessão/job/PID — **não** misturar com a extensão aos adapters irmãos sem desenho próprio.
-- <!-- backend-parity: ignore --> **Maturidade** — **parcial**. Gemini/Copilot **não têm assinatura nesta máquina** para reproduzir o caso real — permanecem pendentes. **Não** fechar o item `999:857` (contrato tipado amplo dos adapters restantes).
+- <!-- backend-parity: ignore --> **Maturidade** — **parcial**. Gemini/Copilot **não têm assinatura nesta máquina** para reproduzir o caso real — permanecem pendentes. **Não** fechar a entrada «Contrato de saída ESTRUTURADO dos adapters» (contrato tipado amplo dos adapters restantes).
 
 <!-- backend-parity: ignore -->
 **Origem:** frente da detecção de 429 no `Invoke-OpenCode` (2026-06-21), nascida de uma pré-push reforçada em que 3 modelos `ollama-cloud` (kimi/minimax/glm) "estouraram timeout" sem causa visível — era a **cota semanal** esgotada da conta ollama-cloud.
@@ -1125,7 +1125,7 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **Origem.** Limpeza do 999 de 2026-12-03: a regra «nunca trocar o catch-all `"*": deny` por lista explícita de negações» aparecia só como nota de contexto, sem texto normativo no `SKILL.md`.
 
-**Escopo.** Acrescentar ao `SKILL.md`, junto da descrição do guard, a invariante de que o último catch-all `* / * / deny` é o que garante a contenção e não deve ser substituído por lista de negações. Corrigir também o ponteiro `999:484` do `opencode-reviewer-ro-least-privilege-design.md`, que hoje aponta para um número de linha que não existe mais.
+**Escopo.** Acrescentar ao `SKILL.md`, junto da descrição do guard, a invariante de que o último catch-all `* / * / deny` é o que garante a contenção e não deve ser substituído por lista de negações. O ponteiro numérico `999:484` do `opencode-reviewer-ro-least-privilege-design.md` já foi trocado por referência ao histórico em 2026-12-03; nada a corrigir nesse ponto.
 
 **Relacionado.** `xpz-llm-delegate/SKILL.md` (guard que valida o último catch-all); `.opencode/agent/reviewer-ro.md` (`"*": deny`); `opencode-reviewer-ro-least-privilege-design.md`; entrada «Confinar leitura do revisor opencode» acima.
 

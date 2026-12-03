@@ -1288,4 +1288,4 @@ forma explícita; nada foi apagado — o detalhe cortado foi **movido** para o *
   preservados; `Documentação e paridade` permanece no corpo e tem o espelho mecânico em A.11.
 - Nenhuma referência a arquivo/linha foi criada ou alterada: `02:972/977`,
   `Install-OpenCodeReviewerRoAgent.ps1:252`, `AGENTS.md:11`, `:49`, `README.md:107`, `AGENTS.md:92-96`,
-  `historico/...20260622-20260922.md:48`, `999:3283`, `:3277`, `998:919-923` seguem como estavam.
+  `historico/...20260622-20260922.md:48`, `998:919-923` seguem como estavam; as referências ao `999` que apontavam para a entrada «Modo `-Async` + long-poll de status» (antes `999:3283`, `:3277`) passaram a citar o título, em 2026-12-03.
