@@ -20,23 +20,6 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "045d60b1dcfdc1e0a08a86f572b5abd9151e7265c5659663bd73d538333ccf18",
-      "listedMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "opencode"
-      ],
-      "verdict": "non-gap",
-      "reason": "A passagem lista ferramentas de registro de skills; esse conjunto é distinto dos backends de delegação.",
-      "triagedAt": "2026-10-19",
-      "triagedBy": "Codex, com autorização do usuário",
-      "kind": "closed",
-      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (Codex, Claude Code, Cursor, OpenCode, Antigravity: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`que…"
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "09-inventario-e-rastreabilidade-publica.md",
       "unitHash": "73d2c9c4c257b7ef719314b014065b46477c4b521d6491354126446cdfd81b6a",
       "listedMembers": [
         "antigravity",
@@ -441,17 +424,17 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "08-guia-para-agente-gpt.md",
-      "unitHash": "2408be8f85f041fe0268b9eb7e6f4f533f83b2acd4844b016a3dec06b100a9d9",
+      "unitHash": "c5ba2f42adf1bc8ab6502a66ae1c90e31d56d3d928a879642bf269535d3ab02d",
       "listedMembers": [
         "codex",
         "opencode"
       ],
       "verdict": "non-gap",
       "reason": "Enumeração de clientes MCP (OpenCode/Codex/Claude Code) ou de ferramentas de medição em contexto de integração, não do conjunto canônico de backends de delegação da xpz-llm-delegate; o scanner dispara pelos tokens, mas o contrato é distinto.",
-      "triagedAt": "2026-11-09",
-      "triagedBy": "OpenCode, com autorização do usuário",
+      "triagedAt": "2026-12-03",
+      "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "- a skill [`xpz-mcp-integrations-setup`](xpz-mcp-integrations-setup/SKILL.md) gerencia **componentes MCP externos opcionais** nos clientes de agente; na v1, o Jev/System One em **OpenCode** e **Codex**, no Windows. A `xp..."
+      "excerpt": "- a skill [`xpz-mcp-integrations-setup`](xpz-mcp-integrations-setup/SKILL.md) gerencia **componentes MCP externos opcionais** nos clientes de agente; na v1, o Jev/System One em **OpenCode** e **Codex**, no Windows. A `xpz-skills-setup` continua dona de skills, instrucionais globais, skills oficiais do GeneXus for Agents (payload), bootstrap git e MCP interno do Cursor"
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
@@ -1117,6 +1100,32 @@
       "triagedBy": "Claude, com autorização do usuário",
       "kind": "closed",
       "excerpt": "Ainda sem triagem: `Invoke-ClaudeCode.ps1`, `Invoke-ClaudeCodeAsync.ps1` e `Invoke-OpenCode.ps1`."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "09-inventario-e-rastreabilidade-publica.md",
+      "unitHash": "54bd43ef97def7c2223c63c709eb93c22b318d1e4644ce44e3a3a8d4fb3ddd15",
+      "listedMembers": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "copilot",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "A linha lista as ferramentas que a auditoria de registro cobre: cinco harnesses do registro XPZ e, para as skills oficiais do GeneXus for Agents, os destinos Grok e Copilot. Não é o conjunto de backends de delegação e não afirma completude. Gemini fica de fora porque o harness de skills é o Antigravity, em ~/.gemini/config/skills (Test-XpzSkillsRegistration.ps1, toolDefs).",
+      "triagedAt": "2026-12-03",
+      "triagedBy": "Claude Code, com autorização do usuário",
+      "kind": "live-contract",
+      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-mcp-integrations-setup`, componente MCP externo, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity)",
+      "canonicalMembers": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "copilot",
+        "gemini",
+        "opencode"
+      ]
     }
   ]
 }

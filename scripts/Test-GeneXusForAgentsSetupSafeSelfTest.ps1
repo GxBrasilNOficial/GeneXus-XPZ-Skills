@@ -93,6 +93,14 @@ metadata:
   version: "1.0.4"
 ---
 "@ -Encoding utf8
+    # As demais skills oficiais do payload (matriz das seis skills)
+    $payloadOthers = @{}
+    foreach ($name in @('gx-app-kit', 'gxserver', 'kb-github-flow', 'ww-builder')) {
+        $dirOther = Join-Path $fakeLocal "Programs\GeneXus\GeneXus4Agents\payload\skills\$name"
+        New-Item -ItemType Directory -Path $dirOther -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dirOther 'SKILL.md') -Value @("---", "name: $name", "metadata:", '  version: "1.0.0"', "---") -Encoding utf8
+        $payloadOthers[$name] = $dirOther
+    }
 
     # Copias opacas + junction desatualizado (Codex nexa)
     $opaqueClaudeNexa = Join-Path $fakeProfile '.claude\skills\nexa'
@@ -153,8 +161,10 @@ metadata:
     }
 
     # Matriz compacta: todos os destinos de Get-SkillLinkDestinationRels
-    foreach ($skill in @('nexa', 'gam')) {
-        $payload = if ($skill -eq 'nexa') { $payloadNexa } else { $payloadGam }
+    $payloadBySkill = @{ nexa = $payloadNexa; gam = $payloadGam }
+    foreach ($otherName in $payloadOthers.Keys) { $payloadBySkill[$otherName] = $payloadOthers[$otherName] }
+    foreach ($skill in @('gam', 'gx-app-kit', 'gxserver', 'kb-github-flow', 'nexa', 'ww-builder')) {
+        $payload = $payloadBySkill[$skill]
         foreach ($rel in @(
                 '.claude\skills',
                 '.agents\skills',

@@ -127,7 +127,7 @@ antes do motor). Motores com `-InputPath` entram na lista de `Test-XpzParameterN
 ### Fronteira com `xpz-skills-setup` e aresta de dependência
 
 - `xpz-mcp-integrations`: MCP externos opcionais; `xpz-skills-setup`: skills, instrucionais,
-  `nexa`/`gam`, bootstrap git, MCP interno do Cursor.
+  skills oficiais do GeneXus for Agents (payload), bootstrap git, MCP interno do Cursor.
 - **Arquivos de cliente compartilhados:** escrita **serializada + transacional**, com lock próprio,
   validação de atributos do arquivo-alvo e promoção atômica (ancestralidade inteira → **Anexo B.2**). O lock serializa **esta skill**;
   contra terceiro que o ignore, a detecção é **best-effort**. Protocolo completo: **Anexo A.2**.

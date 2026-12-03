@@ -11,7 +11,7 @@ agente. A v1 cobre o **Jev/System One** (`@jkudish/jev-mcp` 0.13.0) em
 (`components/jev.json`); o fornecedor implementado e **`compatible`** com o
 preset **Command Code**.
 
-Esta skill **nao** gerencia skills, instrucionais globais, `nexa`/`gam`, bootstrap
+Esta skill **nao** gerencia skills, instrucionais globais, skills oficiais do GeneXus for Agents (payload), bootstrap
 git nem o MCP interno do Cursor. Isso continua com a `xpz-skills-setup`.
 
 ## GUIDELINE
@@ -43,7 +43,7 @@ git nem o MCP interno do Cursor. Isso continua com a `xpz-skills-setup`.
 | Skill | Escopo |
 |---|---|
 | `xpz-mcp-integrations-setup` | MCPs externos opcionais, cofre DPAPI, vendorizacao do componente, config de cliente |
-| `xpz-skills-setup` | registro de skills, instrucionais globais, `nexa`/`gam`, bootstrap git, MCP interno do Cursor |
+| `xpz-skills-setup` | registro de skills, instrucionais globais, skills oficiais do GeneXus for Agents (payload), bootstrap git, MCP interno do Cursor |
 
 As duas podem escrever no mesmo `opencode.jsonc`. A skill de integracoes **nao**
 toca em `agent.reviewer-ro`, `instructions` ou outras chaves; o adaptador
