@@ -136,7 +136,7 @@ permission:
 ```
 `mode: all` (garante seleção por `--agent` em headless). Medido em opencode 1.17.20: `permission:deny`
 ≡ `tools:false` (resolvem idêntico, removem a tool em headless); `webfetch/websearch/task: deny`
-removem as tools; `"*": deny` curinga funciona. A equivalência medida está em `999:484`
+removem as tools; `"*": deny` curinga funciona. A equivalência medida está em `historico/IdeiasImplementadas_202607.md`
 (`permission:deny` ≡ `tools:false`); a nota antiga de que `tools:false` seria mais forte que
 `permission:deny` foi **refutada pela medição** — corrigir **condicionada** ao self-test confirmar.
 

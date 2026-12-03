@@ -109,3 +109,11 @@ São **três criadores distintos** (MiniMax, Z.ai/GLM, NVIDIA Nemotron). O fix i
 ### Rastreabilidade
 
 - `acb26eae` — resolução do recorte `nvidia/*` (2026-08-19); `6ba88bef` — ajuste do fallback de chaves nvidia de 2 níveis. Texto movido do `999-ideias-pendentes.md` em 2026-12-03.
+
+## Medição de durabilidade da contenção do reviewer-ro (opencode) — 2026-08-16 (movida do 999)
+
+- **Durabilidade da contenção — medida em 2026-08-16 (garantia, não gap):** o catch-all `"*": deny` do frontmatter do `reviewer-ro` **absorve permissão que ainda não existia** quando o agente foi escrito. Evidência: entre o opencode **1.17.20** (**62** regras resolvidas) e um fork com superfície bem maior (**204** regras), surgiu a permissão `skill` — inexistente no opencode — e desapareceu `plan_enter`, e ainda assim o allow-set resolveu **idêntico**: `{glob, grep, list, read}` com `external_directory[*] = deny`, com o parser de `agent list` da época e `Resolve-OpenCodeReviewerRoAllowSet` rodando **sem alteração** (na 2.2.5 o parser foi substituído por `Get-OpenCodeReviewerRoBlockFromDebugAgents`, com o mesmo modelo interno). Consequência de desenho: **nunca** trocar o catch-all `"*": deny` por lista explícita de negações — é ele que faz a contenção sobreviver ao CLI ganhar ferramentas novas entre versões. Serve de resposta antecipada a «o `reviewer-ro` ainda contém depois do upgrade?»: contém, **desde que** o catch-all continue lá.
+
+### Rastreabilidade
+
+- `0a7dd4d6` — commit que gravou este texto no `999-ideias-pendentes.md` (descarte do backend mimo; os achados foram preservados por independerem dele). Movido para este arquivo em 2026-12-03. A restrição de desenho permanece no 999.
