@@ -870,7 +870,7 @@ Origem: levantado pelo usuário em 2026-06-30 ao ver o mapa por subpasta durante
 ## Enxugar a allowlist para a forma canônica de invocação dos adapters (resíduo (b2), opcional/local)
 
 - **Importância** — baixa (housekeeping local; **(b1) já eliminou a deriva na origem** documentando a forma canônica, tornando (b2) praticamente opcional). A allowlist do Claude Code (`.claude/settings.json`/`settings.local.json`, **git-ignored**, máquina-local) acumula entradas literais antigas dos adapters; a entrada ampla `Bash(pwsh -NoProfile -File scripts/*)` já cobre a forma canônica, então não há ganho durável em podar — e a poda não viaja para outros agentes/máquinas.
-- **Maturidade** — ideia (opcional, a critério do usuário; **não** podar em massa o `settings.local.json`). As partes **(a)** `-MessagePath` e **(b1)** forma canônica documentada estão **concluídas** — ver `historico/IdeiasImplementadas_202606.md` («`-MessagePath` estendido aos adapters…» e «Forma canônica de invocação dos adapters documentada»).
+- **Maturidade** — ideia (opcional, a critério do usuário; **não** podar em massa o `settings.local.json`). Escopo restante: apenas o resíduo (b2); as partes **(a)** e **(b1)** estão em `historico/IdeiasImplementadas_202606.md`.
 - **NÃO** criar um wrapper guarda-chuva novo só para driblar o matcher: custa inventário (`09`), paridade e manutenção. Princípio: **menos variação > mais scripts**.
 - <!-- backend-parity: ignore --> **Relacionada:** a entrada seguinte (migração stdin de `Invoke-Gemini`/`Invoke-Copilot`/`Invoke-Antigravity` + limite de 32KB) segue aberta, dependente de assinatura/acesso funcional para validação empírica.
 
