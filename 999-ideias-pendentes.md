@@ -1095,26 +1095,6 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 
 **Origem:** triagem humana na pré-push reforçada do Open API Builder (gap G4 do Claude semantic-only, 2026-08-28); usuário pediu anotar no `999` após confirmar que as entradas do dia não cobriam o caso.
 
-## Extrair `Find-GitExecutable` compartilhado (cópia triplicada nos motores de skills-setup / nexa)
-
-- **Importância** — baixa (atualizado em 2026-12-02: com a saída do From-Zip, a auditoria e o `Initialize-NexaRepoGit.ps1` deixaram de usar `Find-GitExecutable`; sobra uma cópia, em `Initialize-XpzSkillsRepoGit.ps1`. A extração só se justifica se outro motor passar a precisar dela).
-- **Maturidade** — ideia (não refatorar na frente corrente; registrar e extrair em sessão dedicada).
-
-**Estado medido (pré-push reforçada, 2026-08-28).** `Find-GitExecutable` está **idêntico** em:
-
-1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
-2. ~~`scripts/Initialize-NexaRepoGit.ps1`~~ e ~~`scripts/Test-XpzSkillsRegistration.ps1`~~ (removidos ou sem git em 2026-12-02, com a saída do From-Zip do escopo)
-
-Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%\Programs\Git\cmd`). O repositório já tem convenção de suporte compartilhado por dot-source (`*CliSupport.ps1`, `GeneXusObjectTypeCatalogSupport.ps1`, etc.).
-
-**Direção candidata (não implementar agora).** Extrair para um `GitExecutableSupport.ps1` (ou estender suporte existente), dot-source nos três consumidores, self-test de descoberta com fixture de paths. Avaliar se scoop/choco/portátil devem entrar no fallback — ortogonal à extração.
-
-**Não** misturar com hotfixes de self-test da auditoria nexa (PATH mínimo já tratado à parte).
-
-**Relacionado:** `xpz-skills-setup/SKILL.md`; `scripts/Initialize-XpzSkillsRepoGit.ps1`.
-
-**Origem:** gap G2 do Claude (semantic-only) na pré-push reforçada de 2026-08-28 (HEAD `b21c808`); triagem humana pediu anotar no `999` sem refatorar nesta frente.
-
 ## Variante de prompt read-only para vozes "coder" do painel de revisão por pares (evitar truncamento por tool-calls) — RESOLVIDA E MIGRADA
 
 > Investigação concluída e migrada para `historico/IdeiasImplementadas_202606.md` em 2026-06-23. Truncamento das vozes coder = **não-determinismo de cauda raro** (não cota/429, não orçamento-de-passos, não propriedade fixa "coder=trunca"); corroborado por experimento controlado (12 runs, 4 modelos × 3) que reproduziu 1 truncamento real (`reason=tool-calls`, 28 `tool_use`, sem 429). Correção **implementada**: `-MaxAttempts` (retry-once) em `Invoke-OpenCode.ps1`, já no despacho do painel (`Invoke-LlmDelegatePanelDispatch.ps1`). A "variante read-only por prompt" foi **descartada como solução de truncamento** (`--agent plan` auto-aprova bash); a substância de menor-privilégio foi **implementada** (frente D-min do reviewer-ro, 2026-07-04 — ver `historico/IdeiasImplementadas_202607.md`), restando apenas o eixo de leitura como entrada **ADIADA** abaixo. Gap derivado novo (resposta `stop` quase-vazia escapa do veredito/retry) registrado em entrada própria abaixo.

@@ -253,6 +253,7 @@ foreach ($client in $clientOrder) {
     $clientPath = $null
     $clientForm = $null
     $clientMigration = $null
+    $clientRepair = $null
     if ($null -ne $descriptor -and $null -ne $manifest) {
         $pin = Get-McpVendorPin
         $launcherPath = Get-McpLauncherPath -Version $pin.Version
@@ -273,6 +274,7 @@ foreach ($client in $clientOrder) {
         $clientFindings = @($result.findings)
         if ($result.PSObject.Properties['form']) { $clientForm = [string]$result.form }
         if ($result.PSObject.Properties['migration']) { $clientMigration = [string]$result.migration }
+        if ($result.PSObject.Properties['repair'] -and $null -ne $result.repair) { $clientRepair = [string]$result.repair }
         foreach ($finding in $clientFindings) {
             $findings.Add($finding) | Out-Null
         }
@@ -283,6 +285,7 @@ foreach ($client in $clientOrder) {
         path      = $clientPath
         form      = $clientForm
         migration = $clientMigration
+        repair    = $clientRepair
         findings  = $clientFindings
     }
 }
@@ -297,6 +300,10 @@ if ($clients['opencode'].installed -and $clients['opencode'].state -eq 'nao_conf
 }
 if ($clients['codex'].installed -and $clients['codex'].state -eq 'nao_configurado' -and -not (@($clients['codex'].findings | Where-Object { $_.code -eq 'entrada_em_conflito' }).Count -gt 0)) {
     Add-McpNextAction -Code 60 -Text 'Install-McpIntegration.ps1 -Client codex'
+}
+# Caso restrito do Codex (so falta o marcador de abertura): o Install repoe o marcador; sem outra forma de conflito.
+if ($clients['codex'].installed -and $clients['codex'].repair -eq 'abertura-ausente') {
+    Add-McpNextAction -Code 60 -Text 'Install-McpIntegration.ps1 -Client codex (repoe o marcador de abertura ausente; caso restrito)'
 }
 
 # Registro do cliente no manifesto sem a configuracao do cliente: o Install nao o remove e nao o

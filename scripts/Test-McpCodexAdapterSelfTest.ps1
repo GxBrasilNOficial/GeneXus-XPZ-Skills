@@ -179,6 +179,20 @@ try {
     $loneRemoveResult = Update-McpCodexConfig -Path $loneRemove -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action remove
     Assert-True ($loneRemoveResult.status -eq 'entrada_em_conflito') "(lone-close-remove) esperado entrada_em_conflito; obtido $($loneRemoveResult.status)"
     Assert-True ((Read-Text -Path $loneRemove) -ceq $loneRemoveBefore) '(lone-close-remove) arquivo intacto'
+    # 5c. Auditoria do caso restrito: sinaliza repair=abertura-ausente sem gravar; o caso negativo nao recebe o sinal.
+    $loneAuditTarget = Join-Path $codexDir 'config.toml'
+    $loneAuditFixture = New-Fixture -Name 'markers-lone-close.toml'
+    Copy-Item -LiteralPath $loneAuditFixture -Destination $loneAuditTarget -Force
+    $loneAuditBefore = Read-Text -Path $loneAuditTarget
+    $loneAuditState = Get-McpCodexState -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @()
+    Assert-True ($loneAuditState.repair -eq 'abertura-ausente') "(lone-close-audit) esperado repair abertura-ausente; obtido $($loneAuditState.repair)"
+    Assert-True ((Read-Text -Path $loneAuditTarget) -ceq $loneAuditBefore) '(lone-close-audit) auditoria nao grava'
+    Remove-Item -LiteralPath $loneAuditTarget -Force
+    $loneAuditNegFixture = New-Fixture -Name 'markers-lone-close-differs.toml'
+    Copy-Item -LiteralPath $loneAuditNegFixture -Destination $loneAuditTarget -Force
+    $loneAuditNegState = Get-McpCodexState -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @()
+    Assert-True ($null -eq $loneAuditNegState.repair) "(lone-close-differs-audit) repair deveria ser nulo; obtido $($loneAuditNegState.repair)"
+    Remove-Item -LiteralPath $loneAuditTarget -Force
 
     $foreign = New-Fixture -Name 'foreign-between-markers.toml'
     $before = Read-Text -Path $foreign

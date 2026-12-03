@@ -769,8 +769,16 @@ function Get-McpCodexState {
     $expectedBlockHash = Get-McpTextHash -Text $expectedBlockContent
     $block = Get-McpCodexBlockInfo -Text $document.Text
     if ($block.state -eq 'unbalanced') {
-        $findings.Add((New-McpFinding -Code 'entrada_em_conflito' -Class 'blocking' -Message 'marcadores do bloco jev desbalanceados' -Client 'codex')) | Out-Null
-        return [pscustomobject]@{ client = 'codex'; state = 'nao_configurado'; path = $path; findings = @($findings); form = 'unbalanced' }
+        # Caso restrito reparavel pelo Install (so falta o marcador de abertura): a auditoria so sinaliza, nao grava.
+        $repairable = $null -ne (Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $expectedBlockText -NewLine "`n")
+        $unbalancedMessage = 'marcadores do bloco jev desbalanceados'
+        $repairKind = $null
+        if ($repairable) {
+            $unbalancedMessage = 'marcadores do bloco jev desbalanceados; caso restrito (falta so o marcador de abertura), reparavel pelo Install'
+            $repairKind = 'abertura-ausente'
+        }
+        $findings.Add((New-McpFinding -Code 'entrada_em_conflito' -Class 'blocking' -Message $unbalancedMessage -Client 'codex')) | Out-Null
+        return [pscustomobject]@{ client = 'codex'; state = 'nao_configurado'; path = $path; findings = @($findings); form = 'unbalanced'; repair = $repairKind }
     }
     $probe = Invoke-McpTomlProbe -Text $document.Text
     if ($probe.Status -eq 'python_indisponivel') {

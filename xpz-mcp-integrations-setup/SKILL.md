@@ -240,6 +240,7 @@ bloqueiam. O descritor e validado no F1 e no self-test.
   A auditoria classifica o caso migravel como `edicao_manual_necessaria`
   (exit 67) e o `nextActions` inclui
   `Install-McpIntegration.ps1 -Client codex -MigrateLegacy`.
+- **Reparo do marcador de abertura (caso restrito):** se o arquivo tiver só o marcador de fechamento `# <<< xpz-mcp-integrations-setup:jev <<<` e o bloco `[mcp_servers.jev]` que o precede for byte a byte igual ao emitido agora, o Install repõe o marcador de abertura, com backup, `ExpectedHash` e validação do TOML por JSON canônico; `-WhatIf` mostra o plano. A auditoria marca esse caso com `repair = abertura-ausente` e sugere o Install, sem gravar. Qualquer outra forma de marcador desbalanceado (abertura sem fechamento, marcador duplicado, comentário extra ou conteúdo divergente dentro do bloco, outro cabeçalho `[mcp_servers.*]`) continua em `entrada_em_conflito` (exit 66), sem gravação. `-Action remove` e `-Action migrate` não reparam esse caso: recusam com `entrada_em_conflito`.
 - **Encerramento:** o bloco emitido e o unico trecho que a skill substitui ou
   remove; o restante do TOML e preservado.
 
