@@ -1091,7 +1091,7 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 
 **Revisão em 2026-12-03:** a entrada foi descartada no 998 pelo commit `fac5667`, sem decisão registrada, e foi restaurada como pendência. Constatação técnica: hoje só resta uma cópia de `Find-GitExecutable`, em `scripts/Initialize-XpzSkillsRepoGit.ps1`. Faltam mais estudos antes de confirmar a necessidade de extrair o helper.
 
-**Estado medido (pré-push reforçada, 2026-08-28).** `Find-GitExecutable` está **idêntico** em:
+**Estado medido em 2026-08-28 (superado; ver a nota de revisão acima):** `Find-GitExecutable` estava **idêntico** em:
 
 1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
 2. `scripts/Initialize-NexaRepoGit.ps1`
@@ -1103,7 +1103,7 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **Não** misturar com hotfixes de self-test da auditoria nexa (PATH mínimo já tratado à parte).
 
-**Relacionado:** `xpz-skills-setup/SKILL.md`; `scripts/Test-XpzSkillsRegistration.ps1`; `scripts/Initialize-NexaRepoGit.ps1`; `scripts/Initialize-XpzSkillsRepoGit.ps1`.
+**Relacionado:** `xpz-skills-setup/SKILL.md`; `scripts/Initialize-XpzSkillsRepoGit.ps1` (única cópia ativa hoje).
 
 **Origem:** gap G2 do Claude (semantic-only) na pré-push reforçada de 2026-08-28 (HEAD `b21c808`); triagem humana pediu anotar no `999` sem refatorar nesta frente.
 
