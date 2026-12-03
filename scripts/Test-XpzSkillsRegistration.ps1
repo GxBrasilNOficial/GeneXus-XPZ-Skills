@@ -371,10 +371,15 @@ function Refine-ExternalToolStatus {
 $root = Resolve-RepoRoot -Requested $RepoRoot
 $profileRoot = Get-ProfileRoot
 
-# Inventario: subpastas da raiz que contem SKILL.md
+# Excecoes do inventario: componentes MCP externos pertencem a xpz-mcp-integrations-setup
+# (fronteira em xpz-skills-setup/SKILL.md). Nao sao skills de registro XPZ nos harnesses.
+$registryExcluded = @('xpz-mcp-integrations-setup')
+
+# Inventario: subpastas da raiz que contem SKILL.md, sem as excecoes acima
 $inventory = @(
     Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') -PathType Leaf } |
+        Where-Object { $registryExcluded -cnotcontains $_.Name } |
         ForEach-Object { $_.Name } | Sort-Object
 )
 $inventorySet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
