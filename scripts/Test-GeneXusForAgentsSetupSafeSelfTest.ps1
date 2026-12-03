@@ -5,9 +5,10 @@
     Self-test de Invoke-GeneXusForAgentsSetupSafe.ps1 em modo -RepairOnly (sem setup real).
 
 .DESCRIPTION
-    Cobre replace de copia opaca, retarget de junction, matriz compacta
-    (.claude/.agents/.config/.gemini/.cursor + .codex so para nexa), expansiva
-    (.codex tambem para gam) e BLOCK quando o payload esta ausente.
+    Cobre replace de copia opaca, retarget de junction, matriz unica (.claude,
+    .agents, .codex, .config/opencode, .gemini, .cursor, .grok, .copilot) para
+    todas as skills do payload, expansiva (mesmo conjunto) e BLOCK quando o payload
+    esta ausente (mensagem orienta instalar SEM marcar harnesses).
 #>
 
 [CmdletBinding()]
@@ -157,21 +158,55 @@ metadata:
         foreach ($rel in @(
                 '.claude\skills',
                 '.agents\skills',
+                '.codex\skills',
                 '.config\opencode\skills',
                 '.gemini\config\skills',
-                '.cursor\skills'
+                '.cursor\skills',
+                '.grok\skills',
+                '.copilot\skills'
             )) {
             Assert-LinkToPayload -CaseName ("compacta $rel/$skill") -LinkPath (Join-Path $fakeProfile (Join-Path $rel $skill)) -PayloadPath $payload
         }
     }
-    Assert-LinkToPayload -CaseName 'compacta .codex/nexa' -LinkPath (Join-Path $fakeProfile '.codex\skills\nexa') -PayloadPath $payloadNexa
-    Assert-True 'compacta sem .codex/gam' (-not (Test-Path -LiteralPath (Join-Path $fakeProfile '.codex\skills\gam')))
+    Assert-True 'compacta .codex/gam agora e link' (-not [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath (Join-Path $fakeProfile '.codex\skills\gam') -Force).LinkType))
 }
 finally {
     $env:USERPROFILE = $originalProfile
     $env:LOCALAPPDATA = $originalLocal
     $env:PATH = $originalPath
     foreach ($p in @($fakeProfile, $fakeLocal)) { Remove-TempDir -Path $p }
+}
+
+# Caso: copia que difere do payload e substituida por vinculo ao payload (diferencas listadas)
+$fakeProfile4 = New-TempDir
+$fakeLocal4 = New-TempDir
+try {
+    $env:USERPROFILE = $fakeProfile4
+    $env:LOCALAPPDATA = $fakeLocal4
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $payloadNexa4 = Join-Path $fakeLocal4 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $payloadNexa4 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $payloadNexa4 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    $copy4 = Join-Path $fakeProfile4 '.claude\skills\nexa'
+    New-Item -ItemType Directory -Path $copy4 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $copy4 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $copy4 'alteracao-local.md') -Value '# alteracao local' -Encoding utf8
+    $json4 = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -Confirm:$false 2>$null | Out-String
+    $report4 = $json4 | ConvertFrom-Json
+    $link4 = @($report4.links | Where-Object { [string]$_.path -eq $copy4 })
+    Assert-Equal 'copia divergente: acao replace-copy' 'replace-copy' ([string]$link4[0].action)
+    Assert-True 'copia divergente: arquivo diferente listado no recibo' (@($link4[0].differences) -contains '\alteracao-local.md')
+    Assert-True 'copia divergente: virou link para o payload' (
+        -not [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath $copy4 -Force).LinkType) -and
+        [string]::Equals([string]@((Get-Item -LiteralPath $copy4 -Force).Target)[0], (Get-Item -LiteralPath $payloadNexa4).FullName, [StringComparison]::OrdinalIgnoreCase)
+    )
+    Assert-True 'copia divergente: arquivo local nao aparece no vinculo' (-not (Test-Path -LiteralPath (Join-Path $copy4 'alteracao-local.md')))
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $originalPath
+    foreach ($p in @($fakeProfile4, $fakeLocal4)) { Remove-TempDir -Path $p }
 }
 
 # Caso: payload ausente → BLOCK
@@ -188,6 +223,7 @@ try {
     catch {
         $failed = $true
         Assert-True 'payload ausente lanca BLOCK' ([string]$_.Exception.Message -match 'BLOCK:')
+        Assert-True 'payload ausente orienta instalar SEM marcar harnesses' ([string]$_.Exception.Message -match 'SEM marcar harnesses')
     }
     if (-not $failed) {
         $script:cases++

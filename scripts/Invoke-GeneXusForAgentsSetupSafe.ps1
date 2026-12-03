@@ -3,16 +3,23 @@
 <#
 .SYNOPSIS
     Wrapper seguro do GeneXus for Agents: roda o setup (opcional) e reaplica
-    junctions/symlinks de nexa/gam para o payload oficial.
+    junctions/symlinks de todas as skills oficiais do payload.
 
 .DESCRIPTION
-    O gx4a-setup oficial copia pastas reais de nexa/gam nos diretórios de skills
-    das ferramentas e remove symlinks/junctions existentes. Este script:
+    O gx4a-setup oficial copia pastas reais das skills oficiais nos diretórios de
+    skills das ferramentas e remove symlinks/junctions existentes. Este script:
       1) executa o instalador quando -SetupPath e informado (salvo -RepairOnly);
-      2) remove copia opaca / vinculo desatualizado;
-      3) cria symlink (fallback junction) para
-         %LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills\<nexa|gam>;
-      4) opcionalmente revalida com Test-XpzSkillsRegistration.ps1.
+      2) descobre as skills oficiais em
+         %LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills (subpastas
+         com SKILL.md), salvo quando -Skills e informado;
+      3) remove copia opaca / vinculo desatualizado;
+      4) cria symlink (fallback junction) para o payload de cada skill, em cada
+         destino da matriz (Claude Code, Codex, OpenCode, Antigravity, Cursor,
+         Grok e GitHub Copilot);
+      5) opcionalmente revalida com Test-XpzSkillsRegistration.ps1.
+    Sem fonte alternativa: o payload é a única fonte. Se ele não existir, o script
+    para e orienta a instalar o GeneXus for Agents sem marcar harnesses; a skill de
+    setup ajusta os vínculos depois.
 
     Nao impede o setup de copiar se ele for executado fora deste wrapper.
     Dono normativo: xpz-skills-setup/SKILL.md (opcao C / GENEXUS FOR AGENTS).
@@ -28,13 +35,14 @@
     Nao executa o setup; so reaplica os vinculos ao payload.
 
 .PARAMETER Strategy
-    compacta (padrao): .claude, .agents, .config/opencode, .gemini/config e
-    sempre .cursor/skills (nativo Cursor obrigatorio). Inclui .codex/skills
-    somente para nexa (Codex tambem coberto via .agents).
-    expansiva: o mesmo conjunto e tambem .codex/skills para gam (alem de nexa).
+    Mantido por compatibilidade. Desde 2026-12-02 as duas estratégias produzem o
+    mesmo conjunto de destinos: .claude/skills, .agents/skills, .codex/skills,
+    .config/opencode/skills, .gemini/config/skills, .cursor/skills (nativo Cursor
+    obrigatorio), .grok/skills e .copilot/skills. Codex le .agents e .codex.
 
 .PARAMETER Skills
-    Quais skills reparar. Default: nexa e gam.
+    Quais skills reparar. Default: todas as skills oficiais do payload (subpastas
+    com SKILL.md em payload\skills).
 
 .PARAMETER SkipAudit
     Nao invoca Test-XpzSkillsRegistration.ps1 ao final.
@@ -60,8 +68,7 @@ param(
     [ValidateSet('compacta', 'expansiva')]
     [string]$Strategy = 'compacta',
 
-    [ValidateSet('nexa', 'gam')]
-    [string[]]$Skills = @('nexa', 'gam'),
+    [string[]]$Skills = @(),
 
     [switch]$SkipAudit,
 
@@ -122,23 +129,46 @@ function Get-PreferredSkillPath {
     return (Get-Item -LiteralPath $path).FullName
 }
 
+function Get-OfficialGxSkillNames {
+    param([Parameter(Mandatory = $true)][string]$PayloadSkillsRoot)
+
+    if (-not (Test-Path -LiteralPath $PayloadSkillsRoot -PathType Container)) {
+        throw ("BLOCK: payload de skills do GeneXus for Agents ausente: {0}. Oriente a instalar o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois." -f $PayloadSkillsRoot)
+    }
+    $names = @(
+        Get-ChildItem -LiteralPath $PayloadSkillsRoot -Directory -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') -PathType Leaf } |
+            ForEach-Object { [string]$_.Name } |
+            Sort-Object
+    )
+    if ($names.Count -eq 0) {
+        throw ("BLOCK: nenhuma skill oficial com SKILL.md em {0}. Reinstale o GeneXus for Agents SEM marcar harnesses." -f $PayloadSkillsRoot)
+    }
+    foreach ($n in $names) {
+        if ($n -cnotmatch '^[a-z0-9][a-z0-9-]*$') {
+            throw ("BLOCK: nome de skill oficial invalido no payload: {0}" -f $n)
+        }
+    }
+    return $names
+}
+
 function Get-SkillLinkDestinationRels {
     param(
         [Parameter(Mandatory = $true)][string]$SkillName,
         [Parameter(Mandatory = $true)][string]$StrategyName
     )
 
-    # Compacta + .agents (Codex/OpenCode/Antigravity) + .cursor (nativo Cursor obrigatorio).
+    # Mesmo conjunto nas duas estrategias (ver .PARAMETER Strategy). Codex le .agents e .codex.
+    # Grok Build (Cursor renomeado) le .grok e .cursor; .cursor e nativo do Cursor (obrigatorio).
     $rels = [System.Collections.Generic.List[string]]::new()
     [void]$rels.Add('.claude\skills')
     [void]$rels.Add('.agents\skills')
+    [void]$rels.Add('.codex\skills')
     [void]$rels.Add('.config\opencode\skills')
     [void]$rels.Add('.gemini\config\skills')
     [void]$rels.Add('.cursor\skills')
-
-    if ($SkillName -eq 'nexa' -or $StrategyName -eq 'expansiva') {
-        [void]$rels.Add('.codex\skills')
-    }
+    [void]$rels.Add('.grok\skills')
+    [void]$rels.Add('.copilot\skills')
 
     # Dedup preservando ordem
     $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -147,6 +177,38 @@ function Get-SkillLinkDestinationRels {
         if ($seen.Add($r)) { [void]$out.Add($r) }
     }
     return @($out)
+}
+
+function Get-DirectoryTreeHashMap {
+    # Caminho relativo (a partir da raiz) → SHA-256 de cada arquivo.
+    param([Parameter(Mandatory = $true)][string]$Root)
+
+    $rootFull = $Root.TrimEnd('\')
+    $map = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in @(Get-ChildItem -LiteralPath $rootFull -Recurse -File -Force)) {
+        $rel = $f.FullName.Substring($rootFull.Length)
+        $map[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+    }
+    return $map
+}
+
+function Get-DirectoryTreeDifferences {
+    # Lista os caminhos relativos que existem so de um lado ou cujo conteudo difere.
+    param(
+        [Parameter(Mandatory = $true)][string]$Left,
+        [Parameter(Mandatory = $true)][string]$Right
+    )
+
+    $leftMap = Get-DirectoryTreeHashMap -Root $Left
+    $rightMap = Get-DirectoryTreeHashMap -Root $Right
+    $diffs = [System.Collections.Generic.List[string]]::new()
+    foreach ($k in $leftMap.Keys) {
+        if (-not $rightMap.ContainsKey($k) -or $rightMap[$k] -ne $leftMap[$k]) { [void]$diffs.Add($k) }
+    }
+    foreach ($k in $rightMap.Keys) {
+        if (-not $leftMap.ContainsKey($k)) { [void]$diffs.Add($k) }
+    }
+    return @($diffs | Sort-Object -Unique)
 }
 
 function New-SkillLinkToPreferred {
@@ -162,6 +224,7 @@ function New-SkillLinkToPreferred {
 
     $action = 'create'
     $linkTypeUsed = ''
+    $copyDifferences = @()
     if (Test-Path -LiteralPath $LinkPath) {
         $item = Get-Item -LiteralPath $LinkPath -Force
         if ($item.LinkType) {
@@ -189,7 +252,10 @@ function New-SkillLinkToPreferred {
             if (Test-SamePath -A $full -B $PreferredPath) {
                 throw ("BLOCK: recusa apagar a propria fonte preferida: {0}" -f $full)
             }
-            if ($PSCmdlet.ShouldProcess($LinkPath, 'Remover copia opaca da skill')) {
+            # Skills oficiais nao sao editadas por este projeto: a copia e substituida pelo vinculo ao
+            # payload, mesmo quando difere. Os arquivos que diferem vao no recibo antes da remocao.
+            $copyDifferences = @(Get-DirectoryTreeDifferences -Left $full -Right $PreferredPath)
+            if ($PSCmdlet.ShouldProcess($LinkPath, ("Remover copia e vincular ao payload ({0} arquivo(s) diferente(s): {1})" -f $copyDifferences.Count, (($copyDifferences | Select-Object -First 5) -join ', ')))) {
                 Remove-Item -LiteralPath $LinkPath -Recurse -Force
                 $action = 'replace-copy'
             }
@@ -219,7 +285,7 @@ function New-SkillLinkToPreferred {
 
     return [ordered]@{
         path = $LinkPath; action = $action; linkType = $linkTypeUsed
-        target = $PreferredPath; error = ''
+        target = $PreferredPath; error = ''; differences = @($copyDifferences)
     }
 }
 
@@ -274,6 +340,16 @@ if (-not $RepairOnly) {
     }
 }
 
+$payloadSkillsRoot = Join-Path $gx4aRoot 'payload\skills'
+if (@($Skills).Count -eq 0) {
+    $Skills = @(Get-OfficialGxSkillNames -PayloadSkillsRoot $payloadSkillsRoot)
+}
+else {
+    foreach ($s in @($Skills)) {
+        if ($s -cnotmatch '^[a-z0-9][a-z0-9-]*$') { throw ("BLOCK: nome de skill invalido: {0}" -f $s) }
+    }
+}
+
 $linkResults = [System.Collections.Generic.List[object]]::new()
 foreach ($skill in @($Skills)) {
     $preferred = Get-PreferredSkillPath -SkillName $skill
@@ -310,6 +386,7 @@ $result = [ordered]@{
     strategy        = $Strategy
     gx4aRoot        = $gx4aRoot
     setup           = $setupResult
+    skills          = @($Skills)
     links           = @($linkResults)
     failedLinkCount = $failedLinks.Count
     externalOverall = if ($null -ne $audit) { [string]$audit.externalOverall } else { $null }
@@ -335,6 +412,10 @@ foreach ($l in $linkResults) {
     Write-Output ("  [{0}] {1,-12} {2} -> {3} ({4})" -f $l.skill, $l.action, $l.path, $l.target, $l.linkType)
     if (-not [string]::IsNullOrWhiteSpace([string]$l.error)) {
         Write-Output ("           error: {0}" -f $l.error)
+    }
+    $diffList = if ($l -is [System.Collections.IDictionary] -and $l.Contains('differences')) { @($l['differences']) } else { @() }
+    if ($diffList.Count -gt 0) {
+        Write-Output ("           copia removida tinha {0} arquivo(s) diferente(s) do payload: {1}" -f $diffList.Count, (($diffList | Select-Object -First 10) -join ', '))
     }
 }
 if ($null -ne $audit) {

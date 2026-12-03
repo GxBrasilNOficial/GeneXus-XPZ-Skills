@@ -1097,14 +1097,13 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 
 ## Extrair `Find-GitExecutable` compartilhado (cópia triplicada nos motores de skills-setup / nexa)
 
-- **Importância** — baixa/média (hoje as três cópias coincidem; divergência futura entre bootstrap e auditoria produziria veredito diferente sem gate mecânico detectar).
+- **Importância** — baixa (atualizado em 2026-12-02: com a saída do From-Zip, a auditoria e o `Initialize-NexaRepoGit.ps1` deixaram de usar `Find-GitExecutable`; sobra uma cópia, em `Initialize-XpzSkillsRepoGit.ps1`. A extração só se justifica se outro motor passar a precisar dela).
 - **Maturidade** — ideia (não refatorar na frente corrente; registrar e extrair em sessão dedicada).
 
 **Estado medido (pré-push reforçada, 2026-08-28).** `Find-GitExecutable` está **idêntico** em:
 
 1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
-2. `scripts/Initialize-NexaRepoGit.ps1`
-3. `scripts/Test-XpzSkillsRegistration.ps1` (auditoria read-only passou a depender de git para bootstrap da `nexa`)
+2. ~~`scripts/Initialize-NexaRepoGit.ps1`~~ e ~~`scripts/Test-XpzSkillsRegistration.ps1`~~ (removidos ou sem git em 2026-12-02, com a saída do From-Zip do escopo)
 
 Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%\Programs\Git\cmd`). O repositório já tem convenção de suporte compartilhado por dot-source (`*CliSupport.ps1`, `GeneXusObjectTypeCatalogSupport.ps1`, etc.).
 
@@ -1112,7 +1111,7 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **Não** misturar com hotfixes de self-test da auditoria nexa (PATH mínimo já tratado à parte).
 
-**Relacionado:** `xpz-skills-setup/SKILL.md`; `scripts/Test-XpzSkillsRegistration.ps1`; `scripts/Initialize-NexaRepoGit.ps1`; `scripts/Initialize-XpzSkillsRepoGit.ps1`.
+**Relacionado:** `xpz-skills-setup/SKILL.md`; `scripts/Initialize-XpzSkillsRepoGit.ps1`.
 
 **Origem:** gap G2 do Claude (semantic-only) na pré-push reforçada de 2026-08-28 (HEAD `b21c808`); triagem humana pediu anotar no `999` sem refatorar nesta frente.
 

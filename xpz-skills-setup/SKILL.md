@@ -34,9 +34,9 @@ de um novo usuário.
   (registrada em diretório que a ferramenta lê por compatibilidade, sem registro
   nativo nela), **ausente**, **órfã** (registrada mas não existe mais no repo),
   **quebrada** (symlink/junction inválido), e — só para skills externas
-  gerenciadas (`nexa`, `gam`) — **copia_opaca** (pasta real onde deveria haver
-  vínculo) ou **fonte_desatualizada** (vínculo válido cujo alvo não é a fonte
-  preferida atual)
+  gerenciadas (todas as skills oficiais do payload do GeneXus for Agents) —
+  **copia_opaca** (pasta real onde deveria haver vínculo) ou **fonte_desatualizada**
+  (vínculo válido cujo alvo não é o payload)
 - Apresentar relatório consolidado por ferramenta antes de qualquer ação
 - Oferecer resolver cada gap identificado — nunca agir silenciosamente
 - Aguardar confirmação explícita do usuário antes de criar ou remover qualquer vínculo
@@ -53,15 +53,14 @@ de um novo usuário.
   pré-requisito de versionamento (não é ferramenta de agente) e **pode ser
   instalado** por esta skill quando ausente, pois sem ele a pasta baixada como
   ZIP não se liga ao repositório oficial — ver `## BOOTSTRAP DO REPOSITÓRIO`
-- Não registrar skills de outros repositórios, **com exceções gerenciadas
-  nomeadas: `nexa` e `gam`** (ver `## SKILL EXTERNA GERENCIADA: NEXA` e
-  `## SKILL EXTERNA GERENCIADA: GAM`). Demais skills de outros repositórios
-  ficam fora de escopo
+- Não registrar skills de outros repositórios, **com exceção gerenciada: as skills
+  oficiais do GeneXus for Agents no payload** (ver `## SKILLS OFICIAIS DO GENEXUS FOR
+  AGENTS (PAYLOAD)`). Demais skills de outros repositórios ficam fora de escopo
 - **MCP externo de terceiros fica fora desta skill.** Componentes MCP externos
   opcionais (hoje o Jev/System One em OpenCode/Codex) são da skill
   `xpz-mcp-integrations-setup`, com cofre DPAPI, vendorização e config de cliente
   próprios. Esta skill continua dona do registro de skills, dos instrucionais
-  globais, de `nexa`/`gam`, do bootstrap git e do MCP interno do Cursor
+  globais, das skills oficiais do GeneXus for Agents, do bootstrap git e do MCP interno do Cursor
 - Não alterar configurações gerais das ferramentas fora do âmbito desta skill;
   **exceção explícita:** instrucionais globais cobertos pelo passo 9 do `WORKFLOW`
   (incluindo instalação do MCP Cursor via
@@ -259,128 +258,52 @@ esta skill nem existe nela para ser executada. O `git clone` é **pré-requisito
 git clone https://github.com/GxBrasilNOficial/GeneXus-XPZ-Skills.git
 ```
 
-## SKILL EXTERNA GERENCIADA: NEXA
+## SKILLS OFICIAIS DO GENEXUS FOR AGENTS (PAYLOAD)
 
-A `nexa` é a **única** skill de outro repositório que esta skill gerencia por nome.
-Ela **não** é um repositório próprio: vive como subpasta do repositório comunitário
-`GeneXus-Skills-From-Zip`, mantido a partir dos zips oficiais GeneXus.
+As skills oficiais do GeneXus for Agents são as subpastas com `SKILL.md` em
+`%LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills\` (hoje `nexa`, `gam`,
+`gx-app-kit`, `gxserver`, `kb-github-flow` e `ww-builder`). A descoberta é automática:
+uma skill oficial nova no payload entra no escopo sem editar esta skill.
 
-Repositório oficial da `nexa`:
-`https://github.com/GxBrasilNOficial/genexus-skills-from-zip.git` (público,
-comunitário GxBrasil). O repositório histórico `genexuslabs/genexus-skills` deixou
-de ser acessível; esta base passou a ser a fonte de instalação.
+- **Fonte única: o payload.** O From-Zip comunitário saiu do escopo desta skill em
+  2026-12-02. O motor não compara versões com outra origem nem cria bootstrap git para
+  skills GX.
+- **Payload ausente:** o reparo para com `BLOCK` e a auditoria marca
+  `EXTERNAL_SKILLS_GAPS` com `gx4aPayloadPresent=false`. O agente orienta o usuário a
+  instalar o GeneXus for Agents **sem marcar harnesses**; esta skill ajusta os vínculos
+  depois, numa segunda rodada. Não criar vínculo sem o payload.
+- **Destinos (mesmo conjunto para todas as skills GX):** `~/.claude/skills`,
+  `~/.agents/skills`, `~/.codex/skills`, `~/.config/opencode/skills`,
+  `~/.gemini/config/skills`, `~/.cursor/skills`, `~/.grok/skills` e `~/.copilot/skills`.
+  Codex lê `~/.agents/skills` e `~/.codex/skills`. Grok Build é o Cursor renomeado e lê
+  `~/.grok/skills` e `~/.cursor/skills`.
+- **Regra:** cada destino recebe junction ou symlink para o payload, nunca cópia. Cópia
+  real onde deveria haver vínculo é `copia_opaca` (gap). O reparo remove a cópia e
+  cria o vínculo ao payload, **mesmo quando a cópia difere**: as skills oficiais não
+  são editadas por este projeto, e o payload é a referência. Os arquivos que diferiam
+  vão listados no recibo (`differences`) antes da remoção. Remoção definitiva, sem
+  Lixeira. Lacuna de conteúdo numa skill oficial é coberta por anotação nas skills XPZ,
+  nunca por edição da cópia.
+- **Auditoria:** `scripts/Test-XpzSkillsRegistration.ps1` classifica cada skill oficial
+  em cada destino instalado (`OK`, `ausente`, `copia_opaca`, `fonte_desatualizada`).
+  `resolveAction=replace-with-junction-to-preferred` orienta o reparo.
+- **Reparo:** `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (ver abaixo). Por padrão
+  repara todas as skills do payload; `-Skills` restringe.
+- **Sessões em pastas paralelas de KB:** as skills oficiais ficam disponíveis pelas
+  raízes globais acima. Esta skill **não** cria cópia nem vínculo dentro da pasta
+  paralela da KB.
 
-**Bootstrap do repositório (clonar quando ausente):** diferente do
-`## BOOTSTRAP DO REPOSITÓRIO` do próprio repo XPZ — que liga uma pasta já existente
-e **proíbe** clonar — aqui o repositório da `nexa` pode nem existir na máquina, então
-**clonar é legítimo**. O script `scripts/Initialize-NexaRepoGit.ps1` (`-AsJson` para
-agentes) faz, de forma determinística:
-
-1. Garante o `git` (mesma lógica do bootstrap XPZ: instala via `winget` quando
-   ausente e permitido; bloqueia ou pede reabrir a sessão conforme o caso).
-2. Resolve a raiz do repo nexa nesta ordem: parâmetro `-NexaRepoRoot` explícito →
-   **detecção** (lê o alvo de qualquer vínculo global de `nexa` já existente —
-   `.claude` / `.codex` / `.agents` / `.cursor` / `.config/opencode` /
-   `.gemini/config/skills` (Antigravity); a raiz é a pasta-pai do alvo) → **default**
-   (pasta-irmã da raiz XPZ: `<pai-da-raiz-XPZ>\GeneXus-Skills-From-Zip`).
-3. Se a raiz já for repositório Git: confere `origin` = oficial (**tolera remotos
-   extras**, ex.: um `fork` pessoal); `origin` ausente → adiciona.
-4. Se a pasta não existir ou estiver vazia: **clona** o oficial.
-5. Se a pasta existir com conteúdo mas **sem** `.git`: **bloqueia** (não sobrescreve).
-
-Labels: `NEXA_ALREADY_LINKED`, `NEXA_ORIGIN_ADDED`, `NEXA_REPO_CLONED`,
-`NEXA_REMOTE_MISMATCH` (bloqueia), `NEXA_DIR_NOT_REPO` (bloqueia),
-`GIT_*` (mesma família do bootstrap XPZ).
-
-**Convenção de labels de simulação:** os labels de caminho `-WhatIf` (status
-`ACTION_REQUIRED`, sufixo `*_SKIPPED` — ex.: `NEXA_CLONE_SKIPPED`,
-`NEXA_ORIGIN_ADD_SKIPPED`, `GIT_INSTALL_SKIPPED`) seguem padrão uniforme
-(`ShouldProcess` recusou, nada foi feito) e **não são enumerados individualmente**;
-só ocorrem em modo simulação (`-WhatIf`). Mesma convenção vale para o bootstrap
-XPZ (passo 0 do `## WORKFLOW`).
-
-**Auditoria de registro da `nexa`:** o motor `scripts/Test-XpzSkillsRegistration.ps1`
-classifica a `nexa` em uma seção separada (`externalSkills` / `externalOverall`),
-aplicando a classificação OK / coberta_por_compatibilidade / ausente / quebrada /
-**copia_opaca** / **fonte_desatualizada** e a **estratégia compacta** (registro em
-`~/.claude`, `~/.codex`, `~/.cursor/skills` (nativo Cursor obrigatório),
-`~/.config/opencode`, `~/.gemini/config/skills`; vínculo só em `.agents`/`.claude`/
-`.codex` para Cursor = coberta_por_compatibilidade e marca `EXTERNAL_SKILLS_GAPS`).
-
-**Fonte preferida da `nexa`:** entre (a) `<repoRootCanonical>\nexa` (From-Zip) e
-(b) `%LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills\nexa` (payload do
-GeneXus for Agents), o motor escolhe a **mais nova** — compara `metadata.version` do
-`SKILL.md` quando **ambos** os lados têm versão parseável; se **só um** lado tem
-versão parseável, esse lado vence (sem consultar `LastWriteTimeUtc`); se empatam ou
-nenhum tem versão, usa `LastWriteTimeUtc` do `SKILL.md`; empate final prefere
-From-Zip (lar comunitário). O recibo expõe
-`preferredPath` / `preferredKind` (`from-zip` | `gx4a-payload` | `missing`) e
-`fromZipBehindPreferred` quando o payload ganhou. **Não** restaurar para o From-Zip
-quando ele estiver atrás do payload — isso seria downgrade.
-
-Além dos vínculos, o motor confere **read-only** o clone local detectado
-(`repoBootstrapDetected`, labels `NEXA_*`) contra a URL oficial e expõe o caminho
-canônico (`repoRootCanonical` = pasta-irmã `GeneXus-Skills-From-Zip`). Avalia
-**todos** os roots distintos apontados pelos vínculos **From-Zip** (não o parent do
-payload Gx4A): instalação mista (um canônico + um legado) marca gap. Junction correto
-ao payload preferido **não** exige `detectedRoots` git.
-
-Labels de bootstrap da auditoria: `NEXA_ALREADY_LINKED`, `NEXA_REMOTE_MISMATCH`,
-`NEXA_DIR_NOT_REPO`, `NEXA_ORIGIN_MISSING`, `GIT_UNAVAILABLE`, `NEXA_REPO_MISSING`.
-
-- **`repoBootstrapCanonical.label = NEXA_REPO_MISSING`** (pasta-irmã ainda inexistente
-  antes do clone) é **estado esperado / informativo** — **não** abre
-  `EXTERNAL_SKILLS_GAPS` sozinho.
-- **`EXTERNAL_SKILLS_GAPS` por bootstrap** quando há registro da `nexa` e algum root
-  dos **vínculos From-Zip** falha: legado/`NEXA_REMOTE_MISMATCH`, `NEXA_DIR_NOT_REPO`,
-  `NEXA_ORIGIN_MISSING`, `GIT_UNAVAILABLE`; ou registro sem root resolvível com
-  `preferredKind=from-zip` / alvo de vínculo sumido (`NEXA_REPO_MISSING` em
-  `repoBootstrapDetected`). Também marca gap subpasta `nexa` ausente no root avaliado
-  — mesmo quando nenhum vínculo está ausente/quebrado na classificação por ferramenta.
-- **`EXTERNAL_SKILLS_GAPS` por cópia/fonte:** qualquer ferramenta com `copia_opaca` ou
-  `fonte_desatualizada`; `resolveAction=replace-with-junction-to-preferred`.
-
-`externalOverall` é **independente** de `overall`: ausência/quebra/repo desatualizado
-da `nexa` **não** marca `REGISTRATION_GAPS`, mas marca `EXTERNAL_SKILLS_GAPS`.
-
-**Resolução de gaps da `nexa`:** quando `externalOverall = EXTERNAL_SKILLS_GAPS`,
-
-1. Ler `preferredPath` / `preferredKind` / `resolveAction` no recibo do motor.
-2. Se `preferredKind=from-zip` (ou se o usuário pedir o lar comunitário em dia):
-   garantir o repositório **canônico** com `scripts/Initialize-NexaRepoGit.ps1` e
-   apontar vínculos para `<repoRootCanonical>\nexa`. Sem clone / sem vínculos:
-   chamar **sem** `-NexaRepoRoot`. Se a auditoria marcou clone legado
-   (`NEXA_REMOTE_MISMATCH`), chamar **com** `-NexaRepoRoot <repoRootCanonical>`.
-3. Se `preferredKind=gx4a-payload`: **não** recriar vínculos para o From-Zip atrasado.
-   Remover só a **cópia opaca** (pasta real; nunca o alvo de um junction) ou o
-   junction desatualizado, e criar symlink/junction → `preferredPath` (payload).
-   Oferecer, sem cobrar, importar depois o snapshot do payload no From-Zip (frente
-   comunitária aparte) para o lar git voltar a ser preferido.
-4. Sempre com **confirmação explícita** do usuário, igual aos passos 6–7 das skills
-   internas. Override de pasta fora do preferido só se o usuário pedir caminho
-   alternativo.
-
-## SKILL EXTERNA GERENCIADA: GAM
-
-A `gam` (GeneXus Access Manager) é a segunda skill externa gerenciada por nome.
-**Não** vive no From-Zip hoje: a fonte oficial local é o payload do GeneXus for Agents:
-
-`%LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills\gam`
-
-O motor a inclui em `externalSkills` com `preferredKind=gx4a-payload` quando o
-`SKILL.md` do payload existe. Cópias opacas e marcador `.skill-managed-gam` seguem
-`## GENEXUS FOR AGENTS — CÓPIAS OPACAS`. Resolução: após confirmação, remover a cópia
-opaca e criar junction/symlink → `preferredPath` do payload. Se o payload estiver
-ausente e houver registro ou gap que pediria restore,
-`resolveAction=blocked-no-preferred-source` — não inventar outra origem.
+Escopo: as skills XPZ (`xpz-*`) seguem a matriz de `## CAMINHOS DE SKILLS POR
+FERRAMENTA`. Grok e Copilot entram na matriz das skills oficiais, mas ainda não na
+auditoria das skills XPZ.
 
 ## GENEXUS FOR AGENTS — CÓPIAS OPACAS
 
-O setup GeneXus for Agents (`gx4a-setup`) pode instalar `nexa` e `gam` **copiando**
-pastas reais para Claude Code, OpenCode, `.agents` (Codex) e Antigravity, removendo
-junctions/symlinks pré-existentes e gravando marcadores
-`%LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\.skill-managed-nexa` e
-`.skill-managed-gam` (lista de destinos).
+O setup GeneXus for Agents (`gx4a-setup`) pode instalar as skills oficiais **copiando**
+pastas reais para Claude Code, OpenCode, `.agents` (Codex), `.codex`, Antigravity,
+Cursor, Copilot e Grok, removendo junctions/symlinks pré-existentes e gravando
+marcadores `%LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\.skill-managed-<skill>`
+(lista de destinos). Foi o que aconteceu em 2026-12-02 com a instalação 1.1.0.113.
 
 Isso **contradiz** a regra «nunca copiar» desta skill. O motor trata:
 
@@ -403,18 +326,19 @@ o wrapper desta skill:
 `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1`
 
 - Com `-SetupPath <instalador>`: executa o setup oficial e, em seguida, reaplica
-  symlink/junction de `nexa`/`gam` → `GeneXus4Agents\payload\skills\…`
+  symlink/junction de cada skill oficial → `GeneXus4Agents\payload\skills\…`
 - Com `-RepairOnly`: só o restore (útil depois de um setup feito fora do wrapper)
 - `-AsJson` para agentes; tenta symlink e cai para junction se a permissão negar
-- `-Strategy compacta` (padrão) cria vínculo em `.claude/skills`, `.agents/skills`,
-  `.config/opencode/skills`, `.gemini/config/skills` e `.cursor/skills` (nativo do
-  Cursor, sempre), mais `.codex/skills` **só** para `nexa`; `-Strategy expansiva`
-  acrescenta `.codex/skills` também para `gam`. Essa matriz é do restore
-  (`Get-SkillLinkDestinationRels` no wrapper) e inclui `.agents/skills` sempre — não
-  confundir com `## ESTRATÉGIA DE REGISTRO`, onde `.agents` é opcional para as skills
-  deste repositório
-- `-Skills nexa,gam` (padrão: as duas) restringe quais skills reparar;
-  `-SkipAudit` não chama `Test-XpzSkillsRegistration.ps1` ao final
+- Destinos (`Get-SkillLinkDestinationRels`): `.claude/skills`, `.agents/skills`,
+  `.codex/skills`, `.config/opencode/skills`, `.gemini/config/skills`, `.cursor/skills`
+  (nativo do Cursor), `.grok/skills` e `.copilot/skills`, para todas as skills. O
+  `-Strategy` (`compacta`/`expansiva`) foi mantido por compatibilidade e hoje gera o
+  mesmo conjunto
+- `-Skills` (padrão: todas as skills com `SKILL.md` no payload) restringe quais
+  skills reparar; cada nome é validado (`^[a-z0-9][a-z0-9-]*$`)
+- Sem payload, o wrapper para com `BLOCK` que orienta instalar o GeneXus for Agents
+  sem marcar harnesses
+- `-SkipAudit` não chama `Test-XpzSkillsRegistration.ps1` ao final
 - Não impede o `gx4a-setup` se ele for clicado fora do script — só cobre o caminho
   que passa pelo wrapper
 
@@ -444,10 +368,12 @@ Use esta skill para:
 - Configurar o ambiente de um novo usuário que clonou o repositório de skills XPZ
 - Detectar skills ausentes, órfãs, com vínculo quebrado ou cobertas apenas por
   compatibilidade cruzada nas ferramentas instaladas
-- Validar se as skills externas gerenciadas `nexa` e `gam` estão instaladas
-  globalmente (fonte preferida, sem cópia opaca); na `nexa`, se o repositório
-  From-Zip local estiver ausente e for a fonte preferida, cloná-lo do oficial e
-  registrar (ver `## SKILL EXTERNA GERENCIADA: NEXA` e `## SKILL EXTERNA GERENCIADA: GAM`)
+- Validar se as skills oficiais do GeneXus for Agents (todas as do payload) estão
+  instaladas globalmente, com vínculo ao payload e sem cópia opaca (ver
+  `## SKILLS OFICIAIS DO GENEXUS FOR AGENTS (PAYLOAD)`). Se o payload não existir,
+  orientar a instalar o GeneXus for Agents sem marcar harnesses
+- Ajustar, depois dessa instalação, os vínculos de todos os harnesses para o payload
+  (segunda rodada desta skill)
 - Detectar cópias opacas deixadas pelo GeneXus for Agents e oferecer replace por
   junction/symlink à fonte preferida (ver `## GENEXUS FOR AGENTS — CÓPIAS OPACAS`)
 - Instalar ou atualizar GeneXus for Agents pelo wrapper seguro
@@ -465,8 +391,8 @@ Use esta skill para:
 Do NOT use this skill para:
 - Instalar Codex, Claude Code, Cursor, OpenCode ou Antigravity na máquina
 - Instalar, auditar ou remover MCP externo de terceiros (use `xpz-mcp-integrations-setup`; esta skill só mantém o MCP interno do Cursor)
-- Registrar skills de outros repositórios **além de `nexa` e `gam`**. Essas duas
-  são exceções gerenciadas nomeadas — ver as seções correspondentes
+- Registrar skills de outros repositórios **além das oficiais do GeneXus for Agents**
+  (payload). Essas são exceção gerenciada — ver a seção correspondente
 - Preparar ou auditar a pasta paralela de uma KB GeneXus (use `xpz-kb-parallel-setup`)
 - Sincronizar XPZ de uma KB (use `xpz-sync`)
 - Aplicar restore de `copia_opaca`/`fonte_desatualizada` sem confirmação explícita
@@ -624,8 +550,7 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      `ACTION_REQUIRED`, sufixo `*_SKIPPED` — ex.: `GIT_INSTALL_SKIPPED`,
      `ORIGIN_ADD_SKIPPED`, `BOOTSTRAP_SKIPPED`, `ALIGN_SKIPPED`) seguem padrão
      uniforme (`ShouldProcess` recusou, nada foi feito) e **não são enumerados
-     individualmente** acima; só ocorrem em modo simulação (`-WhatIf`). Mesma
-     convenção na seção `## SKILL EXTERNA GERENCIADA: NEXA`.
+     individualmente** acima; só ocorrem em modo simulação (`-WhatIf`).
 1. Localizar a raiz do repositório de skills XPZ (pasta-pai deste `SKILL.md`)
 2. Executar o **motor de auditoria** `scripts/Test-XpzSkillsRegistration.ps1`
    (`-AsJson` para agentes), que de forma determinística inventaria as subpastas
@@ -639,9 +564,9 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    O motor trata diretórios compartilhados (`.agents/skills/`) de forma deduplicada
    via `(Resolve-Path).Path` canonizado. O motor é **somente leitura**: não cria nem remove vínculos.
    Este `SKILL.md` permanece a fonte das regras que o motor implementa. Além das skills internas, o motor
-   classifica também as skills externas gerenciadas `nexa` e `gam` em seção separada
-   (`externalSkills` / `externalOverall`) — ver `## SKILL EXTERNA GERENCIADA: NEXA`,
-   `## SKILL EXTERNA GERENCIADA: GAM` e `## GENEXUS FOR AGENTS — CÓPIAS OPACAS`.
+   classifica também as skills oficiais do GeneXus for Agents (payload) em seção separada
+   (`externalSkills` / `externalOverall`) — ver `## SKILLS OFICIAIS DO GENEXUS FOR
+   AGENTS (PAYLOAD)` e `## GENEXUS FOR AGENTS — CÓPIAS OPACAS`.
 3. Ler o resultado do motor:
    - `overall` → `REGISTRATION_OK` (registro íntegro) ou `REGISTRATION_GAPS`
      (há ausências, quebradas, órfãs, **`coberta_por_compatibilidade` no Cursor**
@@ -657,11 +582,10 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      apontam para o repo sem skill correspondente; `cursorMcp.label` o estado do
      MCP global do Cursor (tratado no passo 9)
    - `externalOverall` → `EXTERNAL_SKILLS_OK` ou `EXTERNAL_SKILLS_GAPS` (independente
-     de `overall`); `externalSkills[]` traz por skill (`nexa`, `gam`) o status por
+     de `overall`); `externalSkills[]` traz, por skill oficial do payload, o status por
      ferramenta, `preferredPath`/`preferredKind`/`preferredVersion`,
-     `resolveAction`, `gx4aManagedPaths`, `fromZipBehindPreferred` (nexa),
-     `repoRootDetected`, `repoRootCanonical`, `repoBootstrapDetected` /
-     `repoBootstrapCanonical` e `repoOriginOk` — ver seções das skills externas
+     `resolveAction` e `gx4aManagedPaths`; `gx4aPayloadPresent` diz se o payload existe —
+     ver seções das skills externas
    - O `summary` (ok / coveredByCompat / missing / broken / orphans / cursorMcp /
      externalOverall) alimenta o relatório
 4. Apresentar relatório consolidado por ferramenta, declarando explicitamente
@@ -671,10 +595,10 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    único «todas as skills OK → repo».
    - Skills **XPZ internas** (`tools[].skills` / contagens de `summary` ligadas a
      `overall`): symlink/junction → **repo desta raiz**.
-   - Skills **externas** (`externalSkills[]`: `nexa`, `gam`): no resumo e no detalhe,
-     usar o alvo do motor — `preferredKind` / `preferredPath` (ex.: payload Gx4A ou
-     From-Zip). **Nunca** escrever que `nexa`/`gam` apontam ao repo XPZ só porque
-     o status é `OK`.
+   - Skills **externas** (`externalSkills[]`: skills oficiais do payload): no resumo e
+     no detalhe, usar o alvo do motor — `preferredKind` / `preferredPath` (payload
+     Gx4A). **Nunca** escrever que essas skills apontam ao repo XPZ só porque o
+     status é `OK`.
    - Frase agregada permitida: «internas OK → repo; externas OK → fonte preferida
      (ver detalhe)» (ou equivalente), com o detalhe das externas sempre citando
      `preferredKind`/`preferredVersion` quando `EXTERNAL_SKILLS_OK`.
@@ -688,16 +612,12 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    - **Quebrada** → recriar vínculo
    - **`copia_opaca` / `fonte_desatualizada`** (`resolveAction=
      replace-with-junction-to-preferred`) → remover a pasta real opaca **ou** o
-     junction desatualizado e criar symlink/junction → `preferredPath` (nexa:
-     payload Gx4A ou From-Zip conforme `preferredKind`; gam: sempre payload
-     Gx4A). Nunca apontar a `nexa` para From-Zip se `fromZipBehindPreferred=true`
-   - **`resolveAction=blocked-no-preferred-source`** → fonte preferida ausente
-     (`preferredKind=missing`); **não** inventar origem (ex.: From-Zip para `gam`).
-     Orientar instalação/restauração do payload GeneXus for Agents antes de
-     criar vínculos
-   - **Gap da `nexa` por bootstrap git** → seguir `## SKILL EXTERNA GERENCIADA: NEXA`
-     (Initialize-NexaRepoGit + vínculos ao preferido)
-   - **Gap da `gam`** → ver `## SKILL EXTERNA GERENCIADA: GAM`
+     junction desatualizado e criar symlink/junction → `preferredPath` (sempre o
+     payload Gx4A).
+   - **`gx4aPayloadPresent=false`** (ou `resolveAction=blocked-no-preferred-source`) →
+     **não** criar vínculo nem inventar origem. Orientar instalar o GeneXus for Agents
+     **sem marcar harnesses**; depois, rodar esta skill de novo para ajustar os vínculos
+     de todos os harnesses ao payload
 6. Aguardar confirmação explícita do usuário
 7. Executar as correções aprovadas
 8. Confirmar resultado por ferramenta

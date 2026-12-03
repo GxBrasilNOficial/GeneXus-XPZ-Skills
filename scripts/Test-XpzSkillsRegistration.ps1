@@ -31,12 +31,13 @@
     repositório de skills XPZ, mas cujo nome não está mais no inventario da raiz.
     Vinculos para outros repositórios não contam como orfas do repo XPZ.
 
-    Skills externas gerenciadas (`nexa`, `gam`) em externalSkills / externalOverall:
-      - nexa: fonte preferida = a mais nova entre GeneXus-Skills-From-Zip\nexa e
-        %LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills\nexa
-        (empate → From-Zip). Bootstrap git (labels NEXA_*) só para roots From-Zip;
-        junction correto ao payload Gx4A nao exige From-Zip em detectedRoots.
-      - gam: fonte preferida unica = GeneXus4Agents\payload\skills\gam.
+    Skills oficiais do GeneXus for Agents em externalSkills / externalOverall:
+      - Descoberta: subpastas de %LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills
+        com SKILL.md. Fonte unica = o payload (sem From-Zip, desde 2026-12-02).
+      - Payload ausente → EXTERNAL_SKILLS_GAPS; o agente orienta a instalar o GeneXus
+        for Agents SEM marcar harnesses (a skill de setup ajusta os vinculos depois).
+      - Destinos GX: Claude Code, Codex (.agents e .codex), OpenCode, Antigravity,
+        Cursor (.cursor), Grok (.grok e .cursor) e Copilot (.copilot).
       - Copia opaca (Directory) ou link para alvo != preferida → EXTERNAL_SKILLS_GAPS.
       - Marcadores .skill-managed-nexa / .skill-managed-gam (quando existirem) sao
         evidencia corroborante exposta no recibo; nao substituem a classificacao.
@@ -153,6 +154,16 @@ function Test-ToolInstalled {
             if (Test-Path -LiteralPath (Join-Path $configDir 'opencode.jsonc') -PathType Leaf) { return $true }
             return $false
         }
+        'Grok' {
+            if (Test-Path -LiteralPath (Join-Path $profileRoot '.grok') -PathType Container) { return $true }
+            if (Test-Path -LiteralPath (Join-Path $profileRoot '.cursor\skills') -PathType Container) { return $true }
+            return $false
+        }
+        'Copilot' {
+            if (Get-Command copilot -ErrorAction SilentlyContinue) { return $true }
+            if (Test-Path -LiteralPath (Join-Path $profileRoot '.copilot') -PathType Container) { return $true }
+            return $false
+        }
         'Antigravity' {
             if (Test-UsableCliOnPath -Name 'agy') { return $true }
             if (Test-UsableCliOnPath -Name 'antigravity') { return $true }
@@ -242,52 +253,6 @@ function Get-SkillToolStatus {
     return [ordered]@{ status = $status; linkType = $linkType; target = $target }
 }
 
-function ConvertTo-NormalizedUrl {
-    param([string]$Url)
-
-    if ([string]::IsNullOrWhiteSpace($Url)) { return '' }
-    $u = $Url.Trim().ToLowerInvariant()
-    $u = $u.TrimEnd('/')
-    if ($u.EndsWith('.git')) { $u = $u.Substring(0, $u.Length - 4) }
-    return $u
-}
-
-function Find-GitExecutable {
-    $cmd = Get-Command git -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-
-    $candidates = @(
-        (Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
-        (Join-Path ${env:ProgramFiles(x86)} 'Git\cmd\git.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe')
-    )
-    foreach ($c in $candidates) {
-        if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path -LiteralPath $c -PathType Leaf)) {
-            return $c
-        }
-    }
-    return $null
-}
-
-function Get-RepoOriginUrl {
-    param(
-        [Parameter(Mandatory = $true)][string]$GitExe,
-        [Parameter(Mandatory = $true)][string]$RepoRoot
-    )
-
-    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.git'))) { return '' }
-    $out = & $GitExe -C $RepoRoot remote get-url origin 2>&1
-    if ($LASTEXITCODE -ne 0) { return '' }
-    return ((@($out) | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine).Trim()
-}
-
-function Get-NexaCanonicalRepoRoot {
-    param([Parameter(Mandatory = $true)][string]$XpzRoot)
-
-    $parent = [System.IO.Path]::GetDirectoryName($XpzRoot)
-    return (Join-Path $parent 'GeneXus-Skills-From-Zip')
-}
-
 function Get-GeneXus4AgentsRoot {
     if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { return '' }
     return (Join-Path $env:LOCALAPPDATA 'Programs\GeneXus\GeneXus4Agents')
@@ -348,76 +313,17 @@ function Get-SkillSourceCandidate {
     return $info
 }
 
-function Compare-SkillSourceFreshness {
-    # 1 => A mais nova; -1 => B mais nova; 0 => empate.
-    param($A, $B)
-    if (-not [bool]$A.present -and -not [bool]$B.present) { return 0 }
-    if ([bool]$A.present -and -not [bool]$B.present) { return 1 }
-    if ([bool]$B.present -and -not [bool]$A.present) { return -1 }
+function Resolve-GxPayloadSource {
+    # Fonte unica de qualquer skill oficial: payload\skills\<nome> do GeneXus for Agents.
+    param([Parameter(Mandatory = $true)][string]$SkillName)
 
-    $verA = $null
-    $verB = $null
-    $hasA = -not [string]::IsNullOrWhiteSpace([string]$A.version) -and [version]::TryParse([string]$A.version, [ref]$verA)
-    $hasB = -not [string]::IsNullOrWhiteSpace([string]$B.version) -and [version]::TryParse([string]$B.version, [ref]$verB)
-    if ($hasA -and $hasB) {
-        if ($verA -gt $verB) { return 1 }
-        if ($verB -gt $verA) { return -1 }
-    }
-    elseif ($hasA -and -not $hasB) { return 1 }
-    elseif ($hasB -and -not $hasA) { return -1 }
-
-    if ($null -ne $A.skillMdTimeUtc -and $null -ne $B.skillMdTimeUtc) {
-        if ($A.skillMdTimeUtc -gt $B.skillMdTimeUtc) { return 1 }
-        if ($B.skillMdTimeUtc -gt $A.skillMdTimeUtc) { return -1 }
-    }
-    return 0
-}
-
-function Resolve-NexaPreferredSource {
-    param([Parameter(Mandatory = $true)][string]$XpzRoot)
-
-    $fromZipRoot = Get-NexaCanonicalRepoRoot -XpzRoot $XpzRoot
-    $fromZip = Get-SkillSourceCandidate -SkillDir (Join-Path $fromZipRoot 'nexa') -Kind 'from-zip'
     $gx4aRoot = Get-GeneXus4AgentsRoot
-    $payloadDir = if ([string]::IsNullOrWhiteSpace($gx4aRoot)) { '' } else { Join-Path $gx4aRoot 'payload\skills\nexa' }
-    $payload = Get-SkillSourceCandidate -SkillDir $payloadDir -Kind 'gx4a-payload'
-
-    $cmp = Compare-SkillSourceFreshness -A $payload -B $fromZip
-    if ($cmp -gt 0) {
-        $preferred = $payload
-    }
-    elseif ($cmp -lt 0) {
-        $preferred = $fromZip
-    }
-    elseif ([bool]$fromZip.present) {
-        $preferred = $fromZip
-    }
-    else {
-        $preferred = $payload
-    }
-
-    return [ordered]@{
-        preferredPath    = if ([bool]$preferred.present) { [string]$preferred.path } else { '' }
-        preferredKind    = if ([bool]$preferred.present) { [string]$preferred.kind } else { 'missing' }
-        preferredVersion = [string]$preferred.version
-        fromZip          = $fromZip
-        gx4aPayload      = $payload
-        fromZipRepoRoot  = $fromZipRoot
-        gx4aRoot         = $gx4aRoot
-    }
-}
-
-function Resolve-GamPreferredSource {
-    $gx4aRoot = Get-GeneXus4AgentsRoot
-    $payloadDir = if ([string]::IsNullOrWhiteSpace($gx4aRoot)) { '' } else { Join-Path $gx4aRoot 'payload\skills\gam' }
+    $payloadDir = if ([string]::IsNullOrWhiteSpace($gx4aRoot)) { '' } else { Join-Path $gx4aRoot ('payload\skills\' + $SkillName) }
     $payload = Get-SkillSourceCandidate -SkillDir $payloadDir -Kind 'gx4a-payload'
     return [ordered]@{
         preferredPath    = if ([bool]$payload.present) { [string]$payload.path } else { '' }
         preferredKind    = if ([bool]$payload.present) { 'gx4a-payload' } else { 'missing' }
         preferredVersion = [string]$payload.version
-        fromZip          = $null
-        gx4aPayload      = $payload
-        fromZipRepoRoot  = ''
         gx4aRoot         = $gx4aRoot
     }
 }
@@ -461,64 +367,6 @@ function Refine-ExternalToolStatus {
     return [ordered]@{ status = $Status; linkType = $LinkType; target = $Target; reason = '' }
 }
 
-function Get-ExternalRepoBootstrapState {
-    param(
-        [AllowEmptyString()][string]$RepoRoot,
-        [Parameter(Mandatory = $true)][string]$OfficialUrl,
-        [Parameter(Mandatory = $true)][string]$SkillName,
-        [string]$GitExe
-    )
-
-    $skillPath = if ([string]::IsNullOrWhiteSpace($RepoRoot)) { '' } else { Join-Path $RepoRoot $SkillName }
-    $result = [ordered]@{
-        repoRoot     = $RepoRoot
-        label        = 'NEXA_REPO_MISSING'
-        originUrl    = ''
-        originOk     = $false
-        skillPresent = $false
-        skillPath    = $skillPath
-    }
-
-    if ([string]::IsNullOrWhiteSpace($RepoRoot)) { return $result }
-
-    if (Test-Path -LiteralPath $skillPath -PathType Container) {
-        $result.skillPresent = (Test-Path -LiteralPath (Join-Path $skillPath 'SKILL.md') -PathType Leaf)
-    }
-
-    if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) { return $result }
-
-    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.git'))) {
-        $children = @(Get-ChildItem -LiteralPath $RepoRoot -Force -ErrorAction SilentlyContinue)
-        if ($children.Count -gt 0) {
-            $result.label = 'NEXA_DIR_NOT_REPO'
-        }
-        return $result
-    }
-
-    if ([string]::IsNullOrWhiteSpace($GitExe)) {
-        $result.label = 'GIT_UNAVAILABLE'
-        return $result
-    }
-
-    $originUrl = Get-RepoOriginUrl -GitExe $GitExe -RepoRoot $RepoRoot
-    if ([string]::IsNullOrWhiteSpace($originUrl)) {
-        $result.label = 'NEXA_ORIGIN_MISSING'
-        return $result
-    }
-
-    $result.originUrl = $originUrl
-    $officialNorm = ConvertTo-NormalizedUrl -Url $OfficialUrl
-    $originNorm = ConvertTo-NormalizedUrl -Url $originUrl
-    if ($originNorm -eq $officialNorm) {
-        $result.originOk = $true
-        $result.label = 'NEXA_ALREADY_LINKED'
-    }
-    else {
-        $result.label = 'NEXA_REMOTE_MISMATCH'
-    }
-    return $result
-}
-
 # --- Setup --------------------------------------------------------------------
 $root = Resolve-RepoRoot -Requested $RepoRoot
 $profileRoot = Get-ProfileRoot
@@ -541,6 +389,14 @@ $toolDefs = @(
     [ordered]@{ Name = 'Cursor'; Native = @('.cursor\skills'); Compat = @('.agents\skills', '.claude\skills', '.codex\skills') },
     [ordered]@{ Name = 'OpenCode'; Native = @('.config\opencode\skills', '.agents\skills'); Compat = @() },
     [ordered]@{ Name = 'Antigravity'; Native = @('.gemini\config\skills', '.agents\skills'); Compat = @() }
+)
+
+# Destinos das skills oficiais GX (inclui Grok e Copilot; nao muda o inventario XPZ acima).
+# Grok Build e o Cursor renomeado: le .grok e .cursor. Copilot le .copilot.
+$gxToolDefs = @(
+    $toolDefs
+    [ordered]@{ Name = 'Grok'; Native = @('.grok\skills', '.cursor\skills'); Compat = @() },
+    [ordered]@{ Name = 'Copilot'; Native = @('.copilot\skills'); Compat = @() }
 )
 
 $toolsReport = @()
@@ -755,46 +611,35 @@ function Get-OpenCodeReviewerRoReport {
 $openCodeInstalled = [bool](@($toolsReport | Where-Object { $_.name -eq 'OpenCode' -and $_.installed }).Count -gt 0)
 $opencodeReviewerRo = Get-OpenCodeReviewerRoReport -ProfileRoot $profileRoot -OpenCodeInstalled $openCodeInstalled
 
-# --- Skills externas gerenciadas (nexa + gam) ---------------------------------
-# nexa: From-Zip comunitário e/ou payload GeneXus for Agents (fonte preferida = mais nova).
-# gam: somente payload GeneXus for Agents.
-$externalSkillDefs = @(
-    [ordered]@{
-        name        = 'nexa'
-        repo        = 'GeneXus-Skills-From-Zip'
-        officialUrl = 'https://github.com/GxBrasilNOficial/genexus-skills-from-zip.git'
-        kind        = 'nexa'
-    },
-    [ordered]@{
-        name        = 'gam'
-        repo        = 'GeneXus4Agents'
-        officialUrl = ''
-        kind        = 'gam'
+# --- Skills oficiais do GeneXus for Agents (payload) --------------------------
+# Fonte unica: payload\skills (sem From-Zip). Descoberta = subpastas com SKILL.md.
+$gx4aRootAudit = Get-GeneXus4AgentsRoot
+$payloadSkillsRootAudit = if ([string]::IsNullOrWhiteSpace($gx4aRootAudit)) { '' } else { Join-Path $gx4aRootAudit 'payload\skills' }
+$gx4aPayloadPresent = (-not [string]::IsNullOrWhiteSpace($payloadSkillsRootAudit)) -and (Test-Path -LiteralPath $payloadSkillsRootAudit -PathType Container)
+$externalSkillDefs = @()
+if ($gx4aPayloadPresent) {
+    foreach ($dir in @(Get-ChildItem -LiteralPath $payloadSkillsRootAudit -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if ([string]$dir.Name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { continue }
+        if (-not (Test-Path -LiteralPath (Join-Path $dir.FullName 'SKILL.md') -PathType Leaf)) { continue }
+        $externalSkillDefs += [ordered]@{ name = [string]$dir.Name; repo = 'GeneXus4Agents'; officialUrl = ''; kind = 'gx4a-payload' }
     }
-)
+}
 
 $externalSkills = @()
-$anyExtHasGap = $false
-$gitExe = Find-GitExecutable
+# Payload ausente e gap: o agente orienta a instalar o GeneXus for Agents sem marcar harnesses.
+$anyExtHasGap = (-not $gx4aPayloadPresent)
 foreach ($ext in $externalSkillDefs) {
-    if ($ext.kind -eq 'nexa') {
-        $preferred = Resolve-NexaPreferredSource -XpzRoot $root
-    }
-    else {
-        $preferred = Resolve-GamPreferredSource
-    }
+    $preferred = Resolve-GxPayloadSource -SkillName $ext.name
 
     $managedPaths = @(Get-Gx4aSkillManagedPaths -SkillName $ext.name)
     $perTool = @()
-    $detectedRoots = [System.Collections.Generic.List[string]]::new()
-    $seenRoots = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $extHasRegistration = $false
     $extHasOpaqueOrStale = $false
     $extHasGap = $false
     $preferredKind = [string]$preferred.preferredKind
     $preferredPath = [string]$preferred.preferredPath
 
-    foreach ($def in $toolDefs) {
+    foreach ($def in $gxToolDefs) {
         $installed = Test-ToolInstalled -Tool $def.Name
         if (-not $installed) {
             $perTool += [ordered]@{
@@ -821,36 +666,6 @@ foreach ($ext in $externalSkillDefs) {
             $refined.status -eq 'copia_opaca' -or $refined.status -eq 'fonte_desatualizada') {
             $extHasRegistration = $true
         }
-        if (-not [string]::IsNullOrWhiteSpace($refined.target)) {
-            # Bootstrap git so se aplica a roots From-Zip. Alvo preferido gx4a-payload
-            # nao entra em detectedRoots (evita falso NEXA_DIR_NOT_REPO / registro sem root).
-            $isPreferredTarget = (Test-SamePath -A $refined.target -B $preferredPath)
-            $includeForGitBootstrap = $false
-            if ($ext.kind -eq 'nexa') {
-                if ($isPreferredTarget) {
-                    if ($preferredKind -eq 'from-zip') { $includeForGitBootstrap = $true }
-                }
-                else {
-                    # Alvo nao preferido: so roots que parecem repo (tem .git) ou pasta nexa legada.
-                    $parentProbe = [System.IO.Path]::GetDirectoryName($refined.target)
-                    if (-not [string]::IsNullOrWhiteSpace($parentProbe) -and (Test-Path -LiteralPath (Join-Path $parentProbe '.git'))) {
-                        $includeForGitBootstrap = $true
-                    }
-                    elseif ($refined.status -eq 'fonte_desatualizada') {
-                        $includeForGitBootstrap = $true
-                    }
-                }
-            }
-            if ($includeForGitBootstrap) {
-                $parent = [System.IO.Path]::GetDirectoryName($refined.target)
-                if (-not [string]::IsNullOrWhiteSpace($parent)) {
-                    $parentFull = [System.IO.Path]::GetFullPath($parent)
-                    if ($seenRoots.Add($parentFull)) {
-                        [void]$detectedRoots.Add($parentFull)
-                    }
-                }
-            }
-        }
         $perTool += [ordered]@{
             name      = $def.Name
             installed = $true
@@ -861,53 +676,6 @@ foreach ($ext in $externalSkillDefs) {
         }
     }
 
-    $repoRootCanonical = [string]$preferred.fromZipRepoRoot
-    $repoBootstrapCanonical = if ($ext.kind -eq 'nexa') {
-        Get-ExternalRepoBootstrapState -RepoRoot $repoRootCanonical -OfficialUrl $ext.officialUrl -SkillName $ext.name -GitExe $gitExe
-    }
-    else {
-        [ordered]@{
-            repoRoot = ''; label = 'NEXA_REPO_MISSING'; originUrl = ''
-            originOk = $false; skillPresent = $false; skillPath = ''
-        }
-    }
-
-    $repoRootDetected = ''
-    $repoBootstrapDetected = Get-ExternalRepoBootstrapState -RepoRoot '' -OfficialUrl $(if ($ext.officialUrl) { $ext.officialUrl } else { 'https://example.invalid/none.git' }) -SkillName $ext.name -GitExe $gitExe
-    $extHasRepoGap = $false
-    if ($ext.kind -eq 'nexa') {
-        foreach ($rr in $detectedRoots) {
-            $st = Get-ExternalRepoBootstrapState -RepoRoot $rr -OfficialUrl $ext.officialUrl -SkillName $ext.name -GitExe $gitExe
-            $stFails = (-not [bool]$st.originOk) -or (-not [bool]$st.skillPresent) -or (
-                @('NEXA_DIR_NOT_REPO', 'NEXA_ORIGIN_MISSING', 'GIT_UNAVAILABLE') -contains [string]$st.label
-            )
-            if ($extHasRegistration -and $stFails) { $extHasRepoGap = $true }
-
-            $preferredFails = (-not [bool]$repoBootstrapDetected.originOk) -or (-not [bool]$repoBootstrapDetected.skillPresent) -or (
-                @('NEXA_DIR_NOT_REPO', 'NEXA_ORIGIN_MISSING', 'GIT_UNAVAILABLE', 'NEXA_REPO_MISSING') -contains [string]$repoBootstrapDetected.label
-            )
-            if ([string]::IsNullOrWhiteSpace($repoRootDetected)) {
-                $repoRootDetected = $rr
-                $repoBootstrapDetected = $st
-            }
-            elseif ($stFails -and -not $preferredFails) {
-                $repoRootDetected = $rr
-                $repoBootstrapDetected = $st
-            }
-        }
-        if ($extHasRegistration -and [string]::IsNullOrWhiteSpace($repoRootDetected)) {
-            # Com fonte preferida gx4a-payload, ausencia de root git e esperada quando
-            # os vinculos ja apontam ao payload (ou so ha copia_opaca sem root git).
-            if ($preferredKind -eq 'from-zip') {
-                $extHasRepoGap = $true
-            }
-            elseif ($preferredKind -eq 'missing') {
-                $extHasRepoGap = $true
-            }
-            # preferredKind gx4a-payload: nao exige detectedRoots
-        }
-    }
-    if ($extHasRepoGap) { $extHasGap = $true }
     if ($extHasOpaqueOrStale) { $extHasGap = $true }
 
     $resolveAction = 'none'
@@ -923,28 +691,16 @@ foreach ($ext in $externalSkillDefs) {
         $resolveAction = 'replace-with-junction-to-preferred'
     }
 
-    $fromZipBehind = $false
-    if ($ext.kind -eq 'nexa' -and $preferredKind -eq 'gx4a-payload' -and $null -ne $preferred.fromZip -and [bool]$preferred.fromZip.present) {
-        $fromZipBehind = $true
-    }
-
     $externalSkills += [ordered]@{
-        name                   = $ext.name
-        repo                   = $ext.repo
-        officialUrl            = $ext.officialUrl
-        kind                   = $ext.kind
-        preferredPath          = $preferredPath
-        preferredKind          = $preferredKind
-        preferredVersion       = [string]$preferred.preferredVersion
-        fromZipBehindPreferred = $fromZipBehind
-        gx4aManagedPaths       = @($managedPaths)
-        resolveAction          = $resolveAction
-        repoRootDetected       = $repoRootDetected
-        repoRootCanonical      = $repoRootCanonical
-        repoBootstrapDetected  = $repoBootstrapDetected
-        repoBootstrapCanonical = $repoBootstrapCanonical
-        repoOriginOk           = [bool]$repoBootstrapDetected.originOk
-        tools                  = $perTool
+        name             = $ext.name
+        repo             = $ext.repo
+        kind             = $ext.kind
+        preferredPath    = $preferredPath
+        preferredKind    = $preferredKind
+        preferredVersion = [string]$preferred.preferredVersion
+        gx4aManagedPaths = @($managedPaths)
+        resolveAction    = $resolveAction
+        tools            = $perTool
     }
     if ($extHasGap) { $anyExtHasGap = $true }
 }
@@ -969,6 +725,7 @@ $result = [ordered]@{
     tools           = $toolsReport
     orphans         = @($orphans)
     externalSkills  = @($externalSkills)
+    gx4aPayloadPresent = [bool]$gx4aPayloadPresent
     cursorMcp       = $cursorMcp
     opencodeReviewerRo = $opencodeReviewerRo
     summary         = [ordered]@{
@@ -1021,18 +778,13 @@ Write-Output ("reviewer-ro global (OpenCode): {0} (fonte={1}; corrigivel pelo in
         $opencodeReviewerRo.label, $opencodeReviewerRo.source, $opencodeReviewerRo.autoFixable)
 foreach ($d in @($opencodeReviewerRo.divergences)) { Write-Output ("    divergencia: {0}" -f $d) }
 Write-Output ''
-Write-Output ("Skills externas gerenciadas: {0}" -f $externalOverall)
+Write-Output ("Skills externas gerenciadas (payload GeneXus for Agents): {0}" -f $externalOverall)
+if (-not $gx4aPayloadPresent) {
+    Write-Output 'GX4A payload ausente: instale o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois.'
+}
 foreach ($ext in $externalSkills) {
-    $repoInfo = if ([string]::IsNullOrWhiteSpace($ext.repoRootDetected)) { '(repo local nao detectado)' } else { $ext.repoRootDetected }
-    $bootstrapLabel = [string]$ext.repoBootstrapDetected.label
-    Write-Output ("  [{0}] repo={1} | preferred={2} ({3} v={4}) | resolve={5}" -f `
-            $ext.name, $ext.repo, $ext.preferredKind, $ext.preferredPath, $ext.preferredVersion, $ext.resolveAction)
-    Write-Output ("      local={0} | bootstrap={1} | originOk={2}" -f `
-            $repoInfo, $bootstrapLabel, $ext.repoOriginOk)
-    if (-not [string]::IsNullOrWhiteSpace([string]$ext.repoRootCanonical)) {
-        Write-Output ("      canonico={0} | bootstrap={1} | fromZipBehind={2}" -f `
-                $ext.repoRootCanonical, $ext.repoBootstrapCanonical.label, $ext.fromZipBehindPreferred)
-    }
+    Write-Output ("  [{0}] preferred={1} ({2} v={3}) | resolve={4}" -f `
+            $ext.name, $ext.preferredKind, $ext.preferredPath, $ext.preferredVersion, $ext.resolveAction)
     if (@($ext.gx4aManagedPaths).Count -gt 0) {
         Write-Output ("      gx4a-managed: {0}" -f ((@($ext.gx4aManagedPaths) | Select-Object -First 4) -join '; '))
     }
