@@ -253,7 +253,7 @@ function New-SkillLinkToPreferred {
                 throw ("BLOCK: recusa apagar a propria fonte preferida: {0}" -f $full)
             }
             # Skills oficiais nao sao editadas por este projeto: a copia e substituida pelo vinculo ao
-            # payload, mesmo quando difere. Os arquivos que diferem vao no recibo antes da remocao.
+            # payload, mesmo quando difere. Os arquivos que diferem sao calculados antes da remocao e vao no recibo (differences) depois dela.
             $copyDifferences = @(Get-DirectoryTreeDifferences -Left $full -Right $PreferredPath)
             if ($PSCmdlet.ShouldProcess($LinkPath, ("Remover copia e vincular ao payload ({0} arquivo(s) diferente(s): {1})" -f $copyDifferences.Count, (($copyDifferences | Select-Object -First 5) -join ', ')))) {
                 Remove-Item -LiteralPath $LinkPath -Recurse -Force

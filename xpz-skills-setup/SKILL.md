@@ -280,10 +280,11 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
 - **Regra:** cada destino recebe junction ou symlink para o payload, nunca cópia. Cópia
   real onde deveria haver vínculo é `copia_opaca` (gap). O reparo remove a cópia e
   cria o vínculo ao payload, **mesmo quando a cópia difere**: as skills oficiais não
-  são editadas por este projeto, e o payload é a referência. Os arquivos que diferiam
-  vão listados no recibo (`differences`) antes da remoção. Remoção definitiva, sem
-  Lixeira. Lacuna de conteúdo numa skill oficial é coberta por anotação nas skills XPZ,
-  nunca por edição da cópia.
+  são editadas por este projeto, e o payload é a referência. Os arquivos que diferem são
+  calculados antes da remoção: a confirmação mostra a contagem e até cinco nomes; a lista
+  completa vai em `differences` no recibo, depois da remoção. Remoção definitiva, sem
+  Lixeira: alterações locais feitas na cópia são apagadas com ela. Lacuna de conteúdo
+  numa skill oficial é coberta por anotação nas skills XPZ, nunca por edição da cópia.
 - **Auditoria:** `scripts/Test-XpzSkillsRegistration.ps1` classifica cada skill oficial
   em cada destino instalado (`OK`, `ausente`, `copia_opaca`, `fonte_desatualizada`).
   `resolveAction=replace-with-junction-to-preferred` orienta o reparo.
