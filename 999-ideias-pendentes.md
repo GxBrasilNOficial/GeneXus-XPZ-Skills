@@ -1093,7 +1093,21 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 - **Maturidade** — pesquisa/ideia para o restante do eixo de leitura. O recorte de conteúdo `.env`/variantes foi implementado e validado em 2026-10-08, com fixtures completos 1.18.33; registro em [histórico mensal](historico/IdeiasImplementadas_202610.md#proteção-mínima-de-conteúdo-env-no-reviewer-ro). Faltam mecanizar cwd-seguro e liberar `kb-sensitive`/pasta paralela; não há isolamento integral.
 - **Durabilidade da contenção — medida em 2026-08-16 (garantia, não gap):** o catch-all `"*": deny` do frontmatter do `reviewer-ro` **absorve permissão que ainda não existia** quando o agente foi escrito. Evidência: entre o opencode **1.17.20** (**62** regras resolvidas) e um fork com superfície bem maior (**204** regras), surgiu a permissão `skill` — inexistente no opencode — e desapareceu `plan_enter`, e ainda assim o allow-set resolveu **idêntico**: `{glob, grep, list, read}` com `external_directory[*] = deny`, com o parser de `agent list` da época e `Resolve-OpenCodeReviewerRoAllowSet` rodando **sem alteração** (na 2.2.5 o parser foi substituído por `Get-OpenCodeReviewerRoBlockFromDebugAgents`, com o mesmo modelo interno). Consequência de desenho: **nunca** trocar o catch-all `"*": deny` por lista explícita de negações — é ele que faz a contenção sobreviver ao CLI ganhar ferramentas novas entre versões. Serve de resposta antecipada a «o `reviewer-ro` ainda contém depois do upgrade?»: contém, **desde que** o catch-all continue lá.
 - **Segue ADIADO após o recorte:** (a) mecanizar cwd-seguro — escolher ambiente sem outros segredos não-versionados continua operacional; `read` autoriza caminhos relativos a `instance.worktree`, que pode diferir do cwd. Logs/caches, links/aliases, nomes fora dos padrões (`.env~`/`.env-example`), dados já no prompt/dossiê, instruções automáticas e nomes visíveis seguem residuais. (b) liberar opencode em `kb-sensitive`/pasta paralela — continua `unavailable` no dispatcher; depende da contenção mais ampla e provisão project-local, sem alteração nesta frente.
+
 **Origem:** recorte **adiado** da frente least-privilege do revisor opencode (D-min), congelada por revisão por pares (8 rodadas / 4 famílias) e **implementada** em 2026-07-04. Ver o histórico.
+
+<a id="skill-xpz-llm-delegate-invariante-catch-all-20261203"></a>
+
+## Codificar no `xpz-llm-delegate/SKILL.md` a invariante do catch-all do `reviewer-ro` — 2026-12-03
+
+- **Importância** — média (a contenção do revisor depende hoje só do guard em código; uma mudança futura no guard ou em um adapter pode trocar o catch-all por negações explícitas sem que a skill diga que isso não deve ser feito).
+- **Maturidade** — pronta para implementar (a regra e o ponto de inserção no guard estão identificados; falta plano aprovado, revisão do texto e pré-push).
+
+**Origem.** Limpeza do 999 de 2026-12-03: a regra «nunca trocar o catch-all `"*": deny` por lista explícita de negações» aparecia só como nota de contexto, sem texto normativo no `SKILL.md`.
+
+**Escopo.** Acrescentar ao `SKILL.md`, junto da descrição do guard, a invariante de que o último catch-all `* / * / deny` é o que garante a contenção e não deve ser substituído por lista de negações. Corrigir também o ponteiro `999:484` do `opencode-reviewer-ro-least-privilege-design.md`, que hoje aponta para um número de linha que não existe mais.
+
+**Relacionado.** `xpz-llm-delegate/SKILL.md` (guard que valida o último catch-all); `.opencode/agent/reviewer-ro.md` (`"*": deny`); `opencode-reviewer-ro-least-privilege-design.md`; entrada «Confinar leitura do revisor opencode» acima.
 
 ## Declarar o nível de esforço de raciocínio por revisor/harness
 
