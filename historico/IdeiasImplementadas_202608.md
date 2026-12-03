@@ -62,3 +62,50 @@ Entradas do `999` atualizadas (não removidas por completo): esforço de racioc�
 - Commit material (closeout): `15455ae` (`Neutraliza motivo de curadoria no recibo do closeout.`).
 - Commit material (pós-v20): `758a901` (`Fecha gaps pós-v20: teste de leak nativo, README e recibo.`).
 - Commit material (closeout path): `a4de10e` (`Faz prompt e recibo do closeout ecoarem o path resolvido da oferta.`).
+
+## Registro de backend novo na `xpz-llm-delegate` — pontos incompletos e sem gate [RESOLVIDO em 2026-08-19 — Gap 1 e Gap 2]
+
+- **Importância** — média (não quebrava nada; resolvida a integridade com paridade de mapas e governança).
+- **Maturidade** — **resolvida** em 2026-08-19.
+
+**Gap 1 — o dispatcher tem CINCO pontos de registro [RESOLVIDO em 2026-08-19].** O mapa `$AdapterCdCapable` foi promovido ao topo de `scripts/Invoke-LlmDelegatePanelDispatch.ps1` junto a `$AdapterScript`, `$ExeParam`, `$ContentionKeys` e `$AdapterDefaultTimeoutSec`. O self-test `scripts/Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` ganhou AST Guard estrito que valida a paridade exata de chaves dos 5 mapas contra o `ValidateSet` de `Resolve-LlmDelegateAuthorization.ps1` e `$allowedBackends` de `Set-LlmDelegatePreferredReviewers.ps1`, checa a existência física dos 12 scripts de localidade e extrai dinamicamente `$AdapterDefaultTimeoutSec` via AST (eliminando a cópia manual).
+
+E a **única outra menção ao símbolo no repositório era uma cópia defasada** (resolvida em 2026-08-19): o probe de `Get-FallbackDispatcherTimeoutMs` em `scripts/Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` agora extrai os timeouts reais do dispatcher via AST e cobre todos os 6 backends canônicos.
+
+**Gap 2 — `$ContentionKeys` copiado de um CLI para outro envelhece mal [RESOLVIDO em 2026-08-19].** Documentada nota normativa de governança em `xpz-llm-delegate/SKILL.md` estipulando que o conjunto `$ContentionKeys` de cada backend é derivado da inspeção de `--help` da versão instalada de cada CLI e do mapeamento de suas equivalências de flags (ex.: `--print`/`--prompt`, `--mode plan`/`--mode=plan`), mantendo asserção no self-test.
+
+**Casa da mecanização do Gap 1:** a entrada «Centralizar a fonte de verdade do conjunto de backends/adapters (três níveis)» — **nível 3** — implementou o gate `Test-PrePushBackendEnumerationParity.ps1` e absorveu o invariante de integridade estrutural no self-test do dispatcher.
+
+**Direção do Gap 2:** nota normativa no `SKILL.md` de que `$ContentionKeys` se deriva do `--help` da versão instalada.
+
+**Origem:** achados colaterais da re-verificação empírica de 2026-08-16 que levou ao descarte do backend `mimo`. Sobreviveram ao descarte por serem independentes daquele backend — valem para qualquer motor futuro.
+
+### Rastreabilidade
+
+- `3e891510` — commit de resolução (nível 3 da centralização, Gap 1 e Gap 2, 2026-08-19). Texto movido do `999-ideias-pendentes.md` em 2026-12-03.
+
+## Piso de diversidade subconta em provedor agregador — `nvidia/*` sem o tratamento que `antigravity/*` já tem [RESOLVIDO no recorte `nvidia/*` com normalização canônica; limite conhecido mantido para 2 níveis]
+
+- **Importância** — alta (o piso de diversidade é **gate mecânico** da revisão por pares: subcontar família **reprova painel legítimo**, e pode levar o orquestrador a incluir voz desnecessária ou a concluir que não há diversidade quando há).
+- **Maturidade** — **resolvido** no recorte `nvidia/*` em 2026-08-19 (implementado colapso do Criador do Modelo com tabela canônica de normalização para evitar falsos-positivos de sub-orgs da NVIDIA contra nomes canônicos); para agregadores de 2 níveis sem criador no path (`ollama-cloud/*`, `opencode-go/*`), formalizada a **Opção (b)** no `15-revisao-por-pares.md` como limite conhecido documentado para proteger os semáforos de concorrência do dispatcher (`-OllamaConcurrency`).
+
+<!-- backend-parity: ignore -->
+**O defeito.** O [`15-revisao-por-pares.md`](15-revisao-por-pares.md) define família como **fundação estrutural do modelo** (Criador do Modelo, substantivo #3 da taxonomia) e `Get-LlmDelegateTargetFamily` (`scripts/LlmDelegateTargetFamilySupport.ps1`) já tratava `antigravity/*` como agregador, colapsando no Criador do modelo subjacente (`antigravity/claude-*` → `anthropic`). O provedor **`nvidia` era agregador igual e não recebia esse tratamento**. Medido em 2026-08-16:
+
+```
+nvidia/minimaxai/minimax-m3              -> nvidia (anteriormente)
+nvidia/z-ai/glm-5.2                      -> nvidia (anteriormente)
+nvidia/nvidia/nemotron-3-super-120b-a12b -> nvidia
+```
+
+São **três criadores distintos** (MiniMax, Z.ai/GLM, NVIDIA Nemotron). O fix implementou a extração do 2º segmento em `nvidia/<criador>/<modelo>` com normalização canônica central (`deepseek-ai` → `deepseek`, `mistralai` → `mistral`, `qwen` → `alibaba`, `meta-llama`/`facebook` → `meta`, `thudm`/`glm` → `z-ai`, `minimax`/`minimaxai` → `minimaxai`, `moonshotai` → `moonshot`), além de suporte a chaves NVIDIA de 2 níveis (`nemotron-*` → `nvidia`, `llama-*` → `meta`).
+
+**Decisão dos outros agregadores.** Para agregadores de 2 níveis (`opencode-go/*` e `ollama-cloud/*`), adotada a **Opção (b)**: ficam mapeados pelo endpoint de destino, documentados como limite conhecido no `15-revisao-por-pares.md`, preservando a integridade dos semáforos de concorrência no `Invoke-LlmDelegatePanelDispatch.ps1`.
+
+**Cuidado de método:** Provedor de Destino (governança de rede / gate de confidencialidade / semáforo) e Criador do Modelo (independência cognitiva no piso) são eixos formalmente separados na taxonomia dos 4 substantivos. O gate continua soberano e deriva o provedor do prefixo cru, enquanto `Get-LlmDelegateTargetFamily` alimenta o piso de diversidade.
+
+**Origem:** achado ao conferir a lista de revisores preferidos em 2026-08-16, depois de o usuário fixar o critério «diversidade de **linhagem**, não de provedor». Precedente: o mesmo modo de falha já corrigido para `antigravity/*`.
+
+### Rastreabilidade
+
+- `acb26eae` — resolução do recorte `nvidia/*` (2026-08-19); `6ba88bef` — ajuste do fallback de chaves nvidia de 2 níveis. Texto movido do `999-ideias-pendentes.md` em 2026-12-03.

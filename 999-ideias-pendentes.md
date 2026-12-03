@@ -1087,10 +1087,6 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 
 **Origem:** triagem humana na pré-push reforçada do Open API Builder (gap G4 do Claude semantic-only, 2026-08-28); usuário pediu anotar no `999` após confirmar que as entradas do dia não cobriam o caso.
 
-## Variante de prompt read-only para vozes "coder" do painel de revisão por pares (evitar truncamento por tool-calls) — RESOLVIDA E MIGRADA
-
-> Investigação concluída e migrada para `historico/IdeiasImplementadas_202606.md` em 2026-06-23. Truncamento das vozes coder = **não-determinismo de cauda raro** (não cota/429, não orçamento-de-passos, não propriedade fixa "coder=trunca"); corroborado por experimento controlado (12 runs, 4 modelos × 3) que reproduziu 1 truncamento real (`reason=tool-calls`, 28 `tool_use`, sem 429). Correção **implementada**: `-MaxAttempts` (retry-once) em `Invoke-OpenCode.ps1`, já no despacho do painel (`Invoke-LlmDelegatePanelDispatch.ps1`). A "variante read-only por prompt" foi **descartada como solução de truncamento** (`--agent plan` auto-aprova bash); a substância de menor-privilégio foi **implementada** (frente D-min do reviewer-ro, 2026-07-04 — ver `historico/IdeiasImplementadas_202607.md`), restando apenas o eixo de leitura como entrada **ADIADA** abaixo. Gap derivado novo (resposta `stop` quase-vazia escapa do veredito/retry) registrado em entrada própria abaixo.
-
 ## Confinar leitura do revisor opencode + liberar em `kb-sensitive`/pasta paralela (eixo de leitura — ADIADO)
 
 - **Importância** — alta (risco de vazamento efetivo de segredo local: arquivos `.env` costumam conter senhas, tokens, chaves de API e strings de conexão; os eixos de execução/escrita e rede por tool já foram fechados, mas a leitura dentro do cwd ainda pode expor segredo ao modelo externo).
@@ -1101,45 +1097,6 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 - **Segue ADIADO após o recorte:** (a) mecanizar cwd-seguro — escolher ambiente sem outros segredos não-versionados continua operacional; `read` autoriza caminhos relativos a `instance.worktree`, que pode diferir do cwd. Logs/caches, links/aliases, nomes fora dos padrões (`.env~`/`.env-example`), dados já no prompt/dossiê, instruções automáticas e nomes visíveis seguem residuais. (b) liberar opencode em `kb-sensitive`/pasta paralela — continua `unavailable` no dispatcher; depende da contenção mais ampla e provisão project-local, sem alteração nesta frente. A fiação da instalação global na `xpz-skills-setup` foi implementada em 2026-10-09 ([histórico mensal](historico/IdeiasImplementadas_202610.md#xpz-skills-setup-oferecer-instalar-o-agente-reviewer-ro-do-opencode-resolução-ativa-do-gap)).
 
 **Origem:** recorte **adiado** da frente least-privilege do revisor opencode (D-min), congelada por revisão por pares (8 rodadas / 4 famílias) e **implementada** em 2026-07-04. Ver o histórico.
-
-## Registro de backend novo na `xpz-llm-delegate` — pontos incompletos e sem gate [RESOLVIDO em 2026-08-19 — Gap 1 e Gap 2]
-
-- **Importância** — média (não quebrava nada; resolvida a integridade com paridade de mapas e governança).
-- **Maturidade** — **resolvida** em 2026-08-19.
-
-**Gap 1 — o dispatcher tem CINCO pontos de registro [RESOLVIDO em 2026-08-19].** O mapa `$AdapterCdCapable` foi promovido ao topo de `scripts/Invoke-LlmDelegatePanelDispatch.ps1` junto a `$AdapterScript`, `$ExeParam`, `$ContentionKeys` e `$AdapterDefaultTimeoutSec`. O self-test `scripts/Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` ganhou AST Guard estrito que valida a paridade exata de chaves dos 5 mapas contra o `ValidateSet` de `Resolve-LlmDelegateAuthorization.ps1` e `$allowedBackends` de `Set-LlmDelegatePreferredReviewers.ps1`, checa a existência física dos 12 scripts de localidade e extrai dinamicamente `$AdapterDefaultTimeoutSec` via AST (eliminando a cópia manual).
-
-E a **única outra menção ao símbolo no repositório era uma cópia defasada** (resolvida em 2026-08-19): o probe de `Get-FallbackDispatcherTimeoutMs` em `scripts/Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` agora extrai os timeouts reais do dispatcher via AST e cobre todos os 6 backends canônicos.
-
-**Gap 2 — `$ContentionKeys` copiado de um CLI para outro envelhece mal [RESOLVIDO em 2026-08-19].** Documentada nota normativa de governança em `xpz-llm-delegate/SKILL.md` estipulando que o conjunto `$ContentionKeys` de cada backend é derivado da inspeção de `--help` da versão instalada de cada CLI e do mapeamento de suas equivalências de flags (ex.: `--print`/`--prompt`, `--mode plan`/`--mode=plan`), mantendo asserção no self-test.
-
-**Casa da mecanização do Gap 1:** a entrada «Centralizar a fonte de verdade do conjunto de backends/adapters (três níveis)» — **nível 3** — implementou o gate `Test-PrePushBackendEnumerationParity.ps1` e absorveu o invariante de integridade estrutural no self-test do dispatcher.
-
-**Direção do Gap 2:** nota normativa no `SKILL.md` de que `$ContentionKeys` se deriva do `--help` da versão instalada.
-
-**Origem:** achados colaterais da re-verificação empírica de 2026-08-16 que levou ao descarte do backend `mimo`. Sobreviveram ao descarte por serem independentes daquele backend — valem para qualquer motor futuro.
-
-## Piso de diversidade subconta em provedor agregador — `nvidia/*` sem o tratamento que `antigravity/*` já tem [RESOLVIDO no recorte `nvidia/*` com normalização canônica; limite conhecido mantido para 2 níveis]
-
-- **Importância** — alta (o piso de diversidade é **gate mecânico** da revisão por pares: subcontar família **reprova painel legítimo**, e pode levar o orquestrador a incluir voz desnecessária ou a concluir que não há diversidade quando há).
-- **Maturidade** — **resolvido** no recorte `nvidia/*` em 2026-08-19 (implementado colapso do Criador do Modelo com tabela canônica de normalização para evitar falsos-positivos de sub-orgs da NVIDIA contra nomes canônicos); para agregadores de 2 níveis sem criador no path (`ollama-cloud/*`, `opencode-go/*`), formalizada a **Opção (b)** no `15-revisao-por-pares.md` como limite conhecido documentado para proteger os semáforos de concorrência do dispatcher (`-OllamaConcurrency`).
-
-<!-- backend-parity: ignore -->
-**O defeito.** O [`15-revisao-por-pares.md`](15-revisao-por-pares.md) define família como **fundação estrutural do modelo** (Criador do Modelo, substantivo #3 da taxonomia) e `Get-LlmDelegateTargetFamily` (`scripts/LlmDelegateTargetFamilySupport.ps1`) já tratava `antigravity/*` como agregador, colapsando no Criador do modelo subjacente (`antigravity/claude-*` → `anthropic`). O provedor **`nvidia` era agregador igual e não recebia esse tratamento**. Medido em 2026-08-16:
-
-```
-nvidia/minimaxai/minimax-m3              -> nvidia (anteriormente)
-nvidia/z-ai/glm-5.2                      -> nvidia (anteriormente)
-nvidia/nvidia/nemotron-3-super-120b-a12b -> nvidia
-```
-
-São **três criadores distintos** (MiniMax, Z.ai/GLM, NVIDIA Nemotron). O fix implementou a extração do 2º segmento em `nvidia/<criador>/<modelo>` com normalização canônica central (`deepseek-ai` → `deepseek`, `mistralai` → `mistral`, `qwen` → `alibaba`, `meta-llama`/`facebook` → `meta`, `thudm`/`glm` → `z-ai`, `minimax`/`minimaxai` → `minimaxai`, `moonshotai` → `moonshot`), além de suporte a chaves NVIDIA de 2 níveis (`nemotron-*` → `nvidia`, `llama-*` → `meta`).
-
-**Decisão dos outros agregadores.** Para agregadores de 2 níveis (`opencode-go/*` e `ollama-cloud/*`), adotada a **Opção (b)**: ficam mapeados pelo endpoint de destino, documentados como limite conhecido no `15-revisao-por-pares.md`, preservando a integridade dos semáforos de concorrência no `Invoke-LlmDelegatePanelDispatch.ps1`.
-
-**Cuidado de método:** Provedor de Destino (governança de rede / gate de confidencialidade / semáforo) e Criador do Modelo (independência cognitiva no piso) são eixos formalmente separados na taxonomia dos 4 substantivos. O gate continua soberano e deriva o provedor do prefixo cru, enquanto `Get-LlmDelegateTargetFamily` alimenta o piso de diversidade.
-
-**Origem:** achado ao conferir a lista de revisores preferidos em 2026-08-16, depois de o usuário fixar o critério «diversidade de **linhagem**, não de provedor». Precedente: o mesmo modo de falha já corrigido para `antigravity/*`.
 
 ## Declarar o nível de esforço de raciocínio por revisor/harness
 
@@ -1409,14 +1366,6 @@ Após implementar + rebuild:
 - `references_attribute` é **aditiva** — não quebrar relações existentes.
 - Rodar a rotina pré-push do repo de skills (`13`/`14`) antes de push; paridade doc: `02`, `08`, `09`, `scripts/README-kb-intelligence.md`, `kb-intelligence-guia-metodologico-agente.md` e skills que citam o extrator; entrada no `historico/IdeiasImplementadas_YYYYMM.md` ao mover esta entrada do `999`.
 
-## Plano B — Promover a `pre-push-routine` a skill `xpz-kb-parallel-pre-push` — IMPLEMENTADO E MIGRADO
-
-> Implementado e migrado para `historico/IdeiasImplementadas_202606.md` em 2026-06-15. Lado-repo: skill `xpz-kb-parallel-pre-push` (Fase 1 mecânica + Blocos A/C/D–G), PUSHADO. Lado pasta paralela (Bloco H): adendo de superação na `decisao-001` do experimento da FabricaBrasil + registro global via `xpz-skills-setup`; a `kb-parallel-pre-push.config.json` é dispensável na FabricaBrasil (wrappers locais resolvidos por convenção). A entrada-diagnóstico «Maturar a Fase 2b…» permanece **aberta** acima como direção de pesquisa independente.
-
-## Formalizar o ciclo «Revisão por Pares» (validação de plano por painel multi-modelo) — IMPLEMENTADO E MIGRADO
-
-> Implementado e migrado para `historico/IdeiasImplementadas_202606.md` em 2026-06-17. Estrutura **C pura**: `15-revisao-por-pares.md` (metodologia genérica, fonte normativa da régua) + `14` como aplicação pré-push + motor `scripts/Build-LlmDelegateCapabilityManifest.ps1` e gatilho de revisão por pares na `xpz-llm-delegate`. Decisões em aberto resolvidas (C pura; manifesto sanitizado dica-de-oferta-nunca-verdade-do-gate; livro-razão opcional em `Temp/`; ponto de autorização = autor classifica + gate por revisor). Resíduos seguem **abertos** como futuros: harness de disparo do painel, backends one-shot (`llm`/`mods`) e personas de revisão.
-
 ## Exceção "relay auditável" na oferta de 2ª rodada de revisão por pares (otimização do D2)
 
 **Importância:** baixa (é otimização de custo; o caminho seguro já está adotado e cobre a correção)
@@ -1514,10 +1463,6 @@ Após implementar + rebuild:
 - <!-- backend-parity: ignore --> `result.json` órfão de um Watch Claude apontado ao mesmo TempDir Codex (improvável; defaults são pastas distintas).
 
 **Relacionado:** `xpz-llm-delegate/SKILL.md`; `scripts/Invoke-Codex.ps1`, `Start-CodexJob.ps1`, `Watch-CodexJob.ps1`, `CodexCliSupport.ps1`; Achado D acima.
-
-## Implementar `Invoke-LlmDelegatePanelDispatch.ps1` (frente A) — CONCLUÍDA E PUSHADA (origin/main `2e88905`)
-
-**Migrada para `historico/IdeiasImplementadas_202606.md`** (2026-06-22). Harness MECÂNICO de disparo+coleta do painel de revisão por pares (o «harness de disparo» previsto em `15-revisao-por-pares.md:108`), conforme o design convergido v11; implementação convergida por revisão por pares (v1→v2). Resíduos relacionados: «contrato de saída estruturado dos adapters» (consumidor do single-flight automático) **segue aberto** no 999; o eixo **execução/escrita** do confinamento do revisor opencode foi **implementado** (frente D-min, 2026-07-04 — ver `historico/IdeiasImplementadas_202607.md`), restando aberto apenas o **eixo de leitura/cwd-seguro** (ADIADO) e a fiação da `xpz-skills-setup` para oferecer a instalação global do `reviewer-ro`.
 
 ## Normalizar a caixa do -VNextState no eco do closeout
 
@@ -2709,10 +2654,6 @@ São complementares. Implementar uma não dispensa a outra. Custos de implementa
 ### Limiar para implementar
 
 Implementar quando houver: (a) caso real recente de migração em lote (10+ callers) que tenha custado caro por leitura manual de XML após o `who-uses` apontar os nomes; e (b) decisão fechada sobre granularidade do fingerprint (qual nível de localização vale o custo de armazenar e manter).
-
-## Enxugar o inventário de scripts do `09` para ponteiros (remover duplicação que drifta) — IMPLEMENTADO E MIGRADO
-
-> Implementado e migrado para `historico/IdeiasImplementadas_202606.md` em 2026-06-15 (commits `d8844c4`/`45dbc2b`/`a259358`; veto de modelos em `33bd9aa`; trava `PUBLIC_TRACEABILITY_VERBOSE_LINE` no gate de rastreabilidade). As ~111 entradas de script do `09` viraram ponteiros de 1 linha (Caminho 1: tokens/sentinelas/exits nus, prosa de contrato no dono), com downstream em `AGENTS`/`08`/`13`/`998`/`CHANGELOG`; pré-push mecânica verde e fase semântica limpa; **não pushado** (decisão do usuário). O candidato 2 da trava (gêmeo `09↔dono`) ficou como ideia própria abaixo.
 
 ## Trava anti-regressão do `09` enxuto — gêmeo `09↔dono` (candidato 2)
 
