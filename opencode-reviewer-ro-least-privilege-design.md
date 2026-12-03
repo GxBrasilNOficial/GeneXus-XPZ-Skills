@@ -270,7 +270,7 @@ D2/D3.
   harness `:633-636`; `15-revisao-por-pares.md:96` (+ nota de operador cwd);
   `08-guia-para-agente-gpt.md`; `09-inventario-e-rastreabilidade-publica.md` (scripts + token
   `OPENCODE_REVIEWER_RO_SELFTEST_OK`); `CHANGELOG` (breaking-change do default);
-  `#1+#2` em `historico/IdeiasImplementadas_202607.md`; nota `:484` no `999`.
+  `#1+#2` em `historico/IdeiasImplementadas_202607.md`.
 - **Parcial:** `xpz-skills-setup/SKILL.md` — só ponteiro de dependência (`:63-64`); fiação ativa
   pendente (entrada do `999` retirada, ver a atualização abaixo).
   > **Atualização 2026-10-09:** a fiação ativa foi implementada — a `xpz-skills-setup` audita o
