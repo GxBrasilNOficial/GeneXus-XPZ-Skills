@@ -13,6 +13,8 @@
     Cobre: OK, ausente, quebrada, coberta_por_compatibilidade e orfa.
     Casos isolados adicionais: compat do Cursor sozinho marca REGISTRATION_GAPS;
     vinculo nativo em ~/.cursor/skills produz Cursor OK e REGISTRATION_OK.
+    Payload do GeneXus for Agents presente e vazio → EXTERNAL_SKILLS_GAPS; Grok sem Cursor e Cursor
+    sem Grok (independentes); Copilot com orfao em .copilot\skills; LOCALAPPDATA isolado nos casos.
     reviewer-ro global do OpenCode, com opencode.jsonc SINTETICO no perfil falso: nao aplicavel,
     ausente (sem gap), defasado, forma interina tools:, canonico, comentario com chaves (defasado e
     canonico), homonimo e JSONC invalido; e a prova de que o conteudo do arquivo nao e impresso.

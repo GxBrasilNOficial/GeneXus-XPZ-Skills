@@ -26,6 +26,8 @@
         não conta compatibilidade com .claude/skills.
       - Cursor: nativo obrigatorio apenas em ~/.cursor/skills; .agents/.claude/.codex
         sao compat e coberta_por_compatibilidade marca REGISTRATION_GAPS.
+      - Grok: nativo obrigatorio em ~/.grok/skills (independente do Cursor; ~/.cursor/skills nao conta).
+      - Copilot: nativo obrigatorio em ~/.copilot/skills.
 
     Orfas: vinculos sob um diretório de skills cujo alvo aponta para DENTRO do
     repositório de skills XPZ, mas cujo nome não está mais no inventario da raiz.
