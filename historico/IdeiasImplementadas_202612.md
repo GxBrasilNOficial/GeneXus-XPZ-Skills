@@ -25,3 +25,11 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 ### Rastreabilidade
 
 - `467d52b` — commit que alterou o molde e o CHANGELOG. Entrada movida do 999 (lote 2 da skill de setup) em 2026-12-04.
+
+## Find-GitExecutable compartilhado — registro de descarte e restauração (2026-12-03, movido do 999)
+
+**Revisão em 2026-12-03:** a entrada foi descartada no 998 e depois restaurada como pendência, sem decisão registrada no momento da movimentação. Constatação técnica: hoje só resta uma cópia de `Find-GitExecutable`, em `scripts/Initialize-XpzSkillsRepoGit.ps1`. Faltam mais estudos antes de confirmar a necessidade de extrair o helper. A pendência segue no 999.
+
+### Rastreabilidade
+
+- Sem commit material: movimentação editorial entre 999 e 998 em 2026-12-03 (`fac5667` levou a entrada ao 998; `96f4812` a restaurou no 999 com a mensagem "descartada sem decisão registrada"). A pendência segue no `999-ideias-pendentes.md`.

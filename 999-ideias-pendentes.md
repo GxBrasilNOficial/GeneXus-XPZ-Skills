@@ -1091,9 +1091,7 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 - **Importância** — baixa/média (hoje há uma única cópia; se uma segunda surgir e divergir, o veredito de bootstrap e de auditoria pode diferir sem gate mecânico detectar).
 - **Maturidade** — ideia (não refatorar na frente corrente; registrar e extrair em sessão dedicada).
 
-**Revisão em 2026-12-03:** a entrada foi descartada no 998 pelo commit `fac5667`, sem decisão registrada, e foi restaurada como pendência. Constatação técnica: hoje só resta uma cópia de `Find-GitExecutable`, em `scripts/Initialize-XpzSkillsRepoGit.ps1`. Faltam mais estudos antes de confirmar a necessidade de extrair o helper.
-
-**Estado medido em 2026-08-28 (superado; ver a nota de revisão acima):** `Find-GitExecutable` estava **idêntico** em:
+**Estado medido em 2026-08-28 (superado; ver o registro de 2026-12-03 em `historico/IdeiasImplementadas_202612.md`):** `Find-GitExecutable` estava **idêntico** em:
 
 1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
 2. `scripts/Initialize-NexaRepoGit.ps1` (removido em 2026-12-03)
