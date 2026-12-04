@@ -878,7 +878,7 @@ Plano **convergido/congelado por revisão por pares** Fase 2 (6 rodadas, manuscr
 
 ### Rastreabilidade
 
-- `50dec20e` — implementação da âncora `-BeforeControlName` (2026-06-09); `1531ef07` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. O catálogo e os demais resíduos permanecem no 999.
+- `50dec20e` — implementação da âncora `-BeforeControlName` (2026-06-09). Texto movido do `999-ideias-pendentes.md` para este arquivo em 2026-12-03. O catálogo e os demais resíduos permanecem no 999.
 
 ## Mensagem acionável uniforme de "frente não aberta" nos demais scripts que recebem `-FrontFolder` — caminho mínimo aplicado em 2026-06-13
 
@@ -886,4 +886,4 @@ O caminho mínimo foi aplicado: mensagem acionável (prefixo `FRENTE_NAO_ABERTA:
 
 ### Rastreabilidade
 
-- `6c9ef50fa` — texto gravado originalmente no `999-ideias-pendentes.md`; trecho de execução movido para este arquivo em 2026-12-03. O resíduo deliberadamente adiado permanece no 999.
+- `6c9ef50fa` — commit que aplicou a mensagem acionável (2026-06-13). Trecho de execução movido do `999-ideias-pendentes.md` para este arquivo em 2026-12-03. O resíduo deliberadamente adiado permanece no 999.

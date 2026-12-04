@@ -116,7 +116,7 @@ São **três criadores distintos** (MiniMax, Z.ai/GLM, NVIDIA Nemotron). O fix i
 
 ### Rastreabilidade
 
-- `0a7dd4d6` — commit que gravou este texto no `999-ideias-pendentes.md` (descarte do backend mimo; os achados foram preservados por independerem dele). Movido para este arquivo em 2026-12-03. A restrição de desenho permanece no 999.
+- `0a7dd4d6` — commit que registrou o descarte do backend mimo em 998 e 999 (2026-08-16); os achados foram preservados por independerem dele. Texto movido do `999-ideias-pendentes.md` para este arquivo em 2026-12-03. Sem commit material identificado para a medição em si. A restrição de desenho permanece no 999.
 
 ## Centralização da fonte de verdade dos backends — nível 3 (gate de paridade), 2026-08-19 (movido do 999)
 
@@ -154,4 +154,4 @@ Ambas se somam à causa já registrada (truncar a linha em N chars para triar r�
 
 ### Rastreabilidade
 
-- `9c8570da` — commit que gravou o nível 1 no `999-ideias-pendentes.md`. Texto movido para este arquivo em 2026-12-03; a regra derivada permanece no 999.
+- `f95d4ce6` e `9c8570da` — commits que removeram as contagens de backends (nível 1, 2026-08-06). Texto movido do `999-ideias-pendentes.md` para este arquivo em 2026-12-03; a regra derivada permanece no 999.

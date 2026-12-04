@@ -335,7 +335,7 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 
 ### Rastreabilidade
 
-- `cc3a039a` — commit que gravou este texto originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A ideia pendente permanece no 999.
+- Sem commit material: a ideia pendente permanece no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
 
 ## Leitura de larguras `.xlsx`: consulta openpyxl e intervalos `<col min max>` — atualização de 2026-11-15
 
@@ -343,7 +343,7 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 
 ### Rastreabilidade
 
-- `cc3a039a` — commit que gravou este texto originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A ideia pendente permanece no 999.
+- Sem commit material: a ideia pendente permanece no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
 
 ## Checklist genérico: ExcelDocument + Template (AutoFit e formatos) — atualizações de 2026-11-15 e 2026-11-18
 
@@ -353,7 +353,7 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 
 ### Rastreabilidade
 
-- `e742f243` (entrada), `4f1c4666` (atualização de 2026-11-15) e `b599d09` (atualização de 2026-11-18) — commits que gravaram estes textos originalmente no `999-ideias-pendentes.md`; movidos para este arquivo em 2026-12-03. A ideia pendente (helper consultivo e investigação residual) permanece no 999.
+- `4f1c4666` — checklist preventivo incorporado em `procedure.md` (atualização de 2026-11-15); `b599d09` — satélite `file.md` (atualização de 2026-11-18). Commits materiais. Textos movidos do `999-ideias-pendentes.md` para este arquivo em 2026-12-03. A ideia pendente (helper consultivo e investigação residual) permanece no 999.
 
 ## Pendência — `evidence_file` formal para arestas de aba gerada (KbIntelligence) — origem da opção B (2026-11-18)
 
@@ -361,4 +361,4 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 
 ### Rastreabilidade
 
-- `464a0df5` — commit que gravou este texto originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A separação formal de `evidence_file` permanece pendente no 999.
+- Sem commit material: a separação formal de `evidence_file` permanece pendente no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.

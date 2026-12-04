@@ -437,7 +437,7 @@ Decisões que o desenho congelado não fechava, documentadas nos cabeçalhos dos
 
 ### Rastreabilidade
 
-- `c1188bc03` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Pendente no 999: o levantamento de Copilot, Gemini, Antigravity e subagente nativo, e o restante do esforço de raciocínio.
+- `c1188bc03` — commit que aplicou o esforço de raciocínio nos adapters (2026-09-28); texto movido do `999-ideias-pendentes.md` para este arquivo em 2026-12-03. Pendente no 999: o levantamento de Copilot, Gemini, Antigravity e subagente nativo, e o restante do esforço de raciocínio.
 
 ## Replacement de quebra divergente de EOL — erro 29 `REPLACEMENT_EOL_MISMATCH` (2026-09-29, movido do 999)
 

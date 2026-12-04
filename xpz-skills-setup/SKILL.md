@@ -356,6 +356,7 @@ o wrapper desta skill:
   (nativo do Cursor), `.grok/skills` e `.copilot/skills`, para todas as skills. O
   `-Strategy` (`compacta`/`expansiva`) foi mantido por compatibilidade e hoje gera o
   mesmo conjunto
+- Destino cuja pasta raiz da ferramenta não existe (ferramenta ausente) não recebe pasta: sai no recibo como `skipped-tool-absent`.
 - `-Skills` (padrão: todas as skills com `SKILL.md` no payload) restringe quais
   skills reparar; cada nome é validado (`^[a-z0-9][a-z0-9-]*$`)
 - Sem payload, o wrapper para com `BLOCK` que orienta instalar o GeneXus for Agents
@@ -648,7 +649,7 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      replace-with-junction-to-preferred`) → remover a pasta real opaca **ou** o
      junction desatualizado e criar symlink/junction → `preferredPath` (sempre o
      payload Gx4A).
-   - **`gx4aPayloadPresent=false`** (ou `resolveAction=blocked-no-preferred-source`) →
+   - **`gx4aPayloadPresent=false`** →
      **não** criar vínculo nem inventar origem. Orientar instalar o GeneXus for Agents
      **sem marcar harnesses**; depois, rodar esta skill de novo para ajustar os vínculos
      de todos os harnesses ao payload
