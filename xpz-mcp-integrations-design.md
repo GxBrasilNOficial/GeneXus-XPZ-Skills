@@ -781,7 +781,7 @@ grafia**. Os marcadores precisam estar balanceados e únicos.
 | Marcadores presentes, conteúdo byte-idêntico a um bloco **emitido antes** (hash no manifesto de instalação, A.12) | **substituir** entre os marcadores, com diff e aprovação (atualizar/reparar) |
 | Marcadores presentes, conteúdo diferente de qualquer bloco emitido (editado à mão, ou tabela alheia que caiu entre eles) | `entrada_em_conflito`; **não toca**; mostrar o diff |
 | `mcp_servers.jev` existe fora dos marcadores (entrada manual, qualquer grafia) | migração: mostrar diff e, **com aprovação explícita**, substituir — só quando for um único cabeçalho `[mcp_servers.jev]` cujo trecho vai até o próximo cabeçalho que não seja `[mcp_servers.jev.*]`; outras grafias → `entrada_em_conflito` com instrução para remover à mão |
-| Marcadores desbalanceados/duplicados | `entrada_em_conflito`; **não toca**, exceto o caso restrito (só falta o marcador de abertura e o bloco que o precede é byte-idêntico ao emitido), que o Install repõe com backup e validação, desde que haja Python 3.11+ |
+| Marcadores desbalanceados/duplicados | `entrada_em_conflito`; **não toca**, exceto o caso restrito (só falta o marcador de abertura e o bloco que o precede é igual ao emitido, linha a linha e ignorando o fim de linha), que o Install repõe com backup e validação, desde que haja Python 3.11+ |
 | Remover | apagar o bloco entre os marcadores **só** se o conteúdo for byte-idêntico a um bloco emitido (atual ou anterior), com aprovação; senão `entrada_em_conflito` |
 
 - **Pós-validação (fail-closed):** o texto montado precisa ser lido pelo `tomllib` e o objeto

@@ -559,9 +559,10 @@ $gx4aRootAudit = Get-GeneXus4AgentsRoot
 $payloadSkillsRootAudit = if ([string]::IsNullOrWhiteSpace($gx4aRootAudit)) { '' } else { Join-Path $gx4aRootAudit 'payload\skills' }
 $gx4aPayloadPresent = (-not [string]::IsNullOrWhiteSpace($payloadSkillsRootAudit)) -and (Test-Path -LiteralPath $payloadSkillsRootAudit -PathType Container)
 $externalSkillDefs = @()
+$invalidExtNames = @()
 if ($gx4aPayloadPresent) {
     foreach ($dir in @(Get-ChildItem -LiteralPath $payloadSkillsRootAudit -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
-        if ([string]$dir.Name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { continue }
+        if ([string]$dir.Name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { $invalidExtNames += [string]$dir.Name; continue }
         if (-not (Test-Path -LiteralPath (Join-Path $dir.FullName 'SKILL.md') -PathType Leaf)) { continue }
         $externalSkillDefs += [ordered]@{ name = [string]$dir.Name; repo = 'GeneXus4Agents'; officialUrl = ''; kind = 'gx4a-payload' }
     }
@@ -570,7 +571,7 @@ if ($gx4aPayloadPresent) {
 $externalSkills = @()
 # Payload ausente ou sem nenhuma skill com SKILL.md e gap: o agente orienta a instalar o GeneXus for Agents
 # sem marcar harnesses (o wrapper de reparo bloqueia no mesmo caso).
-$anyExtHasGap = (-not $gx4aPayloadPresent) -or ($externalSkillDefs.Count -eq 0)
+$anyExtHasGap = (-not $gx4aPayloadPresent) -or ($externalSkillDefs.Count -eq 0) -or ($invalidExtNames.Count -gt 0)
 foreach ($ext in $externalSkillDefs) {
     $preferred = Resolve-GxPayloadSource -SkillName $ext.name
 
@@ -591,7 +592,17 @@ foreach ($ext in $externalSkillDefs) {
             }
             continue
         }
-        $cls = Get-SkillToolStatus -Skill $ext.name -ToolDef $def -ProfileRoot $profileRoot
+        # Destinos nativos multiplos (ex.: .codex e .agents): reporta o pior estado entre eles, nao o primeiro OK.
+        $nativeCls = @()
+        foreach ($nr in @($def.Native)) {
+            $nativeCls += ,(Get-SkillToolStatus -Skill $ext.name -ToolDef ([ordered]@{ Name = $def.Name; Native = @($nr); Compat = @() }) -ProfileRoot $profileRoot)
+        }
+        $cls = $null
+        foreach ($wanted in @('quebrada', 'OK')) {
+            $hit = @($nativeCls | Where-Object { $_.status -eq $wanted })
+            if ($hit.Count -gt 0) { $cls = $hit[0]; break }
+        }
+        if ($null -eq $cls) { $cls = Get-SkillToolStatus -Skill $ext.name -ToolDef $def -ProfileRoot $profileRoot }
         $refined = Refine-ExternalToolStatus -Status $cls.status -LinkType $cls.linkType -Target $cls.target -PreferredPath $preferredPath
         if ($refined.status -eq 'ausente' -or $refined.status -eq 'quebrada') {
             if ($preferredKind -ne 'missing') { $extHasGap = $true }

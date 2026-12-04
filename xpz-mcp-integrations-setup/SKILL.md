@@ -235,7 +235,7 @@ bloqueiam. O descritor e validado no F1 e no self-test.
 - **Alvo:** `~/.codex/config.toml`.
 - **Bloco:** `[mcp_servers.jev]` entre marcadores de comentario da skill.
 - **Deteccao/validacao:** `tomllib` do Python 3.11+ (somente leitura), cobrindo
-  qualquer grafia equivalente. Sem Python 3.11+, o Codex cai em
+  qualquer grafia equivalente. Sem Python 3.11+, o `Install` devolve `python_indisponivel` e não repara o Codex; a auditoria marca `edicao_manual_necessaria` com o trecho pronto. Antes, o Codex caía em
   `edicao_manual_necessaria` com o trecho pronto; o resto da skill segue.
 - **Migracao manual:** a grafia e classificada **antes** de sugerir
   `-MigrateLegacy`. So um unico cabecalho `[mcp_servers.jev]` e migravel (com

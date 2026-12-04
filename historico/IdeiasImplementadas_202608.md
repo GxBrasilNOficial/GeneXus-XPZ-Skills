@@ -90,7 +90,7 @@ E a **única outra menção ao símbolo no repositório era uma cópia defasada*
 - **Maturidade** — **resolvido** no recorte `nvidia/*` em 2026-08-19 (implementado colapso do Criador do Modelo com tabela canônica de normalização para evitar falsos-positivos de sub-orgs da NVIDIA contra nomes canônicos); para agregadores de 2 níveis sem criador no path (`ollama-cloud/*`, `opencode-go/*`), formalizada a **Opção (b)** no `15-revisao-por-pares.md` como limite conhecido documentado para proteger os semáforos de concorrência do dispatcher (`-OllamaConcurrency`).
 
 <!-- backend-parity: ignore -->
-**O defeito.** O [`15-revisao-por-pares.md`](15-revisao-por-pares.md) define família como **fundação estrutural do modelo** (Criador do Modelo, substantivo #3 da taxonomia) e `Get-LlmDelegateTargetFamily` (`scripts/LlmDelegateTargetFamilySupport.ps1`) já tratava `antigravity/*` como agregador, colapsando no Criador do modelo subjacente (`antigravity/claude-*` → `anthropic`). O provedor **`nvidia` era agregador igual e não recebia esse tratamento**. Medido em 2026-08-16:
+**O defeito.** O [`15-revisao-por-pares.md`](../15-revisao-por-pares.md) define família como **fundação estrutural do modelo** (Criador do Modelo, substantivo #3 da taxonomia) e `Get-LlmDelegateTargetFamily` (`scripts/LlmDelegateTargetFamilySupport.ps1`) já tratava `antigravity/*` como agregador, colapsando no Criador do modelo subjacente (`antigravity/claude-*` → `anthropic`). O provedor **`nvidia` era agregador igual e não recebia esse tratamento**. Medido em 2026-08-16:
 
 ```
 nvidia/minimaxai/minimax-m3              -> nvidia (anteriormente)

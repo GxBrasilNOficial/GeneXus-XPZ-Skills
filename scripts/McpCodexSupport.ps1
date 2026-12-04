@@ -334,7 +334,7 @@ function Get-McpCodexLoneCloseRepair {
     <#
     .SYNOPSIS
         Caso restrito de reparo: so o marcador de fechamento existe e o bloco
-        [mcp_servers.jev] que o precede e byte-identico ao emitido agora.
+        [mcp_servers.jev] que o precede e igual ao emitido agora, linha a linha e ignorando o fim de linha.
     .OUTPUTS
         Texto com o marcador de abertura reposto logo antes do cabecalho, ou $null
         quando o caso nao e exatamente este (qualquer outra forma fica fail-closed).
@@ -427,7 +427,7 @@ function Update-McpCodexConfig {
     $block = Get-McpCodexBlockInfo -Text $document.Text
     if ($block.state -eq 'unbalanced') {
         # Caso restrito (unico reparo automatico de marcador): so falta a abertura e o bloco
-        # que a precede e byte-identico ao emitido. Qualquer outra forma segue fail-closed.
+        # que a precede e igual ao emitido, linha a linha e ignorando o fim de linha. Qualquer outra forma segue fail-closed.
         $repairText = $null
         if ($Action -in @('auto', 'install')) {
             $repairText = Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $snippet

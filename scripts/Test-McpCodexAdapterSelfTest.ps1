@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 $scriptDir = $PSScriptRoot
 . (Join-Path $scriptDir 'McpIntegrationSupport.ps1')
 . (Join-Path $scriptDir 'McpCodexSupport.ps1')
+. (Join-Path $scriptDir 'Utf8NoBomEncodingSupport.ps1')
 
 $fixtureDir = Join-Path (Split-Path -Parent $scriptDir) 'xpz-mcp-integrations-setup/fixtures/codex'
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('xpz-mcp-cx-selftest-' + [Guid]::NewGuid().ToString('N'))
@@ -48,7 +49,7 @@ function New-Fixture {
     $text = $text.Replace('__BASE_URL__', $baseUrl)
     $text = $text.Replace('__MODEL__', $model)
     $destination = Join-Path $tempRoot $Name
-    [System.IO.File]::WriteAllText($destination, $text, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText($destination, $text, (Get-Utf8NoBomEncoding))
     return $destination
 }
 
@@ -137,7 +138,7 @@ try {
     $oldLauncher = (Join-Path $tempRoot 'old-launcher.ps1').Replace('\', '\\')
     $currentLauncherEscaped = $launcher.Replace('\', '\\')
     $oldText = $oldText.Replace($currentLauncherEscaped, $oldLauncher)
-    [System.IO.File]::WriteAllText($oldBlockPath, $oldText, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText($oldBlockPath, $oldText, (Get-Utf8NoBomEncoding))
     $oldInfo = Get-McpCodexBlockInfo -Text $oldText
     $replace = Update-McpCodexConfig -Path $oldBlockPath -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @($oldInfo.contentHash) -Action install
     Assert-True ($replace.status -eq 'written') "(replace) esperado written; obtido $($replace.status)"
@@ -221,7 +222,7 @@ try {
     $mixedSource = New-Fixture -Name 'markers-lone-close.toml'
     $mixedText = (Read-Text -Path $mixedSource).Replace("`n[mcp_servers.jev]`n", "`n[mcp_servers.jev]`r`n")
     $mixedPath = Join-Path $tempRoot 'markers-lone-close-mixed.toml'
-    [System.IO.File]::WriteAllText($mixedPath, $mixedText, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText($mixedPath, $mixedText, (Get-Utf8NoBomEncoding))
     $mixedBefore = Read-Text -Path $mixedPath
     $mixedResult = Update-McpCodexConfig -Path $mixedPath -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install
     Assert-True ($mixedResult.status -eq 'written') "(lone-close-mixed) esperado written; obtido $($mixedResult.status)"
