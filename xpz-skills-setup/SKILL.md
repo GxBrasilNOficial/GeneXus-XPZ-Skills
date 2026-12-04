@@ -277,7 +277,9 @@ git clone https://github.com/GxBrasilNOficial/GeneXus-XPZ-Skills.git
 As skills oficiais do GeneXus for Agents são as subpastas com `SKILL.md` em
 `%LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills\` (hoje `nexa`, `gam`,
 `gx-app-kit`, `gxserver`, `kb-github-flow` e `ww-builder`). A descoberta é automática:
-uma skill oficial nova no payload entra no escopo sem editar esta skill.
+uma skill oficial nova no payload entra no escopo sem editar esta skill. Pasta com nome fora de
+minúsculas, dígitos e hífen (`^[a-z0-9][a-z0-9-]*$`) não entra: a auditoria marca gap e o reparo
+bloqueia até o nome ser válido no payload.
 
 - **Fonte única: o payload.** O From-Zip comunitário saiu do escopo desta skill em
   2026-12-02. O motor não compara versões com outra origem nem cria bootstrap git para
