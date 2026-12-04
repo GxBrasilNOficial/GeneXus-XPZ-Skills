@@ -401,14 +401,9 @@ $toolDefs = @(
     [ordered]@{ Name = 'Copilot'; Native = @('.copilot\skills'); Compat = @() }
 )
 
-# Destinos das skills oficiais GX (inclui Grok e Copilot; nao muda o inventario XPZ acima).
-# Grok Build le .grok (ferramenta independente do Cursor; .cursor e o nativo do Cursor, nao do Grok).
-# Copilot le .copilot.
-$gxToolDefs = @(
-    @($toolDefs | Where-Object { $_.Name -notin @('Grok', 'Copilot') })
-    [ordered]@{ Name = 'Grok'; Native = @('.grok\skills'); Compat = @() },
-    [ordered]@{ Name = 'Copilot'; Native = @('.copilot\skills'); Compat = @() }
-)
+# Destinos das skills oficiais GX: as mesmas ferramentas da matriz XPZ acima (Grok e Copilot ja estao
+# em $toolDefs). Grok Build le .grok, independente do Cursor (.cursor e o nativo do Cursor, nao do Grok).
+$gxToolDefs = @($toolDefs)
 
 $toolsReport = @()
 $sumOk = 0; $sumMissing = 0; $sumBroken = 0; $sumCompat = 0

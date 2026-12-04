@@ -584,7 +584,8 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    efeitos valem globalmente. `xpz-mcp-integrations-setup` é a skill que gerencia o
    componente MCP externo Jev (fronteira com esta skill). Vínculo de qualquer uma das
    duas numa pasta de skills varrida pela auditoria (`.claude/skills`, `.codex/skills`, `.agents/skills`, `.cursor/skills`, `.grok/skills`, `.copilot/skills`, `.config/opencode/skills` e `.gemini/config/skills`) aparece como órfão, marca `REGISTRATION_GAPS` e deve ser removido,
-   sem tocar na pasta do repositório.   O motor trata diretórios compartilhados (`.agents/skills/`) de forma deduplicada
+   sem tocar na pasta do repositório.
+   O motor trata diretórios compartilhados (`.agents/skills/`) de forma deduplicada
    via `(Resolve-Path).Path` canonizado. O motor é **somente leitura**: não cria nem remove vínculos.
    Este `SKILL.md` permanece a fonte das regras que o motor implementa. Além das skills internas, o motor
    classifica também as skills oficiais do GeneXus for Agents (payload) em seção separada
