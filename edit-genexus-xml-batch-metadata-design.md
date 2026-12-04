@@ -546,7 +546,7 @@ escopo das âncoras.
 
 **Consequência para `ANCHOR_AMBIGUOUS`:** a contagem do Part é feita em **B**, não no
 arquivo inteiro. A distinção não é acadêmica — *(Medido: 10 arquivos do acervo têm mais de
-um Part `babf62c5` (GUID); `PackagedModule\GeneXus.xml` tem 248.)* Se a contagem fosse no arquivo,
+um Part `babf62c5`; `PackagedModule\GeneXus.xml` tem 248.)* Se a contagem fosse no arquivo,
 esses 10 seriam inoperáveis; contando em B, cada um tem exatamente 1 e a operação procede.
 As duas leituras dão comportamento **oposto** nos arquivos que a própria medição cita.
 

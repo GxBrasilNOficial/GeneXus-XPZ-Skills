@@ -1109,6 +1109,8 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **Origem:** gap G2 do Claude (semantic-only) na pré-push reforçada de 2026-08-28 (HEAD `b21c808`); triagem humana pediu anotar no `999` sem refatorar nesta frente.
 
+**Mesma dívida em outros scripts (2026-12-04).** `Test-UsableCliOnPath` também está copiado em `scripts/Install-CursorGlobalInstructionsMcp.ps1`, `scripts/Test-XpzGlobalInstructions.ps1` e `scripts/Test-XpzSkillsRegistration.ps1`. A extração para um helper compartilhado fica junto com a do `Find-GitExecutable`, sem decisão agora.
+
 ## Confinar leitura do revisor opencode + liberar em `kb-sensitive`/pasta paralela (eixo de leitura — ADIADO)
 
 - **Importância** — alta (risco de vazamento efetivo de segredo local: arquivos `.env` costumam conter senhas, tokens, chaves de API e strings de conexão; os eixos de execução/escrita e rede por tool já foram fechados, mas a leitura dentro do cwd ainda pode expor segredo ao modelo externo).
@@ -1350,7 +1352,7 @@ Adicionar ao extrator a relação **`references_attribute`** ("objeto X referenc
 ### Arquivo e âncoras (estado em 2026-10-03)
 
 `scripts/GeneXusKbIntelligenceExtractorSignature.py` (fonte da assinatura) e `scripts/Build-KbIntelligenceIndex.py` (consumidor):
-- `EXTRACTOR_SIGNATURE_VERSION` — a constante vive em `scripts/GeneXusKbIntelligenceExtractorSignature.py`; `Build-KbIntelligenceIndex.py` apenas a importa. Ao implementar esta frente, confira a constante e o histórico e escolha um próximo valor ainda não usado, sem fixar a sequência aqui. O bump altera `extractor_signature_version`, e qualquer alteração em arquivo listado em `scripts/kb-intelligence-extractor-files.json` altera o hash SHA-256 da assinatura. O gate canônico `Test-*KbIndexGate.ps1` lê a assinatura via `GeneXusKbIntelligenceExtractorContract.ps1` e bloqueia quando a metadata do índice diverge da assinatura atual (ver `seção «Gerar índice» de `scripts/README-kb-intelligence.md`-135`); o gate não executa o rebuild, então rode-o explicitamente após editar o extrator.
+- `EXTRACTOR_SIGNATURE_VERSION` — a constante vive em `scripts/GeneXusKbIntelligenceExtractorSignature.py`; `Build-KbIntelligenceIndex.py` apenas a importa. Ao implementar esta frente, confira a constante e o histórico e escolha um próximo valor ainda não usado, sem fixar a sequência aqui. O bump altera `extractor_signature_version`, e qualquer alteração em arquivo listado em `scripts/kb-intelligence-extractor-files.json` altera o hash SHA-256 da assinatura. O gate canônico `Test-*KbIndexGate.ps1` lê a assinatura via `GeneXusKbIntelligenceExtractorContract.ps1` e bloqueia quando a metadata do índice diverge da assinatura atual (ver `scripts/README-kb-intelligence.md:134-135`); o gate não executa o rebuild, então rode-o explicitamente após editar o extrator.
 - Cada `def extract_*` devolve `list[Evidence]` com `relation_kind` e é registrado; espelhar:
   - **Código em `<Source>`**: `extract_source_for_each_explicit_table_evidence` (~728, `navigates_explicit_table`) — reusar o tokenizador de Source/CDATA.
   - **idBasedOn**: `extract_idbasedon_domain_evidence` (`based_on_domain`, regras `attribute_idbasedon_domain` / `object_idbasedon_domain`) + regex `idBasedOn`. O value pode ser `Domain:X` **ou** `Attribute:X` (membro de SDT é `Attribute:OperacaoItemContaId`). **Domain:** já é coberto pelo extrator 13 (incl. sufixo de módulo com conferência de `fullyQualifiedName`); Domains filhos diretos de `PackagedModule` também entram como alvos, sem relações de saída. Valor `Attribute:` **não** gera `based_on_domain` — **estender** para emitir `references_attribute` quando o value for `Attribute:` — quase uma extensão, não código do zero.
@@ -2241,10 +2243,10 @@ EntityVersionName=SDPanelDesigner   GUID=a84e76c6-ccf5-4b03-a9d2-7c31c3d717e6  P
 EntityVersionName=FormDesigner      GUID=0b6c8a65-e172-4196-a2b6-abd64ebd96d6  ProviderId=be15a055-f4cc-408a-9218-c71184d2bc61
 ```
 Os três compartilham o mesmo `ProviderId=be15a055` (K2B Object Designer). Esse GUID
-`be15a055` (identificador) é o identificador do provider K2BTools — aparece 3 vezes em
+`be15a055` é o identificador do provider K2BTools — aparece 3 vezes em
 `EntityVersionProperties`.
 
-O GUID `562b39a3` (GUID) pertence ao **WebPanelDesigner**, não ao FormDesigner. A row em `Entity`
+O GUID `562b39a3` pertence ao **WebPanelDesigner**, não ao FormDesigner. A row em `Entity`
 com `EntityGuid=562b39a3` tem `EntityTypeId=1` (Root) e `EntityId=155`. Não é uma entidade
 FormDesigner. O detalhe estrutural: `EntityId=155` coincide com o `EntityTypeId` do
 WebPanelDesigner — padrão que sugere que tipos de designer se registram como entidades Root
@@ -2288,7 +2290,7 @@ resíduos K2BTools internos (que exigiria checar outros ângulos além de Compon
 **Divergências encontradas no relato do agente externo:**
 1. `EntityTypeNamespace=K2BTools` atribuído ao FormDesigner (EntityTypeId=161) — **incorreto**; namespace é vazio.
 2. `EntityVersion.EntityVersionName='FormDesigner': 37 ocorrências` — **incorreto**; são 1 para 'FormDesigner' e 36 para 'FormDesignerPart'.
-3. GUID `562b39a3` (GUID) associado ao "contexto FormDesigner" — **impreciso**; é o GUID do WebPanelDesigner na EntityVersionProperties; a row em Entity com esse GUID é Root (EntityTypeId=1), não FormDesigner.
+3. GUID `562b39a3` associado ao "contexto FormDesigner" — **impreciso**; é o GUID do WebPanelDesigner na EntityVersionProperties; a row em Entity com esse GUID é Root (EntityTypeId=1), não FormDesigner.
 
 Essas imprecisões não invalidam o diagnóstico central, mas afetam queries de busca: uma
 query filtrando `Namespace='K2BTools'` não encontraria FormDesigner, gerando novo falso

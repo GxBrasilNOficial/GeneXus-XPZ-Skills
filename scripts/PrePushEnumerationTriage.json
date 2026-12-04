@@ -75,8 +75,8 @@
       ],
       "verdict": "non-gap",
       "reason": "A passagem registra uma decisão local sobre a família Gemini/Antigravity.",
-      "triagedAt": "2026-12-04",
-      "triagedBy": "Claude Haiku 5.5, com autorização do usuário",
+      "triagedAt": "2026-10-19",
+      "triagedBy": "Codex, com autorização do usuário",
       "kind": "closed",
       "excerpt": "- A entrada «Registro de backend novo na `xpz-llm-delegate`» (resolvida em 2026-08-19; ver [historico/IdeiasImplementadas_202608.md](historico/IdeiasImplementadas_202608.md)). O destino operacional do…"
     },
