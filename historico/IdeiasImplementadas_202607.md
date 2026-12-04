@@ -140,4 +140,4 @@ Gap encadeado, achado na passada seguinte da mesma pré-push: com o watcher enxe
 
 ### Rastreabilidade
 
-- Commit correspondente não verificado: texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Os resíduos (escopo do painel e single-flight) permanecem no 999.
+- `7b656f41` — commit de implementação do eixo `primary`/`backup` (2026-07-10). A gravação original do texto no `999` não foi identificada com segurança; o texto foi movido para este arquivo em 2026-12-03. Os resíduos (escopo do painel e single-flight) permanecem no 999.
