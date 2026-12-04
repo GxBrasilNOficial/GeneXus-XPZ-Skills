@@ -1,6 +1,6 @@
 ---
 name: xpz-skills-setup
-description: Audita e mantém o registro global das skills XPZ nas ferramentas de agente instaladas na máquina (Codex, Claude Code, Cursor, OpenCode, Antigravity), com verificação pós-git-pull e oferta de resolução de gaps
+description: Audita e mantém o registro global das skills XPZ nas ferramentas de agente instaladas na máquina (Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok, Copilot), com verificação pós-git-pull e oferta de resolução de gaps
 ---
 
 # xpz-skills-setup
@@ -18,7 +18,7 @@ de um novo usuário.
 
 ## GUIDELINE
 
-- Inventariar todas as subpastas com `SKILL.md` na raiz do repositório — essas são
+- Inventariar as subpastas com `SKILL.md` na raiz do repositório, exceto as duas skills de setup (`xpz-skills-setup` e `xpz-mcp-integrations-setup`, ver a nota sobre o inventário mais abaixo) — essas são
   as skills gerenciáveis por esta skill
 - Para cada ferramenta, verificar se o diretório global de skills existe antes de
   tentar registrar qualquer coisa
@@ -120,6 +120,8 @@ nativo nesta skill para evitar depender de compatibilidade opcional com Claude C
 | Cursor | `~/.cursor/skills/` (nativo exigido por esta skill) | `~/.agents/skills/`, `~/.claude/skills/`, `~/.codex/skills/` |
 | OpenCode | `~/.config/opencode/skills/` ou `~/.agents/skills/` | — |
 | Antigravity | `~/.gemini/config/skills/` (global) ou `~/.agents/skills/` (compartilhado) | — |
+| Grok | `~/.grok/skills/` (nativo exigido por esta skill) | — (não usar `~/.cursor/skills/` como substituto: o Grok pode deixar de ler esse diretório) |
+| Copilot | `~/.copilot/skills/` (nativo exigido por esta skill) | — |
 
 `~` no Windows resolve para `%USERPROFILE%`. Não confundir `~/.config/opencode/`
 (caminho oficial de configuração do OpenCode, inclusive no Windows) com
@@ -142,6 +144,8 @@ Os diretórios nativos abaixo cobrem as ferramentas instaladas:
 - `~/.cursor/skills/` → Cursor (**nativo obrigatório** quando o Cursor estiver instalado)
 - `~/.config/opencode/skills/` → OpenCode (nativo)
 - `~/.gemini/config/skills/` → Antigravity (nativo global)
+- `~/.grok/skills/` → Grok (nativo; `~/.cursor/skills/` não substitui)
+- `~/.copilot/skills/` → Copilot (nativo)
 
 **Opcional:** `~/.agents/skills/` — segundo âmbito USER do Codex e caminho nativo
 de produto para Cursor/OpenCode; **não substitui** `~/.cursor/skills/` nesta skill.
@@ -171,6 +175,8 @@ Um caminho próprio por ferramenta configurada:
 - `~/.cursor/skills/` (Cursor — também obrigatório na compacta)
 - `~/.config/opencode/skills/` (OpenCode)
 - `~/.gemini/config/skills/` (Antigravity)
+- `~/.grok/skills/` (Grok)
+- `~/.copilot/skills/` (Copilot)
 
 Vantagem: controle independente por ferramenta. Desvantagem: multiplica os vínculos
 por ferramenta (um em cada diretório nativo), aumentando os pontos de manutenção e verificação após `git pull`.
@@ -183,6 +189,12 @@ ou `~/.codex/skills/`, classificar como **coberta por compatibilidade** — e tr
 como **gap de registro** (`REGISTRATION_GAPS` /, nas externas, `EXTERNAL_SKILLS_GAPS`):
 oferecer criar symlink/junction em `~/.cursor/skills/` apontando para o mesmo alvo
 (repo XPZ ou payload Gx4A). Não deixar como “opcional sem cobrar”.
+
+Para **Grok** e **Copilot**, com a ferramenta instalada, o nativo exigido é
+`~/.grok/skills/` e `~/.copilot/skills/`, respectivamente. Um vínculo só em
+`~/.cursor/skills/` não conta para Grok: classificar como **ausente** e oferecer criar
+o vínculo no nativo. Grok é considerado instalado com `~/.grok/`; Copilot, com o comando
+`copilot` no PATH ou `~/.copilot/`.
 
 Para **OpenCode**, exigir vínculo em `~/.config/opencode/skills/` ou
 `~/.agents/skills/`. Não classificar como **coberta por compatibilidade** apenas
@@ -200,7 +212,7 @@ Considerar uma ferramenta instalada quando ao menos uma destas evidências for
 verdadeira:
 
 - O executável de CLI está disponível no PATH (`Get-Command codex`, `claude`,
-  `cursor`, `opencode`, `agy` ou `antigravity` retorna algo, ignorando stubs de `WindowsApps` via helper `Test-UsableCliOnPath`), **ou**
+  `cursor`, `opencode`, `agy`, `antigravity` ou `copilot` retorna algo, ignorando stubs de `WindowsApps` via helper `Test-UsableCliOnPath`), **ou**
 - O arquivo principal de configuração existe:
   - Codex: `~/.codex/config.toml`
   - Claude Code: `~/.claude/settings.json` ou `~/.claude/CLAUDE.md`
@@ -210,6 +222,9 @@ verdadeira:
     `~/.config/opencode/opencode.jsonc`
   - Antigravity: `~/.gemini/config/config.json`, `~/.gemini/config/AGENTS.md`,
     `~/.gemini/config/GEMINI.md`, `~/.gemini/AGENTS.md` ou `~/.gemini/GEMINI.md`
+  - Grok: pasta `~/.grok/` (`~/.cursor/skills/` não serve de evidência, porque existe
+    com qualquer instalação do Cursor)
+  - Copilot: pasta `~/.copilot/`
 
 Presença isolada de subdiretório de cache não conta como instalação. Em
 particular, `%APPDATA%/opencode/EBWebView/` é apenas cache do Edge WebView do
@@ -298,8 +313,8 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
   paralela da KB.
 
 Escopo: as skills XPZ (`xpz-*`) seguem a matriz de `## CAMINHOS DE SKILLS POR
-FERRAMENTA`. Grok e Copilot entram na matriz das skills oficiais, mas ainda não na
-auditoria das skills XPZ.
+FERRAMENTA`, que inclui Grok e Copilot. Para as skills oficiais, Grok também lê
+`~/.cursor/skills/`, mas isso não vale para as skills XPZ.
 
 ## GENEXUS FOR AGENTS — CÓPIAS OPACAS
 
@@ -368,7 +383,7 @@ Use esta skill para:
   inicializar o Git e, se necessário, instalar o Git (ver
   `## BOOTSTRAP DO REPOSITÓRIO`)
 - Verificar se todas as skills XPZ estão registradas globalmente após `git pull`,
-  em qualquer ferramenta instalada (Codex, Claude Code, Cursor, OpenCode, Antigravity)
+  em qualquer ferramenta instalada (Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok, Copilot)
 - Configurar o ambiente de um novo usuário que clonou o repositório de skills XPZ
 - Detectar skills ausentes, órfãs, com vínculo quebrado ou cobertas apenas por
   compatibilidade cruzada nas ferramentas instaladas
@@ -564,14 +579,13 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    e `### Classificação ao auditar` (Codex indexa `.codex` + `.agents`; OpenCode
    exige nativo; Cursor **OK só** com nativo em `~/.cursor/skills/` — vínculo só em
    `.agents`/`.claude`/`.codex` é compat e **marca `REGISTRATION_GAPS`**; Antigravity
-   lê `.gemini/config` e `.agents`).
+   lê `.gemini/config` e `.agents`; Grok e Copilot exigem o nativo, `.grok/skills` e `.copilot/skills`).
    O inventário de skills XPZ exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`:
    as duas são operadas somente a partir deste repositório (ver `AGENTS.md`), e seus
    efeitos valem globalmente. `xpz-mcp-integrations-setup` é a skill que gerencia o
    componente MCP externo Jev (fronteira com esta skill). Vínculo de qualquer uma das
-   duas numa pasta de skills varrida pela auditoria (`.claude/skills`, `.codex/skills`, `.agents/skills`, `.cursor/skills`, `.grok/skills`, `.config/opencode/skills` e `.gemini/config/skills`) aparece como órfão, marca `REGISTRATION_GAPS` e deve ser removido,
-   sem tocar na pasta do repositório. O destino Copilot (`.copilot`) ainda não entra na varredura de órfãos.
-   O motor trata diretórios compartilhados (`.agents/skills/`) de forma deduplicada
+   duas numa pasta de skills varrida pela auditoria (`.claude/skills`, `.codex/skills`, `.agents/skills`, `.cursor/skills`, `.grok/skills`, `.copilot/skills`, `.config/opencode/skills` e `.gemini/config/skills`) aparece como órfão, marca `REGISTRATION_GAPS` e deve ser removido,
+   sem tocar na pasta do repositório.   O motor trata diretórios compartilhados (`.agents/skills/`) de forma deduplicada
    via `(Resolve-Path).Path` canonizado. O motor é **somente leitura**: não cria nem remove vínculos.
    Este `SKILL.md` permanece a fonte das regras que o motor implementa. Além das skills internas, o motor
    classifica também as skills oficiais do GeneXus for Agents (payload) em seção separada

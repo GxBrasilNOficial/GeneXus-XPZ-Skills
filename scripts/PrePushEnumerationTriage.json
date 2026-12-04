@@ -1104,7 +1104,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "d14ff99cb639ac2916fc611315e802ea58e6e57463ff267cbbdd95db8f119610",
+      "unitHash": "74fdc7b1104fb9388477efab2a17724a994dff75c58275d7c5560b79e5bcfac2",
       "listedMembers": [
         "antigravity",
         "claude-code",
@@ -1113,11 +1113,11 @@
         "opencode"
       ],
       "verdict": "non-gap",
-      "reason": "A linha lista as ferramentas que a auditoria de registro cobre: cinco harnesses do registro XPZ, mais Grok (incluído na varredura de órfãos em 2026-12-03), e, para as skills oficiais do GeneXus for Agents, os destinos Grok e Copilot. Não é o conjunto de backends de delegação e não afirma completude. Gemini fica de fora porque o harness de skills é o Antigravity, em ~/.gemini/config/skills (Test-XpzSkillsRegistration.ps1, toolDefs).",
+      "reason": "A linha lista as ferramentas que a auditoria de registro cobre: sete ferramentas do registro XPZ (Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok e Copilot), e, para as skills oficiais do GeneXus for Agents, os destinos Grok e Copilot. Não é o conjunto de backends de delegação e não afirma completude. Gemini fica de fora porque o harness de skills é o Antigravity, em ~/.gemini/config/skills (Test-XpzSkillsRegistration.ps1, toolDefs).",
       "triagedAt": "2026-12-03",
       "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "live-contract",
-      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)",
+      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok e Copilot: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)",
       "canonicalMembers": [
         "antigravity",
         "claude-code",

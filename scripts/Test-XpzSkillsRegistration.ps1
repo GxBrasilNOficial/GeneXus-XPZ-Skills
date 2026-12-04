@@ -155,8 +155,8 @@ function Test-ToolInstalled {
             return $false
         }
         'Grok' {
+            # So ~/.grok: .cursor\skills existe com qualquer Cursor e nao indica Grok instalado.
             if (Test-Path -LiteralPath (Join-Path $profileRoot '.grok') -PathType Container) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.cursor\skills') -PathType Container) { return $true }
             return $false
         }
         'Copilot' {
@@ -389,18 +389,22 @@ foreach ($s in $inventory) { [void]$inventorySet.Add($s) }
 # Mapa de diretórios por ferramenta (nativo + compatibilidade)
 # Cursor: nativo exigido e so ~/.cursor/skills (compacta e expansiva). .agents/.claude/.codex
 # entram como compat — coberta_por_compatibilidade conta como REGISTRATION_GAPS.
+# Grok e Copilot (XPZ): so o nativo (.grok\skills e .copilot\skills). .cursor\skills nao conta
+# para Grok, porque a leitura desse diretorio por ele nao e garantida.
 $toolDefs = @(
     [ordered]@{ Name = 'ClaudeCode'; Native = @('.claude\skills'); Compat = @() },
     [ordered]@{ Name = 'Codex'; Native = @('.codex\skills', '.agents\skills'); Compat = @() },
     [ordered]@{ Name = 'Cursor'; Native = @('.cursor\skills'); Compat = @('.agents\skills', '.claude\skills', '.codex\skills') },
     [ordered]@{ Name = 'OpenCode'; Native = @('.config\opencode\skills', '.agents\skills'); Compat = @() },
-    [ordered]@{ Name = 'Antigravity'; Native = @('.gemini\config\skills', '.agents\skills'); Compat = @() }
+    [ordered]@{ Name = 'Antigravity'; Native = @('.gemini\config\skills', '.agents\skills'); Compat = @() },
+    [ordered]@{ Name = 'Grok'; Native = @('.grok\skills'); Compat = @() },
+    [ordered]@{ Name = 'Copilot'; Native = @('.copilot\skills'); Compat = @() }
 )
 
 # Destinos das skills oficiais GX (inclui Grok e Copilot; nao muda o inventario XPZ acima).
 # Grok Build e o Cursor renomeado: le .grok e .cursor. Copilot le .copilot.
 $gxToolDefs = @(
-    $toolDefs
+    @($toolDefs | Where-Object { $_.Name -notin @('Grok', 'Copilot') })
     [ordered]@{ Name = 'Grok'; Native = @('.grok\skills', '.cursor\skills'); Compat = @() },
     [ordered]@{ Name = 'Copilot'; Native = @('.copilot\skills'); Compat = @() }
 )
@@ -459,7 +463,7 @@ foreach ($def in $toolDefs) {
 $rootNorm = (ConvertTo-LongPath -Path $root).TrimEnd('\').ToLowerInvariant()
 $allDirs = [System.Collections.Generic.List[string]]::new()
 $seenCanonical = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($rel in @('.claude\skills', '.codex\skills', '.agents\skills', '.cursor\skills', '.grok\skills', '.config\opencode\skills', '.gemini\config\skills')) {
+foreach ($rel in @('.claude\skills', '.codex\skills', '.agents\skills', '.cursor\skills', '.grok\skills', '.copilot\skills', '.config\opencode\skills', '.gemini\config\skills')) {
     $fullDir = Join-Path $profileRoot $rel
     if (Test-Path -LiteralPath $fullDir -PathType Container) {
         $canonical = (Resolve-Path -LiteralPath $fullDir).Path
