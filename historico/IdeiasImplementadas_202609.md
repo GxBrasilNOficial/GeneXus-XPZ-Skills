@@ -424,17 +424,9 @@ Decisões que o desenho congelado não fechava, documentadas nos cabeçalhos dos
 - Uma segunda rodada da mesma revisão externa apontou mais dois: o `08` ficou sem a ressalva do `-ReportPath` que já estava no `02`, no `09` e na skill (defasagem de três documentos corrigidos e um esquecido), e a bateria não tinha **nenhuma** ocorrência de `PackagedModule`, embora o desenho exija cobertura em dois pontos. Entraram os casos 7.6 a 7.8 e, por conferência local, o 2b — Part de documentação dentro de `<Object>` aninhado não conta para a âncora, que é a regra central da §6.0 e estava sem prova. Durante a escrita desses fixtures, dois deles saíram deformados pela precedência da vírgula sobre o `+` em array literal do PowerShell: o XML continuava bem formado, o atributo virava `"\nGAMMessageType\n"`, o detector não casava e o caso passava em branco. Fixture também é código e precisa ser conferido contra o que diz representar.
 - A pré-push seguinte, já sobre os cinco commits, achou o mesmo padrão de eixo vizinho pela terceira vez: o ramo silencioso corrigido em `Test-GeneXusPackagedModuleHomonym` tinha três irmãos (`Get-GeneXusDomainDefinitionIndex`, `Get-GeneXusAcervoTypeFolderIndex`, `Get-GeneXusModuleNameByGuid`, `Get-GeneXusFolderObjectIndex`), dois deles **fail-open**. Fechados no commit seguinte, junto com o `-WorkDir` que não recusava ponto de reanálise, e com a cobertura que faltava: `-AcknowledgeReferences` e o **rollback do rename** — a única promessa da §14 cuja execução nunca tinha sido testada, só o roteiro.
 
-## Declarar o nível de esforço de raciocínio por revisor/harness — aplicação nos adapters (2026-09-28)
-
-**Aplicação nos adapters em 2026-09-28.** Trecho de origem da entrada movido do 999 em 2026-12-03; a persistência do schema 3 em 2026-08-27 (manuscrito v20) já consta de `IdeiasImplementadas_202608.md`. O levantamento por harness e o restante do esforço de raciocínio (Copilot, Gemini, Antigravity e subagente nativo) permanecem no 999.
-
-### Rastreabilidade
-
-- `c1188bc03` — texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03.
-
 ## Declarar o nível de esforço de raciocínio por revisor/harness — registro de execução de 2026-08-27 e 2026-09-28 (movido do 999)
 
-**O que já foi resolvido.** Schema 3 persiste o pedido humano (2026-08-27). Em 2026-09-28, o `Invoke-LlmDelegatePanelDispatch.ps1` passou a repassar o campo top-level `reasoningEffort` ao CLI e a registrar `effortRequested`/`effortApplied`/`effortDetail` (`applied`, `unsupported`, `notDeclaredByModel`, `notDispatched`, `unset`); valor fora do enum vira `error` fail-closed. Cobertura em `Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` (seção 8f) e `Test-LlmDelegatePeerReviewCloseoutSelfTest.ps1` (caso 32).
+**O que já foi resolvido.** Schema 3 persiste o pedido humano (2026-08-27; a persistência também consta de `IdeiasImplementadas_202608.md`). Em 2026-09-28, o `Invoke-LlmDelegatePanelDispatch.ps1` passou a repassar o campo top-level `reasoningEffort` ao CLI e a registrar `effortRequested`/`effortApplied`/`effortDetail` (`applied`, `unsupported`, `notDeclaredByModel`, `notDispatched`, `unset`); valor fora do enum vira `error` fail-closed. Cobertura em `Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1` (seção 8f) e `Test-LlmDelegatePeerReviewCloseoutSelfTest.ps1` (caso 32).
 
 **Levantamento por harness (2026-09-28, CLIs desta máquina):**
 - Claude Code 2.1.280: `--effort low|medium|high|xhigh|max` → aplicado (`Invoke-ClaudeCode.ps1`/`Invoke-ClaudeCodeAsync.ps1 -Effort`).
@@ -445,7 +437,7 @@ Decisões que o desenho congelado não fechava, documentadas nos cabeçalhos dos
 
 ### Rastreabilidade
 
-- `c1188bc03` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. A pendência de levantamento (Copilot, Gemini, Antigravity e subagente nativo) permanece no 999.
+- `c1188bc03` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Pendente no 999: o levantamento de Copilot, Gemini, Antigravity e subagente nativo, e o restante do esforço de raciocínio.
 
 ## Replacement de quebra divergente de EOL — erro 29 `REPLACEMENT_EOL_MISMATCH` (2026-09-29, movido do 999)
 
