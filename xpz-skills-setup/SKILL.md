@@ -312,8 +312,8 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
   paralela da KB.
 
 Escopo: as skills XPZ (`xpz-*`) seguem a matriz de `## CAMINHOS DE SKILLS POR
-FERRAMENTA`, que inclui Grok e Copilot. Para as skills oficiais, Grok também lê
-`~/.cursor/skills/`, mas isso não vale para as skills XPZ.
+FERRAMENTA`, que inclui Grok e Copilot. Para as skills oficiais, Grok usa
+`~/.grok/skills/`; `~/.cursor/skills/` não conta para o Grok, nem nas skills oficiais nem nas XPZ.
 
 ## GENEXUS FOR AGENTS — CÓPIAS OPACAS
 
