@@ -194,6 +194,18 @@ try {
     Assert-True ($null -eq $loneAuditNegState.repair) "(lone-close-differs-audit) repair deveria ser nulo; obtido $($loneAuditNegState.repair)"
     Remove-Item -LiteralPath $loneAuditTarget -Force
 
+    # 5d. Caso restrito com quebras mistas: o reparo insere so o marcador e nao muda a quebra das demais linhas.
+    $mixedSource = New-Fixture -Name 'markers-lone-close.toml'
+    $mixedText = (Read-Text -Path $mixedSource).Replace("`n[mcp_servers.jev]`n", "`n[mcp_servers.jev]`r`n")
+    $mixedPath = Join-Path $tempRoot 'markers-lone-close-mixed.toml'
+    [System.IO.File]::WriteAllText($mixedPath, $mixedText, [System.Text.UTF8Encoding]::new($false))
+    $mixedBefore = Read-Text -Path $mixedPath
+    $mixedResult = Update-McpCodexConfig -Path $mixedPath -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install
+    Assert-True ($mixedResult.status -eq 'written') "(lone-close-mixed) esperado written; obtido $($mixedResult.status)"
+    $mixedAfter = Read-Text -Path $mixedPath
+    $mixedExpected = $mixedBefore.Replace("`n[mcp_servers.jev]`r`n", "`n# >>> xpz-mcp-integrations-setup:jev >>>`r`n[mcp_servers.jev]`r`n")
+    Assert-True ($mixedAfter -ceq $mixedExpected) '(lone-close-mixed) so o marcador foi inserido; as quebras das demais linhas ficaram como estavam'
+
     $foreign = New-Fixture -Name 'foreign-between-markers.toml'
     $before = Read-Text -Path $foreign
     $foreignResult = Update-McpCodexConfig -Path $foreign -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install

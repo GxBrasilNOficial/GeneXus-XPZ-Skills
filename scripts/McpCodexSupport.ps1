@@ -341,11 +341,11 @@ function Get-McpCodexLoneCloseRepair {
     #>
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Text,
-        [Parameter(Mandatory = $true)][string]$ExpectedBlockText,
-        [Parameter(Mandatory = $true)][string]$NewLine
+        [Parameter(Mandatory = $true)][string]$ExpectedBlockText
     )
     $markers = Get-McpCodexMarkers
-    $lines = @($Text -split "`n" | ForEach-Object { $_.TrimEnd("`r") })
+    $raw = @($Text -split "`n")
+    $lines = @($raw | ForEach-Object { $_.TrimEnd("`r") })
     $openLines = @()
     $closeLines = @()
     for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -368,12 +368,16 @@ function Get-McpCodexLoneCloseRepair {
         if ($lines[$headerAt + $k] -cne $content[$k]) { return $null }
     }
 
+    # Cada linha volta com a propria quebra (o \r fica na linha); so o marcador novo recebe a quebra do cabecalho.
     $out = [System.Collections.Generic.List[string]]::new()
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($i -eq $headerAt) { $out.Add($markers.Open) }
-        $out.Add($lines[$i])
+    for ($i = 0; $i -lt $raw.Count; $i++) {
+        if ($i -eq $headerAt) {
+            $markerEol = if ($raw[$i].EndsWith("`r")) { "`r" } else { '' }
+            $out.Add($markers.Open + $markerEol)
+        }
+        $out.Add($raw[$i])
     }
-    return ($out -join $NewLine)
+    return ($out -join "`n")
 }
 
 function Update-McpCodexConfig {
@@ -426,7 +430,7 @@ function Update-McpCodexConfig {
         # que a precede e byte-identico ao emitido. Qualquer outra forma segue fail-closed.
         $repairText = $null
         if ($Action -in @('auto', 'install')) {
-            $repairText = Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $snippet -NewLine $eol
+            $repairText = Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $snippet
         }
         if ($null -eq $repairText) {
             return [pscustomobject]@{
@@ -770,7 +774,7 @@ function Get-McpCodexState {
     $block = Get-McpCodexBlockInfo -Text $document.Text
     if ($block.state -eq 'unbalanced') {
         # Caso restrito reparavel pelo Install (so falta o marcador de abertura): a auditoria so sinaliza, nao grava.
-        $repairable = $null -ne (Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $expectedBlockText -NewLine "`n")
+        $repairable = $null -ne (Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $expectedBlockText)
         $unbalancedMessage = 'marcadores do bloco jev desbalanceados'
         $repairKind = $null
         if ($repairable) {
