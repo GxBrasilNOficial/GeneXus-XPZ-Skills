@@ -298,7 +298,7 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
   paralela da KB.
 
 Escopo: as skills XPZ (`xpz-*`) seguem a matriz de `## CAMINHOS DE SKILLS POR
-FERRAMENTA`. Grok e Copilot entram na matriz das skills oficiais, mas ainda não na
+FERRAMENTA`. Grok entra na auditoria das skills XPZ, com as pastas `~/.grok/skills` e `~/.cursor/skills`. Copilot entra na matriz das skills oficiais, mas ainda não na
 auditoria das skills XPZ.
 
 ## GENEXUS FOR AGENTS — CÓPIAS OPACAS
@@ -368,7 +368,7 @@ Use esta skill para:
   inicializar o Git e, se necessário, instalar o Git (ver
   `## BOOTSTRAP DO REPOSITÓRIO`)
 - Verificar se todas as skills XPZ estão registradas globalmente após `git pull`,
-  em qualquer ferramenta instalada (Codex, Claude Code, Cursor, OpenCode, Antigravity)
+  em qualquer ferramenta instalada (Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok)
 - Configurar o ambiente de um novo usuário que clonou o repositório de skills XPZ
 - Detectar skills ausentes, órfãs, com vínculo quebrado ou cobertas apenas por
   compatibilidade cruzada nas ferramentas instaladas
@@ -569,8 +569,8 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    as duas são operadas somente a partir deste repositório (ver `AGENTS.md`), e seus
    efeitos valem globalmente. `xpz-mcp-integrations-setup` é a skill que gerencia o
    componente MCP externo Jev (fronteira com esta skill). Vínculo de qualquer uma das
-   duas num harness aparece como órfão, marca `REGISTRATION_GAPS` e deve ser removido,
-   sem tocar na pasta do repositório.
+   duas num harness auditado (Codex, Claude Code, Cursor, OpenCode, Antigravity ou Grok) aparece como órfão, marca `REGISTRATION_GAPS` e deve ser removido,
+   sem tocar na pasta do repositório. O destino Copilot (`.copilot`) ainda não entra na varredura de órfãos.
    O motor trata diretórios compartilhados (`.agents/skills/`) de forma deduplicada
    via `(Resolve-Path).Path` canonizado. O motor é **somente leitura**: não cria nem remove vínculos.
    Este `SKILL.md` permanece a fonte das regras que o motor implementa. Além das skills internas, o motor

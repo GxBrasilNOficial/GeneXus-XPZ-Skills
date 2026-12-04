@@ -39,7 +39,7 @@
       - Destinos GX: Claude Code, Codex (.agents e .codex), OpenCode, Antigravity,
         Cursor (.cursor), Grok (.grok e .cursor) e Copilot (.copilot).
       - Copia opaca (Directory) ou link para alvo != preferida → EXTERNAL_SKILLS_GAPS.
-      - Marcadores .skill-managed-nexa / .skill-managed-gam (quando existirem) sao
+      - Marcadores .skill-managed-<skill> (quando existirem) sao
         evidencia corroborante exposta no recibo; nao substituem a classificacao.
 
     Freshness do MCP do Cursor (Candidato B): compara o server.py instalado com o
@@ -459,7 +459,7 @@ foreach ($def in $toolDefs) {
 $rootNorm = (ConvertTo-LongPath -Path $root).TrimEnd('\').ToLowerInvariant()
 $allDirs = [System.Collections.Generic.List[string]]::new()
 $seenCanonical = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($rel in @('.claude\skills', '.codex\skills', '.agents\skills', '.cursor\skills', '.config\opencode\skills', '.gemini\config\skills')) {
+foreach ($rel in @('.claude\skills', '.codex\skills', '.agents\skills', '.cursor\skills', '.grok\skills', '.config\opencode\skills', '.gemini\config\skills')) {
     $fullDir = Join-Path $profileRoot $rel
     if (Test-Path -LiteralPath $fullDir -PathType Container) {
         $canonical = (Resolve-Path -LiteralPath $fullDir).Path

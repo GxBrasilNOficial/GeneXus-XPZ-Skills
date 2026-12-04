@@ -1104,7 +1104,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "54bd43ef97def7c2223c63c709eb93c22b318d1e4644ce44e3a3a8d4fb3ddd15",
+      "unitHash": "330888c0a7bfd52e82195128fe0a2a6faa2e596c04c0afc6c08ddbb070752aeb",
       "listedMembers": [
         "antigravity",
         "claude-code",
@@ -1113,11 +1113,11 @@
         "opencode"
       ],
       "verdict": "non-gap",
-      "reason": "A linha lista as ferramentas que a auditoria de registro cobre: cinco harnesses do registro XPZ e, para as skills oficiais do GeneXus for Agents, os destinos Grok e Copilot. Não é o conjunto de backends de delegação e não afirma completude. Gemini fica de fora porque o harness de skills é o Antigravity, em ~/.gemini/config/skills (Test-XpzSkillsRegistration.ps1, toolDefs).",
+      "reason": "A linha lista as ferramentas que a auditoria de registro cobre: cinco harnesses do registro XPZ, mais Grok (incluído na varredura de órfãos em 2026-12-03), e, para as skills oficiais do GeneXus for Agents, os destinos Grok e Copilot. Não é o conjunto de backends de delegação e não afirma completude. Gemini fica de fora porque o harness de skills é o Antigravity, em ~/.gemini/config/skills (Test-XpzSkillsRegistration.ps1, toolDefs).",
       "triagedAt": "2026-12-03",
       "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "live-contract",
-      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-mcp-integrations-setup`, componente MCP externo, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity)",
+      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity e Grok: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)",
       "canonicalMembers": [
         "antigravity",
         "claude-code",
