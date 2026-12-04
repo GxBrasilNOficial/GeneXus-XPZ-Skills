@@ -313,6 +313,10 @@ O `$R$` é sintaxe do Excel (código de moeda + LCID 416 = pt-BR), **não** vari
 - **Importância** — média (workaround hoje é conhecimento local da KB ou aprendizado na dor; sem nota genérica outra KB/agente repete o mesmo ciclo).
 - **Maturidade** — checklist incorporado; investigação residual de evidências permanece aberta.
 
+**Pendências abertas desta entrada.**
+- **Helper consultivo** — o helper continua ideia, com a ressalva de que precisa do mapa de colunas da `Procedure`; a tabela de estilos não basta. Texto original em `historico/IdeiasImplementadas_202611.md` (Atualização 2026-11-18).
+- **Investigação residual** — recuperar a evidência primária do efeito visual de `AutoFit` e verificar o comportamento além da fronteira de linhas formatadas (Atualização 2026-11-15, mesmo histórico).
+
 **Evidências adicionais de 2026-11-15.** Duas saídas semelhantes de Por Operação apresentaram larguras da coluna A de aproximadamente 116,45 e 10,0; não foi comprovado qual configuração de `AutoFit` ou qual modelo produziu cada saída. Em uma saída Pessoa analítica candidata, valores monetários examinados mantiveram formato monetário até a linha 2000 e um valor numérico na linha 2001 estava em `General`. O modelo antigo da mesma família apresenta essa fronteira, mas sua vinculação exata à execução não foi comprovada; não foi localizada confirmação visual da linha 2001.
 
 **Origem.** Frente RelTitulos (FabricaBrasil18, 2026-11): planilhas com `ExcelDocument.Template` apontando para `.xlsx` em File (`ModelosDePlanilhas`). O registro anterior atribuiu o alargamento da coluna A a `AutoFit = 1` e a ausência de máscaras em relatórios longos ao teto de linhas pré-formatadas. A investigação posterior encontrou as evidências e os limites descritos acima, sem comprovar essas relações causais. A disponibilidade e o efeito de recursos de formatação devem ser verificados no contexto aplicável.
