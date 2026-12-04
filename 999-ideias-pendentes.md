@@ -558,7 +558,7 @@ O detector continua não implementado e pendente como hipótese adiada a nova ev
 ## Centralizar a fonte de verdade do conjunto de backends/adapters (três níveis)
 
 - **Importância** — média (o modo de falha já se materializou **nove vezes numa única frente**, em três classes distintas, e é invisível para os gates atuais).
-- **Maturidade** — ideia (o **nível 1** foi aplicado em 2026-08-06 e o **nível 3** em 2026-08-19; o **nível 2** segue aberto, pois falta decidir onde o ponteiro não se aplica; a pendência de marcadores de 2026-11-16 aguarda decisão humana — ver abaixo). **Esta entrada merece ser dividida** em três: nível 2 (ideia), pendência de marcadores (decisão humana) e limite do parser (ideia, baixa importância), porque cada uma tem maturidade própria. Não classificar como «pronta para implementar».
+- **Maturidade** — ideia (o **nível 1** foi aplicado em 2026-08-06 e o **nível 3** em 2026-08-19; o **nível 2** segue aberto, pois falta decidir onde o ponteiro não se aplica; a pendência de marcadores de 2026-11-16 aguarda decisão humana — ver abaixo). A pendência de marcadores já é entrada própria (ver «Marcadores `backend-parity: ignore` sobre contrato vivo»). Esta entrada ainda tem dois assuntos, nível 2 (ideia) e limite do parser (ideia, baixa importância), com maturidade própria cada um; a divisão restante fica a critério de quem for implementar. Não classificar como «pronta para implementar».
 
 **Motivação medida (2026-08-06, frente do 6º backend Antigravity).** Ao inserir um backend novo, nove enumerações ficaram para trás, em **três classes** que exigem defesas diferentes:
 
