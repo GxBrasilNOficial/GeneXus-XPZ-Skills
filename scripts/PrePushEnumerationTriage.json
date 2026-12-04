@@ -1104,7 +1104,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "74fdc7b1104fb9388477efab2a17724a994dff75c58275d7c5560b79e5bcfac2",
+      "unitHash": "8307eccb00cb20f0461e4ddfb1fc350da10ef6eace6eaeb09a6b3639b2cee5ff",
       "listedMembers": [
         "antigravity",
         "claude-code",
