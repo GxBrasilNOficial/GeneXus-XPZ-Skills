@@ -354,6 +354,12 @@ foreach ($skill in @($Skills)) {
     $preferred = [string]$preferredBySkill[$skill]
     $destRels = Get-SkillLinkDestinationRels -SkillName $skill -StrategyName $Strategy
     foreach ($rel in $destRels) {
+        # So registra em ferramenta instalada: a pasta raiz da ferramenta (pai de skills) precisa existir.
+        $toolRoot = Join-Path $profileRoot (Split-Path -Parent $rel)
+        if (-not (Test-Path -LiteralPath $toolRoot -PathType Container)) {
+            [void]$linkResults.Add([ordered]@{ path = $toolRoot; action = 'skipped-tool-absent'; linkType = ''; target = ''; error = ''; skill = $skill })
+            continue
+        }
         $linkPath = Join-Path $profileRoot (Join-Path $rel $skill)
         $one = New-SkillLinkToPreferred -LinkPath $linkPath -PreferredPath $preferred
         $one['skill'] = $skill

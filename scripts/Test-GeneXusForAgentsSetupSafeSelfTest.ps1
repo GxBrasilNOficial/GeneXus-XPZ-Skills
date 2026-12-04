@@ -121,6 +121,10 @@ metadata:
     New-Item -ItemType Junction -Path (Join-Path $codexSkills 'nexa') -Target $wrongTarget | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $fakeProfile '.codex') -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $fakeProfile '.codex\config.toml') -Value '' -Encoding utf8
+    # Ferramentas instaladas nesta casa de teste (raiz de cada destino da matriz)
+    foreach ($root in @('.agents', '.config\opencode', '.gemini\config', '.cursor', '.grok', '.copilot')) {
+        New-Item -ItemType Directory -Path (Join-Path $fakeProfile $root) -Force | Out-Null
+    }
 
     $json = & $scriptUnderTest -RepairOnly -SkipAudit -AsJson -Confirm:$false | Out-String
     $report = $json | ConvertFrom-Json
@@ -262,6 +266,7 @@ try {
     New-Item -ItemType Directory -Path $payloadNexa3, $payloadGam3 -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $payloadNexa3 'SKILL.md') -Value "# nexa`n" -Encoding utf8
     Set-Content -LiteralPath (Join-Path $payloadGam3 'SKILL.md') -Value "# gam`n" -Encoding utf8
+    New-Item -ItemType Directory -Path (Join-Path $fakeProfile3 '.codex'), (Join-Path $fakeProfile3 '.cursor') -Force | Out-Null
 
     $json3 = & $scriptUnderTest -RepairOnly -SkipAudit -Strategy expansiva -AsJson -Confirm:$false | Out-String
     $report3 = $json3 | ConvertFrom-Json
@@ -386,6 +391,33 @@ finally {
     $env:LOCALAPPDATA = $originalLocal
     $env:PATH = $originalPath
     foreach ($p in @($fakeProfile7, $fakeLocal7)) { Remove-TempDir -Path $p }
+}
+
+# Caso: ferramenta ausente (sem pasta raiz) nao ganha pastas de destino; a instalada recebe o vinculo
+$fakeProfile8 = New-TempDir
+$fakeLocal8 = New-TempDir
+try {
+    $env:USERPROFILE = $fakeProfile8
+    $env:LOCALAPPDATA = $fakeLocal8
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $payloadNexa8 = Join-Path $fakeLocal8 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $payloadNexa8 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $payloadNexa8 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    New-Item -ItemType Directory -Path (Join-Path $fakeProfile8 '.claude') -Force | Out-Null
+    $json8 = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -Confirm:$false | Out-String
+    $report8 = $json8 | ConvertFrom-Json
+    Assert-True 'ferramenta instalada (.claude) recebe o vinculo' (-not [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath (Join-Path $fakeProfile8 '.claude\skills\nexa') -Force).LinkType))
+    foreach ($absent in @('.grok', '.copilot', '.codex', '.agents', '.cursor')) {
+        Assert-True ("ferramenta ausente ($absent) nao ganha pasta") (-not (Test-Path -LiteralPath (Join-Path $fakeProfile8 $absent)))
+    }
+    $skipped8 = @($report8.links | Where-Object { [string]$_.action -eq 'skipped-tool-absent' })
+    Assert-True 'destinos ausentes aparecem no recibo como skipped-tool-absent' ($skipped8.Count -ge 5)
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $originalPath
+    foreach ($p in @($fakeProfile8, $fakeLocal8)) { Remove-TempDir -Path $p }
 }
 
 Write-Output '---'
