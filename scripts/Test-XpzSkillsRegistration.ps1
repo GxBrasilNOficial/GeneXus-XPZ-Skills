@@ -128,18 +128,18 @@ function Test-ToolInstalled {
     $profileRoot = Get-ProfileRoot
     switch ($Tool) {
         'ClaudeCode' {
-            if (Get-Command claude -ErrorAction SilentlyContinue) { return $true }
+            if (Test-UsableCliOnPath -Name 'claude') { return $true }
             if (Test-Path -LiteralPath (Join-Path $profileRoot '.claude\settings.json') -PathType Leaf) { return $true }
             if (Test-Path -LiteralPath (Join-Path $profileRoot '.claude\CLAUDE.md') -PathType Leaf) { return $true }
             return $false
         }
         'Codex' {
-            if (Get-Command codex -ErrorAction SilentlyContinue) { return $true }
+            if (Test-UsableCliOnPath -Name 'codex') { return $true }
             if (Test-Path -LiteralPath (Join-Path $profileRoot '.codex\config.toml') -PathType Leaf) { return $true }
             return $false
         }
         'Cursor' {
-            if (Get-Command cursor -ErrorAction SilentlyContinue) { return $true }
+            if (Test-UsableCliOnPath -Name 'cursor') { return $true }
             $cursorRoot = Join-Path $profileRoot '.cursor'
             if (-not (Test-Path -LiteralPath $cursorRoot -PathType Container)) { return $false }
             foreach ($name in @('mcp.json', 'skills-cursor', 'rules')) {
@@ -148,7 +148,7 @@ function Test-ToolInstalled {
             return $false
         }
         'OpenCode' {
-            if (Get-Command opencode -ErrorAction SilentlyContinue) { return $true }
+            if (Test-UsableCliOnPath -Name 'opencode') { return $true }
             $configDir = Join-Path $profileRoot '.config\opencode'
             if (Test-Path -LiteralPath (Join-Path $configDir 'opencode.json') -PathType Leaf) { return $true }
             if (Test-Path -LiteralPath (Join-Path $configDir 'opencode.jsonc') -PathType Leaf) { return $true }
@@ -160,7 +160,7 @@ function Test-ToolInstalled {
             return $false
         }
         'Copilot' {
-            if (Get-Command copilot -ErrorAction SilentlyContinue) { return $true }
+            if (Test-UsableCliOnPath -Name 'copilot') { return $true }
             if (Test-Path -LiteralPath (Join-Path $profileRoot '.copilot') -PathType Container) { return $true }
             return $false
         }

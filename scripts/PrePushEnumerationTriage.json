@@ -454,7 +454,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "README.md",
-      "unitHash": "412581eff719d974ea0388137e8063af1e2829a3de82a53a1b8dd28c34c0e46d",
+      "unitHash": "720bd9f2d11323786988a0466ba98b2a3ab5176a95fe0cf5efcf5b2dd40226b6",
       "listedMembers": [
         "codex",
         "opencode"
@@ -469,7 +469,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "README.md",
-      "unitHash": "7f7312ea9da577b7156c1d4b8f52423b8d16e461156f1c6c66bfe6375f1973a0",
+      "unitHash": "2f67931b44c1448eade85baa4f2d94fae8f8dd9165911fc1aac73cb42a64d4f4",
       "listedMembers": [
         "codex",
         "opencode"
@@ -484,7 +484,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "README.md",
-      "unitHash": "e601ca1dc81c81af7513216c2006a51df5e5236cff559ef029e4f2ae8a218101",
+      "unitHash": "d09ae0e579ad674f9046e30c5765ec26ca9e9824d7c00cd2da3d1923b36db938",
       "listedMembers": [
         "codex",
         "opencode"
