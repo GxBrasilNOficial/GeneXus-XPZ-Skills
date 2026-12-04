@@ -375,6 +375,7 @@ try {
     catch {
         $failed7 = $true
         Assert-True 'skill sem SKILL.md em -Skills: lanca BLOCK' ([string]$_.Exception.Message -match 'SKILL\.md ausente')
+        Assert-True 'skill sem SKILL.md em -Skills: orienta instalar SEM marcar harnesses' ([string]$_.Exception.Message -match 'SEM marcar harnesses')
     }
     if (-not $failed7) {
         $script:cases++

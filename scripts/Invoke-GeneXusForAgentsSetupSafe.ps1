@@ -120,11 +120,11 @@ function Get-PreferredSkillPath {
     $root = Get-GeneXus4AgentsRoot
     $path = Join-Path $root ('payload\skills\' + $SkillName)
     if (-not (Test-Path -LiteralPath $path -PathType Container)) {
-        throw ("BLOCK: payload da skill '{0}' nao encontrado: {1}" -f $SkillName, $path)
+        throw ("BLOCK: payload da skill '{0}' nao encontrado: {1}. Oriente a instalar o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois." -f $SkillName, $path)
     }
     $skillMd = Join-Path $path 'SKILL.md'
     if (-not (Test-Path -LiteralPath $skillMd -PathType Leaf)) {
-        throw ("BLOCK: SKILL.md ausente no payload: {0}" -f $skillMd)
+        throw ("BLOCK: SKILL.md ausente no payload: {0}. Oriente a instalar o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois." -f $skillMd)
     }
     return (Get-Item -LiteralPath $path).FullName
 }
