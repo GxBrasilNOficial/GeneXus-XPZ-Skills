@@ -299,7 +299,8 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
   cria o vínculo ao payload, **mesmo quando a cópia difere**: as skills oficiais não
   são editadas por este projeto, e o payload é a referência. Os arquivos que diferem são
   calculados antes da remoção: a confirmação mostra a contagem e até cinco nomes; a lista
-  completa vai em `differences` no recibo, depois da remoção. Remoção definitiva, sem
+  completa vai em `differences` no recibo, depois da remoção. Uma única confirmação cobre
+  remoção e criação do vínculo: se for recusada, nada é removido. Remoção definitiva, sem
   Lixeira. Se a cópia tiver diferenças, o agente avisa o usuário antes de confirmar e
   resolve com ele na sessão o que fazer com as alterações (guardar fora da pasta ou
   descartar), porque o motor não as envia à Lixeira. Cópia idêntica à fonte segue sem

@@ -8,7 +8,8 @@
     Cobre replace de copia opaca, retarget de junction, matriz unica (.claude,
     .agents, .codex, .config/opencode, .gemini, .cursor, .grok, .copilot) para
     todas as skills do payload, expansiva (mesmo conjunto) e BLOCK quando o payload
-    esta ausente (mensagem orienta instalar SEM marcar harnesses).
+    esta ausente (mensagem orienta instalar SEM marcar harnesses); recusa da
+    confirmacao unica nao remove a copia; payload sem SKILL.md bloqueia antes da remocao.
 #>
 
 [CmdletBinding()]
@@ -280,6 +281,72 @@ finally {
     $env:LOCALAPPDATA = $originalLocal
     $env:PATH = $originalPath
     foreach ($p in @($fakeProfile3, $fakeLocal3)) { Remove-TempDir -Path $p }
+}
+
+# Caso: recusa da confirmacao unica (-WhatIf) nao remove a copia nem cria vinculo
+$fakeProfile5 = New-TempDir
+$fakeLocal5 = New-TempDir
+try {
+    $env:USERPROFILE = $fakeProfile5
+    $env:LOCALAPPDATA = $fakeLocal5
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $payloadNexa5 = Join-Path $fakeLocal5 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $payloadNexa5 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $payloadNexa5 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    $copy5 = Join-Path $fakeProfile5 '.claude\skills\nexa'
+    New-Item -ItemType Directory -Path $copy5 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $copy5 'SKILL.md') -Value "# copia`n" -Encoding utf8
+    $json5 = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -WhatIf 2>$null | Out-String
+    $report5 = $json5 | ConvertFrom-Json
+    $link5 = @($report5.links | Where-Object { [string]$_.path -eq $copy5 })
+    Assert-Equal 'recusa: acao skipped' 'skipped' ([string]$link5[0].action)
+    Assert-True 'recusa: copia opaca preservada (sem link)' (
+        (Test-Path -LiteralPath (Join-Path $copy5 'SKILL.md')) -and
+        [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath $copy5 -Force).LinkType)
+    )
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $originalPath
+    foreach ($p in @($fakeProfile5, $fakeLocal5)) { Remove-TempDir -Path $p }
+}
+
+# Caso: payload sem SKILL.md -> BLOCK antes de qualquer remocao (copia preservada)
+$fakeProfile6 = New-TempDir
+$fakeLocal6 = New-TempDir
+try {
+    $env:USERPROFILE = $fakeProfile6
+    $env:LOCALAPPDATA = $fakeLocal6
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $payloadNexa6 = Join-Path $fakeLocal6 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $payloadNexa6 -Force | Out-Null
+    $copy6 = Join-Path $fakeProfile6 '.claude\skills\nexa'
+    New-Item -ItemType Directory -Path $copy6 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $copy6 'SKILL.md') -Value "# copia`n" -Encoding utf8
+    $failed6 = $false
+    try {
+        & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -Confirm:$false | Out-Null
+    }
+    catch {
+        $failed6 = $true
+        Assert-True 'payload sem SKILL.md: lanca BLOCK' ([string]$_.Exception.Message -match 'SKILL\.md ausente')
+    }
+    if (-not $failed6) {
+        $script:cases++
+        $script:failures++
+        Write-Output 'FAIL: payload sem SKILL.md deveria falhar'
+    }
+    Assert-True 'payload sem SKILL.md: copia intacta (sem link)' (
+        (Test-Path -LiteralPath (Join-Path $copy6 'SKILL.md')) -and
+        [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath $copy6 -Force).LinkType)
+    )
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $originalPath
+    foreach ($p in @($fakeProfile6, $fakeLocal6)) { Remove-TempDir -Path $p }
 }
 
 Write-Output '---'

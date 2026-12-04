@@ -225,6 +225,7 @@ function New-SkillLinkToPreferred {
     $action = 'create'
     $linkTypeUsed = ''
     $copyDifferences = @()
+    $prompt = ("Criar vinculo -> {0}" -f $PreferredPath)
     if (Test-Path -LiteralPath $LinkPath) {
         $item = Get-Item -LiteralPath $LinkPath -Force
         if ($item.LinkType) {
@@ -235,16 +236,8 @@ function New-SkillLinkToPreferred {
                     target = $PreferredPath; error = ''
                 }
             }
-            if ($PSCmdlet.ShouldProcess($LinkPath, 'Remover vinculo desatualizado')) {
-                Remove-Item -LiteralPath $LinkPath -Force
-                $action = 'retarget'
-            }
-            else {
-                return [ordered]@{
-                    path = $LinkPath; action = 'skipped'; linkType = [string]$item.LinkType
-                    target = $current; error = 'ShouldProcess recusou remocao do vinculo'
-                }
-            }
+            $action = 'retarget'
+            $prompt = ("Trocar vinculo desatualizado e criar vinculo -> {0}" -f $PreferredPath)
         }
         else {
             # Pasta real (copia opaca). Nunca seguir para dentro do payload.
@@ -255,23 +248,23 @@ function New-SkillLinkToPreferred {
             # Skills oficiais nao sao editadas por este projeto: a copia e substituida pelo vinculo ao
             # payload, mesmo quando difere. Os arquivos que diferem sao calculados antes da remocao e vao no recibo (differences) depois dela.
             $copyDifferences = @(Get-DirectoryTreeDifferences -Left $full -Right $PreferredPath)
-            if ($PSCmdlet.ShouldProcess($LinkPath, ("Remover copia e vincular ao payload ({0} arquivo(s) diferente(s): {1})" -f $copyDifferences.Count, (($copyDifferences | Select-Object -First 5) -join ', ')))) {
-                Remove-Item -LiteralPath $LinkPath -Recurse -Force
-                $action = 'replace-copy'
-            }
-            else {
-                return [ordered]@{
-                    path = $LinkPath; action = 'skipped'; linkType = 'Directory'
-                    target = $full; error = 'ShouldProcess recusou remocao da copia opaca'
-                }
-            }
+            $action = 'replace-copy'
+            $prompt = ("Remover copia e criar vinculo -> {0} ({1} arquivo(s) diferente(s): {2})" -f $PreferredPath, $copyDifferences.Count, (($copyDifferences | Select-Object -First 5) -join ', '))
         }
     }
 
-    if (-not $PSCmdlet.ShouldProcess($LinkPath, ("Criar vinculo -> {0}" -f $PreferredPath))) {
+    # Uma unica confirmacao cobre remocao e criacao: recusar nao deixa a pasta sem vinculo.
+    if (-not $PSCmdlet.ShouldProcess($LinkPath, $prompt)) {
         return [ordered]@{
-            path = $LinkPath; action = 'skipped'; linkType = ''; target = ''; error = 'ShouldProcess recusou criacao'
+            path = $LinkPath; action = 'skipped'; linkType = ''; target = ''; error = 'ShouldProcess recusou a operacao'
         }
+    }
+
+    if ($action -eq 'retarget') {
+        Remove-Item -LiteralPath $LinkPath -Force
+    }
+    elseif ($action -eq 'replace-copy') {
+        Remove-Item -LiteralPath $LinkPath -Recurse -Force
     }
 
     try {
