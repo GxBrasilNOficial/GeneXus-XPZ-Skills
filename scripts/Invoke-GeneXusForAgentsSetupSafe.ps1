@@ -343,9 +343,15 @@ else {
     }
 }
 
+# Valida todas as skills antes de qualquer remocao: uma skill invalida nao deixa outra ja substituida.
+$preferredBySkill = @{}
+foreach ($skill in @($Skills)) {
+    $preferredBySkill[$skill] = Get-PreferredSkillPath -SkillName $skill
+}
+
 $linkResults = [System.Collections.Generic.List[object]]::new()
 foreach ($skill in @($Skills)) {
-    $preferred = Get-PreferredSkillPath -SkillName $skill
+    $preferred = [string]$preferredBySkill[$skill]
     $destRels = Get-SkillLinkDestinationRels -SkillName $skill -StrategyName $Strategy
     foreach ($rel in $destRels) {
         $linkPath = Join-Path $profileRoot (Join-Path $rel $skill)

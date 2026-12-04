@@ -349,6 +349,45 @@ finally {
     foreach ($p in @($fakeProfile6, $fakeLocal6)) { Remove-TempDir -Path $p }
 }
 
+# Caso: -Skills com uma skill valida antes de uma sem SKILL.md -> BLOCK antes de remover a copia da valida
+$fakeProfile7 = New-TempDir
+$fakeLocal7 = New-TempDir
+try {
+    $env:USERPROFILE = $fakeProfile7
+    $env:LOCALAPPDATA = $fakeLocal7
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $payloadNexa7 = Join-Path $fakeLocal7 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    $payloadSemSkill7 = Join-Path $fakeLocal7 'Programs\GeneXus\GeneXus4Agents\payload\skills\semskill'
+    New-Item -ItemType Directory -Path $payloadNexa7, $payloadSemSkill7 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $payloadNexa7 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    $copy7 = Join-Path $fakeProfile7 '.claude\skills\nexa'
+    New-Item -ItemType Directory -Path $copy7 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $copy7 'SKILL.md') -Value "# copia`n" -Encoding utf8
+    $failed7 = $false
+    try {
+        & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa, semskill -AsJson -Confirm:$false | Out-Null
+    }
+    catch {
+        $failed7 = $true
+        Assert-True 'skill sem SKILL.md em -Skills: lanca BLOCK' ([string]$_.Exception.Message -match 'SKILL\.md ausente')
+    }
+    if (-not $failed7) {
+        $script:cases++
+        $script:failures++
+        Write-Output 'FAIL: skill sem SKILL.md em -Skills deveria falhar'
+    }
+    Assert-True 'skill valida antes da invalida: copia intacta (sem link)' (
+        (Test-Path -LiteralPath (Join-Path $copy7 'SKILL.md')) -and
+        [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath $copy7 -Force).LinkType)
+    )
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $originalPath
+    foreach ($p in @($fakeProfile7, $fakeLocal7)) { Remove-TempDir -Path $p }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)
