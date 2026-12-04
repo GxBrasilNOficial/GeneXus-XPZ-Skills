@@ -68,7 +68,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "999-ideias-pendentes.md",
-      "unitHash": "37f10e9dd740d0c8097c1ed8ca273e7efb18e8577bcab7bd7b5b45b18ed2f3c5",
+      "unitHash": "45e0726e2e3bcb95b37b5affd562a69e52615893658f9744ae4b8ca01e768e6d",
       "listedMembers": [
         "antigravity",
         "gemini"
@@ -78,7 +78,7 @@
       "triagedAt": "2026-10-19",
       "triagedBy": "Codex, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "- A entrada «Registro de backend novo na `xpz-llm-delegate`» (invariante dos mapas + nota de `$ContentionKeys`). O destino operacional do Gemini CLI (#5) nesta máquina foi descartado em `998-ideias-descartadas-e-porque.m…"
+      "excerpt": "- A entrada «Registro de backend novo na `xpz-llm-delegate`» (resolvida em 2026-08-19; ver `historico/IdeiasImplementadas_202608.md`); resta o invariante dos mapas e a nota de `$ContentionKeys`. O destino operacional do Gemini CLI (#5) nesta máquina foi descartado em `998-ideias-descartadas-e-porque.m…"
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
@@ -1116,16 +1116,8 @@
       "reason": "A linha lista as ferramentas que a auditoria de registro cobre: sete ferramentas do registro XPZ (Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok e Copilot), e, para as skills oficiais do GeneXus for Agents, os destinos Grok e Copilot. Não é o conjunto de backends de delegação e não afirma completude. Gemini fica de fora porque o harness de skills é o Antigravity, em ~/.gemini/config/skills (Test-XpzSkillsRegistration.ps1, toolDefs).",
       "triagedAt": "2026-12-03",
       "triagedBy": "Claude Code, com autorização do usuário",
-      "kind": "live-contract",
-      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok e Copilot: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)",
-      "canonicalMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "copilot",
-        "gemini",
-        "opencode"
-      ]
+      "kind": "closed",
+      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok e Copilot: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)"
     }
   ]
 }

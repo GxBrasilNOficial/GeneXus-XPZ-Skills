@@ -37,7 +37,7 @@
       - Payload ausente → EXTERNAL_SKILLS_GAPS; o agente orienta a instalar o GeneXus
         for Agents SEM marcar harnesses (a skill de setup ajusta os vinculos depois).
       - Destinos GX: Claude Code, Codex (.agents e .codex), OpenCode, Antigravity,
-        Cursor (.cursor), Grok (.grok e .cursor) e Copilot (.copilot).
+        Cursor (.cursor), Grok (.grok) e Copilot (.copilot).
       - Copia opaca (Directory) ou link para alvo != preferida → EXTERNAL_SKILLS_GAPS.
       - Marcadores .skill-managed-<skill> (quando existirem) sao
         evidencia corroborante exposta no recibo; nao substituem a classificacao.
@@ -402,10 +402,11 @@ $toolDefs = @(
 )
 
 # Destinos das skills oficiais GX (inclui Grok e Copilot; nao muda o inventario XPZ acima).
-# Grok Build e o Cursor renomeado: le .grok e .cursor. Copilot le .copilot.
+# Grok Build le .grok (ferramenta independente do Cursor; .cursor e o nativo do Cursor, nao do Grok).
+# Copilot le .copilot.
 $gxToolDefs = @(
     @($toolDefs | Where-Object { $_.Name -notin @('Grok', 'Copilot') })
-    [ordered]@{ Name = 'Grok'; Native = @('.grok\skills', '.cursor\skills'); Compat = @() },
+    [ordered]@{ Name = 'Grok'; Native = @('.grok\skills'); Compat = @() },
     [ordered]@{ Name = 'Copilot'; Native = @('.copilot\skills'); Compat = @() }
 )
 

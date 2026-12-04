@@ -586,7 +586,7 @@ Regra derivada: **não introduzir contagem de backends/adapters em prosa; referi
 **Relacionado:**
 - `scripts/Test-PrePushGateEnumerationParity.ps1` (padrão a espelhar)
 - `scripts/Test-PrePushNewTokenPropagation.ps1` (o gate cego a este caso)
-- A entrada «Registro de backend novo na `xpz-llm-delegate`» (invariante dos mapas + nota de `$ContentionKeys`). O destino operacional do Gemini CLI (#5) nesta máquina foi descartado em `998-ideias-descartadas-e-porque.md` (família `google` via Antigravity). Isso **não** é gap da skill ainda listar o #5 no inventário.
+- A entrada «Registro de backend novo na `xpz-llm-delegate`» (resolvida em 2026-08-19; ver [historico/IdeiasImplementadas_202608.md](historico/IdeiasImplementadas_202608.md)); resta o invariante dos mapas e a nota de `$ContentionKeys`. O destino operacional do Gemini CLI (#5) nesta máquina foi descartado em `998-ideias-descartadas-e-porque.md` (família `google` via Antigravity). Isso **não** é gap da skill ainda listar o #5 no inventário.
 
 ## Marcadores `backend-parity: ignore` sobre contrato vivo — decisão de triagem ou reescrita — 2026-11-16
 
@@ -1084,9 +1084,9 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 
 **Origem:** triagem humana na pré-push reforçada do Open API Builder (gap G4 do Claude semantic-only, 2026-08-28); usuário pediu anotar no `999` após confirmar que as entradas do dia não cobriam o caso.
 
-## Extrair `Find-GitExecutable` compartilhado (cópia triplicada nos motores de skills-setup / nexa)
+## Extrair `Find-GitExecutable` compartilhado (hoje uma única cópia, em `Initialize-XpzSkillsRepoGit.ps1`)
 
-- **Importância** — baixa/média (hoje as três cópias coincidem; divergência futura entre bootstrap e auditoria produziria veredito diferente sem gate mecânico detectar).
+- **Importância** — baixa/média (hoje há uma única cópia; se uma segunda surgir e divergir, o veredito de bootstrap e de auditoria pode diferir sem gate mecânico detectar).
 - **Maturidade** — ideia (não refatorar na frente corrente; registrar e extrair em sessão dedicada).
 
 **Revisão em 2026-12-03:** a entrada foi descartada no 998 pelo commit `fac5667`, sem decisão registrada, e foi restaurada como pendência. Constatação técnica: hoje só resta uma cópia de `Find-GitExecutable`, em `scripts/Initialize-XpzSkillsRepoGit.ps1`. Faltam mais estudos antes de confirmar a necessidade de extrair o helper.

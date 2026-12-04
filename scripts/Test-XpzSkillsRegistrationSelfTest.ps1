@@ -269,6 +269,110 @@ finally {
     }
 }
 
+# Caso isolado: Grok nativo em ~/.grok/skills, sem Cursor → Grok OK e REGISTRATION_OK
+# (Grok e Cursor sao independentes: a ausencia de um nao gera erro no outro)
+$grokRepo = New-TempDir
+$grokProfile = New-TempDir
+$grokLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $grokLocal
+    New-FakeSkill -SkillRepoRoot $grokRepo -Name 'skill-only' | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $grokProfile '.grok') -Force | Out-Null
+    New-Junction -LinkDir (Join-Path $grokProfile '.grok\skills') -Name 'skill-only' -Target (Join-Path $grokRepo 'skill-only')
+
+    $env:USERPROFILE = $grokProfile
+    $grokJson = & $scriptUnderTest -RepoRoot $grokRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $grokReport = $grokJson | ConvertFrom-Json
+
+    Assert-Equal 'grok nativo: Grok OK' 'OK' (Get-SkillStatus -Report $grokReport -Tool 'Grok' -Skill 'skill-only')
+    Assert-Equal 'grok nativo: Cursor nao instalado nao e gap' 'REGISTRATION_OK' ([string]$grokReport.overall)
+}
+finally {
+    $env:PATH = $originalPath
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($grokProfile, $grokRepo, $grokLocal)) {
+        if (Test-Path -LiteralPath $p) {
+            Get-ChildItem -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue |
+                ForEach-Object { try { $_.Attributes = 'Normal' } catch { } }
+            Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# Caso isolado: Cursor com vinculo nativo, sem ~/.grok → Cursor OK, Grok nao instalado e REGISTRATION_OK
+# (~/.cursor/skills nao instala nem satisfaz Grok)
+$cursorOnlyRepo = New-TempDir
+$cursorOnlyProfile = New-TempDir
+$cursorOnlyLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $cursorOnlyLocal
+    New-FakeSkill -SkillRepoRoot $cursorOnlyRepo -Name 'skill-only' | Out-Null
+    New-Junction -LinkDir (Join-Path $cursorOnlyProfile '.cursor\skills') -Name 'skill-only' -Target (Join-Path $cursorOnlyRepo 'skill-only')
+    Set-Content -LiteralPath (Join-Path $cursorOnlyProfile '.cursor\mcp.json') -Value '{}' -Encoding utf8
+
+    $env:USERPROFILE = $cursorOnlyProfile
+    $cursorOnlyJson = & $scriptUnderTest -RepoRoot $cursorOnlyRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $cursorOnlyReport = $cursorOnlyJson | ConvertFrom-Json
+
+    $grokTool = $cursorOnlyReport.tools | Where-Object { $_.name -eq 'Grok' }
+    Assert-Equal 'cursor sem grok: Cursor OK' 'OK' (Get-SkillStatus -Report $cursorOnlyReport -Tool 'Cursor' -Skill 'skill-only')
+    Assert-Equal 'cursor sem grok: Grok nao instalado' 'False' ([string]$grokTool.installed)
+    Assert-Equal 'cursor sem grok: overall OK' 'REGISTRATION_OK' ([string]$cursorOnlyReport.overall)
+}
+finally {
+    $env:PATH = $originalPath
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($cursorOnlyProfile, $cursorOnlyRepo, $cursorOnlyLocal)) {
+        if (Test-Path -LiteralPath $p) {
+            Get-ChildItem -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue |
+                ForEach-Object { try { $_.Attributes = 'Normal' } catch { } }
+            Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# Caso isolado: Copilot instalado (~/.copilot) sem vinculo nativo → ausente; vinculo de skill de setup
+# em ~/.copilot/skills → orfao (varredura inclui .copilot\skills)
+$copRepo = New-TempDir
+$copProfile = New-TempDir
+$copLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $copLocal
+    New-FakeSkill -SkillRepoRoot $copRepo -Name 'skill-only' | Out-Null
+    $setupTarget = New-FakeSkill -SkillRepoRoot $copRepo -Name 'xpz-skills-setup'
+    New-Item -ItemType Directory -Path (Join-Path $copProfile '.copilot') -Force | Out-Null
+    New-Junction -LinkDir (Join-Path $copProfile '.copilot\skills') -Name 'xpz-skills-setup' -Target $setupTarget
+
+    $env:USERPROFILE = $copProfile
+    $copJson = & $scriptUnderTest -RepoRoot $copRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $copReport = $copJson | ConvertFrom-Json
+
+    $copOrphans = @($copReport.orphans | Where-Object { $_.name -eq 'xpz-skills-setup' -and $_.dir -like '*\.copilot\skills' })
+    Assert-Equal 'copilot: skill-only ausente' 'ausente' (Get-SkillStatus -Report $copReport -Tool 'Copilot' -Skill 'skill-only')
+    Assert-Equal 'copilot: setup em .copilot\skills e orfao' '1' ([string]$copOrphans.Count)
+    Assert-Equal 'copilot: overall GAPS' 'REGISTRATION_GAPS' ([string]$copReport.overall)
+}
+finally {
+    $env:PATH = $originalPath
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($copProfile, $copRepo, $copLocal)) {
+        if (Test-Path -LiteralPath $p) {
+            Get-ChildItem -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue |
+                ForEach-Object { try { $_.Attributes = 'Normal' } catch { } }
+            Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 # Casos isolados: reviewer-ro GLOBAL do OpenCode (opencodeReviewerRo), com opencode.jsonc SINTETICO
 # num perfil falso. Uma skill com vinculo nativo do OpenCode deixa o overall dependente so do reviewer-ro.
 $rroRepo = New-TempDir

@@ -136,8 +136,8 @@ Gap encadeado, achado na passada seguinte da mesma pré-push: com o watcher enxe
 
 ## Tier `primary`/`backup` na lista de revisores preferidos — eixo implementado em 2026-07-10 (movido do 999)
 
-**Status 2026-07-10:** eixo `primary`/`backup` implementado como schema v2 com titulares ordenados por `rank` e `fallbackChain[]` ordenado `0..N` por titular, com recibo auditável (`skippedAfterSuccess`, `skippedByPolicy`, `notAttempted`, `countsForDiversity=false`) e bloqueio de `insufficientDiversityAfterFallback`. A entrada permanece aqui só pelos resíduos: decisões de escopo do painel (`scopeDecision`/`defaultScope`) e single-flight fora da `fallbackChain`.
+**Status 2026-07-10:** eixo `primary`/`backup` implementado como schema v2 com titulares ordenados por `rank` e `fallbackChain[]` ordenado `0..N` por titular, com recibo auditável (`skippedAfterSuccess`, `skippedByPolicy`, `notAttempted`, `countsForDiversity=false`) e bloqueio de `insufficientDiversityAfterFallback`. Os resíduos permanecem no 999: decisões de escopo do painel (`scopeDecision`/`defaultScope`) e single-flight fora da `fallbackChain`.
 
 ### Rastreabilidade
 
-- `7b656f410` — commit que gravou este texto no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Os resíduos (escopo do painel e single-flight) permanecem no 999.
+- Commit material não identificado: texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Os resíduos (escopo do painel e single-flight) permanecem no 999.

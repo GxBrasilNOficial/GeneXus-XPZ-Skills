@@ -18,8 +18,7 @@ de um novo usuário.
 
 ## GUIDELINE
 
-- Inventariar as subpastas com `SKILL.md` na raiz do repositório, exceto as duas skills de setup (`xpz-skills-setup` e `xpz-mcp-integrations-setup`, ver a nota sobre o inventário mais abaixo) — essas são
-  as skills gerenciáveis por esta skill
+- Inventariar as subpastas com `SKILL.md` na raiz do repositório, exceto as duas skills de setup (`xpz-skills-setup` e `xpz-mcp-integrations-setup`, ver a nota sobre o inventário mais abaixo). As demais são as skills gerenciáveis por esta skill
 - Para cada ferramenta, verificar se o diretório global de skills existe antes de
   tentar registrar qualquer coisa
 - Detectar quais ferramentas estão instaladas na máquina — não assumir que todas
@@ -48,7 +47,7 @@ de um novo usuário.
   GeneXus for Agents; o instalador oficial que copia skills para os diretórios
   das ferramentas é detectado como `copia_opaca` (ver
   `## GENEXUS FOR AGENTS — CÓPIAS OPACAS`)
-- Não instalar as ferramentas de agente (Codex, Claude Code, Cursor, OpenCode, Antigravity) —
+- Não instalar as ferramentas de agente (Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok, Copilot) —
   apenas gerenciar o registro das skills dentro delas. **Exceção:** o `git` é
   pré-requisito de versionamento (não é ferramenta de agente) e **pode ser
   instalado** por esta skill quando ausente, pois sem ele a pasta baixada como
@@ -290,8 +289,8 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
 - **Destinos (mesmo conjunto para todas as skills GX):** `~/.claude/skills`,
   `~/.agents/skills`, `~/.codex/skills`, `~/.config/opencode/skills`,
   `~/.gemini/config/skills`, `~/.cursor/skills`, `~/.grok/skills` e `~/.copilot/skills`.
-  Codex lê `~/.agents/skills` e `~/.codex/skills`. Grok Build é o Cursor renomeado e lê
-  `~/.grok/skills` e `~/.cursor/skills`.
+  Codex lê `~/.agents/skills` e `~/.codex/skills`. Grok Build lê `~/.grok/skills`. O
+  `~/.cursor/skills` é destino do Cursor: não conta como sinal nem como nativo do Grok.
 - **Regra:** cada destino recebe junction ou symlink para o payload, nunca cópia. Cópia
   real onde deveria haver vínculo é `copia_opaca` (gap). O reparo remove a cópia e
   cria o vínculo ao payload, **mesmo quando a cópia difere**: as skills oficiais não
@@ -408,7 +407,7 @@ Use esta skill para:
   (passo 10 do `WORKFLOW`)
 
 Do NOT use this skill para:
-- Instalar Codex, Claude Code, Cursor, OpenCode ou Antigravity na máquina
+- Instalar Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok ou Copilot na máquina
 - Instalar, auditar ou remover MCP externo de terceiros (use `xpz-mcp-integrations-setup`; esta skill só mantém o MCP interno do Cursor)
 - Registrar skills de outros repositórios **além das oficiais do GeneXus for Agents**
   (payload). Essas são exceção gerenciada — ver a seção correspondente

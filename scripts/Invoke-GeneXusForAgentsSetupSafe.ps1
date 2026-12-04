@@ -159,7 +159,7 @@ function Get-SkillLinkDestinationRels {
     )
 
     # Mesmo conjunto nas duas estrategias (ver .PARAMETER Strategy). Codex le .agents e .codex.
-    # Grok Build (Cursor renomeado) le .grok e .cursor; .cursor e nativo do Cursor (obrigatorio).
+    # Grok Build le .grok. .cursor e nativo do Cursor (obrigatorio) e recebe o vinculo por ele, nao pelo Grok.
     $rels = [System.Collections.Generic.List[string]]::new()
     [void]$rels.Add('.claude\skills')
     [void]$rels.Add('.agents\skills')

@@ -13,4 +13,4 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 
 ### Rastreabilidade
 
-- `b1370c3` — commit que gravou a regra de retirada no topo do 999 e no AGENTS.md. Entrada movida do 999 em 2026-12-03, quando a regra passou a valer.
+- `b1370c3` (`Grava regra de retirada de pendências no topo do 999 e aponta no AGENTS`) — commit material que gravou a regra de retirada no topo do 999 e no AGENTS.md. Entrada movida do 999 em 2026-12-03, quando a regra passou a valer.

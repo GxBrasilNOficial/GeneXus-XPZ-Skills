@@ -878,7 +878,7 @@ Plano **convergido/congelado por revisão por pares** Fase 2 (6 rodadas, manuscr
 
 ### Rastreabilidade
 
-- `50dec20e9` — texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. O catálogo e os demais resíduos permanecem no 999.
+- Commit material não identificado: texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. O catálogo e os demais resíduos permanecem no 999.
 
 ## Mensagem acionável uniforme de "frente não aberta" nos demais scripts que recebem `-FrontFolder` — caminho mínimo aplicado em 2026-06-13
 
