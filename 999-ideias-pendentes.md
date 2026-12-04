@@ -30,8 +30,6 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Direção (D2 e D3 do plano do lote 1).** Aceite com campo persistente no metadata e leitura diferencial por hash de arquivo: a sessão registra, por wrapper, o hash do wrapper e do molde lidos; o motor de gravação recusa quando o recibo falta ou não cobre todos os wrappers locais, e a sessão seguinte relê só o que mudou. Limite honesto: o recibo prova cobertura declarada por arquivo, não a qualidade da leitura.
 
-**Carona para a mesma rodada: linha do wrapper no molde de `AGENTS.md`.** `xpz-kb-parallel-setup/examples/AGENTS.md.example` ainda descreve `Set-<NomeKb>KbSetupAuditTimestamp.ps1` como antes do lote 1, sem `-ExpectedSignatureHash` obrigatório; pastas que copiaram o molde herdaram a lacuna (apontada em campo na FabricaBrasil, 2026-11-30). Impacto baixo, porque a chamada sem hash é bloqueada sem gravar. Corrigir essa linha junto com a mudança de contrato do lote 2, porque `examples/*` entra na assinatura e uma correção isolada forçaria uma reauditoria a mais.
-
 **Gatilho.** Próxima frente na skill de setup, ou nova ocorrência de gravação sem 8.h.
 
 **Relacionado.** `xpz-kb-parallel-setup/SKILL.md` (8.h, passo 34, bloco do handoff), `scripts/Set-XpzSetupAuditTimestamp.ps1`, `scripts/Test-XpzSetupFreshness.ps1`.

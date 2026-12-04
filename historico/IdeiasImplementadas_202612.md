@@ -14,3 +14,14 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 ### Rastreabilidade
 
 - `b1370c3` (`Grava regra de retirada de pendências no topo do 999 e aponta no AGENTS`) — commit material que gravou a regra de retirada no topo do 999 e no AGENTS.md. Entrada movida do 999 em 2026-12-03, quando a regra passou a valer.
+
+## Carona para a mesma rodada — linha do wrapper no molde de `AGENTS.md` [RESOLVIDO em 2026-12-04]
+
+- **Importância** — baixa (a chamada sem o hash já era bloqueada e não gravava; o efeito era de orientação).
+- **Maturidade** — **resolvida** em 2026-12-04.
+
+**Resolução.** O molde `xpz-kb-parallel-setup/examples/AGENTS.md.example` passa a exigir `-ExpectedSignatureHash` (hash emitido pela auditoria) na linha do `Set-<NomeKb>KbSetupAuditTimestamp.ps1`. Pastas que copiaram o molde antes mantêm a linha antiga. Achado em campo na FabricaBrasil, em 2026-11-30, e registrado no lote 2 da skill de setup. A mudança do molde entra na assinatura do contrato, então pastas paralelas que tenham essa assinatura precisam reauditar; o usuário aceitou esse custo para resolver agora.
+
+### Rastreabilidade
+
+- `467d52b` — commit que alterou o molde e o CHANGELOG. Entrada movida do 999 (lote 2 da skill de setup) em 2026-12-04.
