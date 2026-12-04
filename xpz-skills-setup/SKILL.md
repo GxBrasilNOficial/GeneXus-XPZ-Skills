@@ -156,10 +156,10 @@ a classificação em Cursor é **coberta por compatibilidade** e isso **marca
 em `~/.codex/skills/` quanto em `~/.agents/skills/` apontando para a mesma pasta do
 repositório não duplica conteúdo em disco — são dois pontos de entrada redundantes.
 Útil quando se quer exposição explícita nos dois âmbitos USER do Codex; caso
-contrário, um único vínculo por skill na compacta basta (exceto Cursor, que exige
-o nativo em `~/.cursor/skills/`).
+contrário, um único vínculo por skill na compacta basta (exceto Cursor, Grok e Copilot,
+que exigem o nativo em `~/.cursor/skills/`, `~/.grok/skills/` e `~/.copilot/skills/`).
 
-Vantagem: menos symlinks/junctions para manter (exceto o nativo Cursor). Desvantagem:
+Vantagem: menos symlinks/junctions para manter (exceto os nativos de Cursor, Grok e Copilot). Desvantagem:
 desinstalar uma skill de uma única ferramenta sem afetar as demais exige a
 estratégia expansiva.
 
@@ -303,7 +303,7 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
   essa conversa. Lacuna de conteúdo
   numa skill oficial é coberta por anotação nas skills XPZ, nunca por edição da cópia.
 - **Auditoria:** `scripts/Test-XpzSkillsRegistration.ps1` classifica cada skill oficial
-  em cada destino instalado (`OK`, `ausente`, `copia_opaca`, `fonte_desatualizada`).
+  em cada destino instalado (`OK`, `ausente`, `copia_opaca`, `fonte_desatualizada`, `coberta_por_compatibilidade`, `quebrada`).
   `resolveAction=replace-with-junction-to-preferred` orienta o reparo.
 - **Reparo:** `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (ver abaixo). Por padrão
   repara todas as skills do payload; `-Skills` restringe.

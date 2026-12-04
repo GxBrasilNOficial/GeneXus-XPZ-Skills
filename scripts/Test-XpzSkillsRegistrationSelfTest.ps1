@@ -269,6 +269,36 @@ finally {
     }
 }
 
+# Caso isolado: payload do GeneXus for Agents presente, mas sem nenhuma skill com SKILL.md → EXTERNAL_SKILLS_GAPS
+$emptyPayloadRepo = New-TempDir
+$emptyPayloadProfile = New-TempDir
+$emptyPayloadLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $emptyPayloadLocal
+    New-Item -ItemType Directory -Path (Join-Path $emptyPayloadLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills') -Force | Out-Null
+    New-FakeSkill -SkillRepoRoot $emptyPayloadRepo -Name 'skill-only' | Out-Null
+
+    $env:USERPROFILE = $emptyPayloadProfile
+    $emptyPayloadJson = & $scriptUnderTest -RepoRoot $emptyPayloadRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $emptyPayloadReport = $emptyPayloadJson | ConvertFrom-Json
+
+    Assert-Equal 'payload vazio: externalOverall GAPS' 'EXTERNAL_SKILLS_GAPS' ([string]$emptyPayloadReport.externalOverall)
+}
+finally {
+    $env:PATH = $originalPath
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($emptyPayloadProfile, $emptyPayloadRepo, $emptyPayloadLocal)) {
+        if (Test-Path -LiteralPath $p) {
+            Get-ChildItem -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue |
+                ForEach-Object { try { $_.Attributes = 'Normal' } catch { } }
+            Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 # Caso isolado: Grok nativo em ~/.grok/skills, sem Cursor → Grok OK e REGISTRATION_OK
 # (Grok e Cursor sao independentes: a ausencia de um nao gera erro no outro)
 $grokRepo = New-TempDir

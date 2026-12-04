@@ -632,8 +632,9 @@ if ($gx4aPayloadPresent) {
 }
 
 $externalSkills = @()
-# Payload ausente e gap: o agente orienta a instalar o GeneXus for Agents sem marcar harnesses.
-$anyExtHasGap = (-not $gx4aPayloadPresent)
+# Payload ausente ou sem nenhuma skill com SKILL.md e gap: o agente orienta a instalar o GeneXus for Agents
+# sem marcar harnesses (o wrapper de reparo bloqueia no mesmo caso).
+$anyExtHasGap = (-not $gx4aPayloadPresent) -or ($externalSkillDefs.Count -eq 0)
 foreach ($ext in $externalSkillDefs) {
     $preferred = Resolve-GxPayloadSource -SkillName $ext.name
 
