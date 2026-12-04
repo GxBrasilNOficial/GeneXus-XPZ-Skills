@@ -33,55 +33,14 @@ function Get-ProfileRoot {
 
 
 function Test-ToolInstalled {
+    # Regra unica de ferramenta instalada (scripts/XpzToolDetectionSupport.ps1), a mesma da auditoria e do reparo.
     param(
         [Parameter(Mandatory = $true)]
         [ValidateSet('Codex', 'Claude', 'Cursor', 'OpenCode', 'Antigravity')]
         [string]$Tool
     )
-
-    $profileRoot = Get-ProfileRoot
-    switch ($Tool) {
-        'Codex' {
-            if (Get-Command codex -ErrorAction SilentlyContinue) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.codex\config.toml') -PathType Leaf) { return $true }
-            return $false
-        }
-        'Claude' {
-            if (Get-Command claude -ErrorAction SilentlyContinue) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.claude\settings.json') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.claude\CLAUDE.md') -PathType Leaf) { return $true }
-            return $false
-        }
-        'Cursor' {
-            if (Get-Command cursor -ErrorAction SilentlyContinue) { return $true }
-            $cursorRoot = Join-Path $profileRoot '.cursor'
-            if (-not (Test-Path -LiteralPath $cursorRoot -PathType Container)) { return $false }
-            $signals = @('mcp.json', 'skills-cursor', 'rules')
-            foreach ($name in $signals) {
-                if (Test-Path -LiteralPath (Join-Path $cursorRoot $name)) { return $true }
-            }
-            return $false
-        }
-        'OpenCode' {
-            if (Get-Command opencode -ErrorAction SilentlyContinue) { return $true }
-            $configDir = Join-Path $profileRoot '.config\opencode'
-            if (Test-Path -LiteralPath (Join-Path $configDir 'opencode.json') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $configDir 'opencode.jsonc') -PathType Leaf) { return $true }
-            return $false
-        }
-        'Antigravity' {
-            if (Test-UsableCliOnPath -Name 'agy') { return $true }
-            if (Test-UsableCliOnPath -Name 'antigravity') { return $true }
-            $geminiConfigDir = Join-Path $profileRoot '.gemini\config'
-            if (Test-Path -LiteralPath (Join-Path $geminiConfigDir 'config.json') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $geminiConfigDir 'AGENTS.md') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $geminiConfigDir 'GEMINI.md') -PathType Leaf) { return $true }
-            $geminiDir = Join-Path $profileRoot '.gemini'
-            if (Test-Path -LiteralPath (Join-Path $geminiDir 'AGENTS.md') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $geminiDir 'GEMINI.md') -PathType Leaf) { return $true }
-            return $false
-        }
-    }
+    $central = if ($Tool -eq 'Claude') { 'ClaudeCode' } else { $Tool }
+    return (Test-XpzToolInstalled -Tool $central -ProfileRoot (Get-ProfileRoot))
 }
 
 function Expand-UserPath {
