@@ -453,6 +453,29 @@ finally {
     foreach ($p in @($fakeProfile9, $fakeLocal9, $fakeBin9)) { Remove-TempDir -Path $p }
 }
 
+# Caso: .agents (compartilhado) e instalado por OpenCode, mesmo sem Codex
+$fakeProfile10 = New-TempDir
+$fakeLocal10 = New-TempDir
+try {
+    $env:USERPROFILE = $fakeProfile10
+    $env:LOCALAPPDATA = $fakeLocal10
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $payloadNexa10 = Join-Path $fakeLocal10 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $payloadNexa10 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $payloadNexa10 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    New-Item -ItemType Directory -Path (Join-Path $fakeProfile10 '.config\opencode') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeProfile10 '.config\opencode\opencode.json') -Value '{}' -Encoding utf8
+    $null = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -Confirm:$false | Out-String
+    Assert-True '.agents recebe vinculo quando so OpenCode esta instalado' (-not [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath (Join-Path $fakeProfile10 '.agents\skills\nexa') -Force).LinkType))
+    Assert-True 'Codex ausente (sem .codex) continua sem pasta' (-not (Test-Path -LiteralPath (Join-Path $fakeProfile10 '.codex')))
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $originalPath
+    foreach ($p in @($fakeProfile10, $fakeLocal10)) { Remove-TempDir -Path $p }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)

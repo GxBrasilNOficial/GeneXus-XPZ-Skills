@@ -81,12 +81,13 @@ function Test-XpzToolInstalled {
 }
 
 # Ferramenta dona de um destino de skills, pela pasta raiz (pai de skills). $null se nao mapeado.
+# .agents nao entra aqui: e destino compartilhado (ver Test-XpzSkillRelInstalled).
 function Get-XpzToolForSkillRel {
     param([Parameter(Mandatory = $true)][string]$Rel)
     $root = Split-Path -Parent $Rel
     switch -Regex ($root) {
         '^\.claude$'           { return 'ClaudeCode' }
-        '^\.(codex|agents)$'   { return 'Codex' }
+        '^\.codex$'            { return 'Codex' }
         '^\.config\\opencode$' { return 'OpenCode' }
         '^\.gemini\\config$'   { return 'Antigravity' }
         '^\.cursor$'           { return 'Cursor' }
@@ -94,4 +95,22 @@ function Get-XpzToolForSkillRel {
         '^\.copilot$'          { return 'Copilot' }
         default                { return $null }
     }
+}
+
+# Destino instalado: .agents e lido por Codex, OpenCode e Antigravity (xpz-skills-setup/SKILL.md, matriz de destinos);
+# qualquer uma delas instalada basta. Os demais destinos seguem a ferramenta dona.
+function Test-XpzSkillRelInstalled {
+    param(
+        [Parameter(Mandatory = $true)][string]$Rel,
+        [Parameter(Mandatory = $true)][string]$ProfileRoot
+    )
+    if ((Split-Path -Parent $Rel) -eq '.agents') {
+        foreach ($tool in @('Codex', 'OpenCode', 'Antigravity')) {
+            if (Test-XpzToolInstalled -Tool $tool -ProfileRoot $ProfileRoot) { return $true }
+        }
+        return $false
+    }
+    $owner = Get-XpzToolForSkillRel -Rel $Rel
+    if ($null -eq $owner) { return $false }
+    return (Test-XpzToolInstalled -Tool $owner -ProfileRoot $ProfileRoot)
 }

@@ -359,8 +359,7 @@ foreach ($skill in @($Skills)) {
     foreach ($rel in $destRels) {
         # So registra em ferramenta instalada, pela mesma regra da auditoria (XpzToolDetectionSupport.ps1).
         $toolRoot = Join-Path $profileRoot (Split-Path -Parent $rel)
-        $toolName = Get-XpzToolForSkillRel -Rel $rel
-        if ($null -eq $toolName -or -not (Test-XpzToolInstalled -Tool $toolName -ProfileRoot $profileRoot)) {
+        if (-not (Test-XpzSkillRelInstalled -Rel $rel -ProfileRoot $profileRoot)) {
             [void]$linkResults.Add([ordered]@{ path = $toolRoot; action = 'skipped-tool-absent'; linkType = ''; target = ''; error = ''; skill = $skill })
             continue
         }

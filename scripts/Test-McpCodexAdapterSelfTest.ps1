@@ -185,6 +185,23 @@ try {
     $loneMigrateResult = Update-McpCodexConfig -Path $loneMigrate -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action migrate
     Assert-True ($loneMigrateResult.status -eq 'entrada_em_conflito') "(lone-close-migrate) esperado entrada_em_conflito; obtido $($loneMigrateResult.status)"
     Assert-True ((Read-Text -Path $loneMigrate) -ceq $loneMigrateBefore) '(lone-close-migrate) arquivo intacto'
+    # 5e. Caso restrito sem Python: auditoria nao declara reparavel e o Install recusa sem gravar (mesma ordem).
+    $savedPathNoPy = $env:PATH
+    $env:PATH = $env:SystemRoot + '\System32'
+    try {
+        $noPyTarget = Join-Path $codexDir 'config.toml'
+        Copy-Item -LiteralPath (New-Fixture -Name 'markers-lone-close.toml') -Destination $noPyTarget -Force
+        $noPyBefore = Read-Text -Path $noPyTarget
+        $noPyState = Get-McpCodexState -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @()
+        Assert-True ($null -eq $noPyState.repair) "(lone-close-no-python) repair deveria ser nulo sem Python; obtido $($noPyState.repair)"
+        $noPyResult = Update-McpCodexConfig -Path $noPyTarget -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install
+        Assert-True ($noPyResult.status -eq 'python_indisponivel') "(lone-close-no-python-install) esperado python_indisponivel; obtido $($noPyResult.status)"
+        Assert-True ((Read-Text -Path $noPyTarget) -ceq $noPyBefore) '(lone-close-no-python-install) arquivo intacto'
+        Remove-Item -LiteralPath $noPyTarget -Force
+    }
+    finally {
+        $env:PATH = $savedPathNoPy
+    }
     # 5c. Auditoria do caso restrito: sinaliza repair=abertura-ausente sem gravar; o caso negativo nao recebe o sinal.
     $loneAuditTarget = Join-Path $codexDir 'config.toml'
     $loneAuditFixture = New-Fixture -Name 'markers-lone-close.toml'

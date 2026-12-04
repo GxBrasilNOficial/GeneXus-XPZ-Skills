@@ -200,7 +200,7 @@ do motor.
 
 Para qualquer pergunta sobre existencia, localizacao, impacto tecnico, dependentes,
 dependencias ou investigacao funcional curta sobre objetos desta KB, usar
-`xpz-index-triage`. O gate e o unico ponto de entrada para o indice:
+`xpz-index-triage`, inclusive a estrutura da KB (objetos, atributos, dependências e relações registrados); `nexa` responde só sintaxe e estrutura da linguagem GeneXus. O gate e o unico ponto de entrada para o indice:
 
 1. Verificar se `scripts/Test-<NomeKb>KbIndexGate.ps1` existe.
    - Se ausente: encerrar a consulta e oferecer atualizacao via
@@ -236,7 +236,7 @@ Decisoes tomadas pelo usuario em revisoes do setup. O agente consulta esta secao
 
 ## Regras GeneXus/XPZ
 
-- Em tarefas de modelagem, análise de objetos ou consulta de estrutura desta KB, usar a skill `nexa`, só para sintaxe e conhecimento: nesta pasta ela não executa o CLI `gx`, que opera a KB, e não cria nem altera arquivos. A escrita aqui é só XPZ/XML, pelas skills `xpz-*`.
+- Em tarefas de modelagem, análise de objetos ou dúvida de sintaxe e estrutura da linguagem GeneXus, usar a skill `nexa`, só para sintaxe e conhecimento: nesta pasta ela não executa o CLI `gx`, que opera a KB, e não cria nem altera arquivos. A escrita aqui é só XPZ/XML, pelas skills `xpz-*`.
 - Perguntas de existência, localização, impacto, dependentes ou dependências de objetos seguem a seção `Triagem Por Indice` (`xpz-index-triage`); não consultar a `nexa` antes.
 - Tarefas cobertas por skill `xpz-*` específica (import_file.xml, XML exportado, pacote de importação, ObjectsIdentityMapping, import, sync ou build via MSBuild) seguem apenas essa skill.
 - Em importacao headless via MSBuild (`Invoke-GeneXusXpzImport.ps1` do motor
