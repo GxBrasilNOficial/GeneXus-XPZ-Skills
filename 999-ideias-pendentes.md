@@ -1107,7 +1107,7 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **Origem:** gap G2 do Claude (semantic-only) na pré-push reforçada de 2026-08-28 (HEAD `b21c808`); triagem humana pediu anotar no `999` sem refatorar nesta frente.
 
-**Dívida de duplicação (2026-12-04).** `Test-UsableCliOnPath` foi centralizado em `scripts/XpzToolDetectionSupport.ps1`, usado pela auditoria, pelo reparo e pelos dois scripts de instrucionais globais. Continua pendente a extração de `Find-GitExecutable`. Além disso, `Test-ToolInstalled` dos instrucionais globais (`scripts/Install-CursorGlobalInstructionsMcp.ps1` e `scripts/Test-XpzGlobalInstructions.ps1`) ainda tem regra própria, diferente da auditoria; falta decidir se a diferença é intencional antes de centralizar.
+**Dívida de duplicação (2026-12-04).** Continua pendente a extração de `Find-GitExecutable`. A centralização de `Test-UsableCliOnPath` e da regra de `Test-ToolInstalled` dos instrucionais globais em `scripts/XpzToolDetectionSupport.ps1` já está feita e não é mais dívida.
 
 ## Confinar leitura do revisor opencode + liberar em `kb-sensitive`/pasta paralela (eixo de leitura — ADIADO)
 
