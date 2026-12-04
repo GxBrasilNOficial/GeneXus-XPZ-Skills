@@ -100,7 +100,7 @@ Wrappers esperados:
   `setup_contract_signature_*` em `kb-source-metadata.md` apos auditoria de setup
   bem-sucedida; usar na mesma sessao quando o freshness retornar `AUDIT_REQUIRED`
   por campo ausente, assinatura ausente ou assinatura defasada e a auditoria
-  completa + gate tiverem passado.
+  completa + gate tiverem passado. Exige `-ExpectedSignatureHash` com o hash emitido pela auditoria; sem ele a chamada e bloqueada e nada e gravado.
 - `Update-<NomeKb>KbFromXpz.ps1`: materializa XPZ/XML em `ObjetosDaKbEmXml`,
   atualiza **cirurgicamente** campos de materializacao em `kb-source-metadata.md`
   **quando nao estiver em `VerifyOnly`** (motor `Sync-GeneXusXpzToXml.ps1` via
