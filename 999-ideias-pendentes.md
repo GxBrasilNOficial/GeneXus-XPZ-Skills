@@ -1129,7 +1129,7 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **Origem.** Limpeza do 999 de 2026-12-03: a regra «nunca trocar o catch-all `"*": deny` por lista explícita de negações» aparecia só como nota de contexto, sem texto normativo no `SKILL.md`.
 
-**Escopo.** Acrescentar ao `SKILL.md`, junto da descrição do guard, a invariante de que o último catch-all `* / * / deny` é o que garante a contenção e não deve ser substituído por lista de negações. O ponteiro numérico `999:484` do `opencode-reviewer-ro-least-privilege-design.md` já foi trocado por referência ao histórico em 2026-12-03; nada a corrigir nesse ponto.
+**Escopo.** Acrescentar ao `SKILL.md`, junto da descrição do guard, a invariante de que o último catch-all `* / * / deny` é o que garante a contenção e não deve ser substituído por lista de negações.
 
 **Relacionado.** `xpz-llm-delegate/SKILL.md` (guard que valida o último catch-all); `.opencode/agent/reviewer-ro.md` (`"*": deny`); `opencode-reviewer-ro-least-privilege-design.md`; entrada «Confinar leitura do revisor opencode» acima.
 
