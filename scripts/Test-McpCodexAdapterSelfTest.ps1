@@ -179,6 +179,12 @@ try {
     $loneRemoveResult = Update-McpCodexConfig -Path $loneRemove -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action remove
     Assert-True ($loneRemoveResult.status -eq 'entrada_em_conflito') "(lone-close-remove) esperado entrada_em_conflito; obtido $($loneRemoveResult.status)"
     Assert-True ((Read-Text -Path $loneRemove) -ceq $loneRemoveBefore) '(lone-close-remove) arquivo intacto'
+    # 5b-migrate. Caso restrito com -Action migrate: recusa sem gravar (o reparo so roda em auto/install).
+    $loneMigrate = New-Fixture -Name 'markers-lone-close.toml'
+    $loneMigrateBefore = Read-Text -Path $loneMigrate
+    $loneMigrateResult = Update-McpCodexConfig -Path $loneMigrate -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action migrate
+    Assert-True ($loneMigrateResult.status -eq 'entrada_em_conflito') "(lone-close-migrate) esperado entrada_em_conflito; obtido $($loneMigrateResult.status)"
+    Assert-True ((Read-Text -Path $loneMigrate) -ceq $loneMigrateBefore) '(lone-close-migrate) arquivo intacto'
     # 5c. Auditoria do caso restrito: sinaliza repair=abertura-ausente sem gravar; o caso negativo nao recebe o sinal.
     $loneAuditTarget = Join-Path $codexDir 'config.toml'
     $loneAuditFixture = New-Fixture -Name 'markers-lone-close.toml'
