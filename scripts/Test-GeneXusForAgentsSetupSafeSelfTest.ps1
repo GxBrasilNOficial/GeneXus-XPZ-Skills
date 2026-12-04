@@ -421,6 +421,29 @@ finally {
     foreach ($p in @($fakeProfile8, $fakeLocal8)) { Remove-TempDir -Path $p }
 }
 
+# Caso: CLI da ferramenta no PATH sem pasta raiz -> ferramenta instalada: recebe o vinculo
+$fakeProfile9 = New-TempDir
+$fakeLocal9 = New-TempDir
+$fakeBin9 = New-TempDir
+try {
+    $env:USERPROFILE = $fakeProfile9
+    $env:LOCALAPPDATA = $fakeLocal9
+    Set-Content -LiteralPath (Join-Path $fakeBin9 'claude.cmd') -Value "@echo off`r`n" -Encoding ascii
+    $env:PATH = $fakeBin9 + ';' + ($env:SystemRoot + '\System32')
+    $payloadNexa9 = Join-Path $fakeLocal9 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $payloadNexa9 -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $payloadNexa9 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    $json9 = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -Confirm:$false | Out-String
+    Assert-True 'CLI no PATH sem pasta raiz: .claude recebe o vinculo' (-not [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath (Join-Path $fakeProfile9 '.claude\skills\nexa') -Force).LinkType))
+    Assert-True 'CLI no PATH: ferramenta sem CLI nem pasta (.codex) continua sem pasta' (-not (Test-Path -LiteralPath (Join-Path $fakeProfile9 '.codex')))
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $originalPath
+    foreach ($p in @($fakeProfile9, $fakeLocal9, $fakeBin9)) { Remove-TempDir -Path $p }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)
