@@ -1094,12 +1094,12 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 **Estado medido em 2026-08-28 (superado; ver a nota de revisão acima):** `Find-GitExecutable` estava **idêntico** em:
 
 1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
-2. `scripts/Initialize-NexaRepoGit.ps1`
+2. `scripts/Initialize-NexaRepoGit.ps1` (removido em 2026-12-03)
 3. `scripts/Test-XpzSkillsRegistration.ps1` (auditoria read-only passou a depender de git para bootstrap da `nexa`)
 
 Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%\Programs\Git\cmd`). O repositório já tem convenção de suporte compartilhado por dot-source (`*CliSupport.ps1`, `GeneXusObjectTypeCatalogSupport.ps1`, etc.).
 
-**Direção candidata (não implementar agora).** Extrair para um `GitExecutableSupport.ps1` (ou estender suporte existente), dot-source nos três consumidores, self-test de descoberta com fixture de paths. Avaliar se scoop/choco/portátil devem entrar no fallback — ortogonal à extração.
+**Direção candidata (não implementar agora).** Extrair para um `GitExecutableSupport.ps1` (ou estender suporte existente), dot-source nos consumidores que existirem (hoje só `Initialize-XpzSkillsRepoGit.ps1`), self-test de descoberta com fixture de paths. Avaliar se scoop/choco/portátil devem entrar no fallback — ortogonal à extração.
 
 **Não** misturar com hotfixes de self-test da auditoria nexa (PATH mínimo já tratado à parte).
 
