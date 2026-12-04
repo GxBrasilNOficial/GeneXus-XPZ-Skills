@@ -592,15 +592,18 @@ foreach ($ext in $externalSkillDefs) {
             }
             continue
         }
-        # Destinos nativos multiplos (ex.: .codex e .agents): reporta o pior estado entre eles, nao o primeiro OK.
+        # Destinos nativos multiplos (ex.: .codex e .agents): escolhe o pior estado DEPOIS da normalizacao, nao o primeiro OK.
         $nativeCls = @()
         foreach ($nr in @($def.Native)) {
             $nativeCls += ,(Get-SkillToolStatus -Skill $ext.name -ToolDef ([ordered]@{ Name = $def.Name; Native = @($nr); Compat = @() }) -ProfileRoot $profileRoot)
         }
         $cls = $null
-        foreach ($wanted in @('quebrada', 'OK')) {
-            $hit = @($nativeCls | Where-Object { $_.status -eq $wanted })
-            if ($hit.Count -gt 0) { $cls = $hit[0]; break }
+        foreach ($wanted in @('copia_opaca', 'fonte_desatualizada', 'quebrada', 'OK')) {
+            foreach ($cand in $nativeCls) {
+                $rf = Refine-ExternalToolStatus -Status $cand.status -LinkType $cand.linkType -Target $cand.target -PreferredPath $preferredPath
+                if ($rf.status -eq $wanted) { $cls = $cand; break }
+            }
+            if ($null -ne $cls) { break }
         }
         if ($null -eq $cls) { $cls = Get-SkillToolStatus -Skill $ext.name -ToolDef $def -ProfileRoot $profileRoot }
         $refined = Refine-ExternalToolStatus -Status $cls.status -LinkType $cls.linkType -Target $cls.target -PreferredPath $preferredPath

@@ -510,6 +510,55 @@ finally {
     }
 }
 
+# Caso: skill externa com destinos nativos multiplos (.codex e .agents) reporta o PIOR estado, nao o primeiro OK
+$wcRepo = New-TempDir
+$wcProfile = New-TempDir
+$wcLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $wcLocal
+    $wcPayload = Join-Path $wcLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills'
+    $wcSkillDir = New-FakeSkill -SkillRepoRoot $wcPayload -Name 'nexa'
+    $env:USERPROFILE = $wcProfile
+    New-Item -ItemType Directory -Path (Join-Path $wcProfile '.codex') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $wcProfile '.codex\config.toml') -Value '' -Encoding utf8
+    New-Junction -LinkDir (Join-Path $wcProfile '.codex\skills') -Name 'nexa' -Target $wcSkillDir
+    New-Item -ItemType Directory -Path (Join-Path $wcProfile '.agents\skills\nexa') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $wcProfile '.agents\skills\nexa\SKILL.md') -Value '# copia' -Encoding utf8
+    $wcJson = & $scriptUnderTest -RepoRoot $wcRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $wcReport = $wcJson | ConvertFrom-Json
+    Assert-Equal 'nativos multiplos: copia em .agents nao some atras do link valido em .codex' 'EXTERNAL_SKILLS_GAPS' ([string]$wcReport.externalOverall)
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    foreach ($p in @($wcRepo, $wcProfile, $wcLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# Caso: skill com nome invalido no payload vira gap na auditoria (o reparo ja bloqueia)
+$inRepo = New-TempDir
+$inProfile = New-TempDir
+$inLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $inLocal
+    $inPayload = Join-Path $inLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills'
+    $inOk = New-FakeSkill -SkillRepoRoot $inPayload -Name 'nexa'
+    New-FakeSkill -SkillRepoRoot $inPayload -Name 'Nome_Invalido' | Out-Null
+    $env:USERPROFILE = $inProfile
+    New-Junction -LinkDir (Join-Path $inProfile '.claude\skills') -Name 'nexa' -Target $inOk
+    $inJson = & $scriptUnderTest -RepoRoot $inRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $inReport = $inJson | ConvertFrom-Json
+    Assert-Equal 'nome invalido no payload: externalOverall GAPS' 'EXTERNAL_SKILLS_GAPS' ([string]$inReport.externalOverall)
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    foreach ($p in @($inRepo, $inProfile, $inLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)
