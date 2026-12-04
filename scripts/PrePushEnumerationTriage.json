@@ -68,17 +68,17 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "999-ideias-pendentes.md",
-      "unitHash": "45e0726e2e3bcb95b37b5affd562a69e52615893658f9744ae4b8ca01e768e6d",
+      "unitHash": "ae70589d181d8fce01eb23f666a98039bcbee327b4fdc462793e10ba93f4bcde",
       "listedMembers": [
         "antigravity",
         "gemini"
       ],
       "verdict": "non-gap",
       "reason": "A passagem registra uma decisão local sobre a família Gemini/Antigravity.",
-      "triagedAt": "2026-10-19",
-      "triagedBy": "Codex, com autorização do usuário",
+      "triagedAt": "2026-12-04",
+      "triagedBy": "Claude Haiku 5.5, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "- A entrada «Registro de backend novo na `xpz-llm-delegate`» (resolvida em 2026-08-19; ver `historico/IdeiasImplementadas_202608.md`); resta o invariante dos mapas e a nota de `$ContentionKeys`. O destino operacional do Gemini CLI (#5) nesta máquina foi descartado em `998-ideias-descartadas-e-porque.m…"
+      "excerpt": "- A entrada «Registro de backend novo na `xpz-llm-delegate`» (resolvida em 2026-08-19; ver [historico/IdeiasImplementadas_202608.md](historico/IdeiasImplementadas_202608.md)). O destino operacional do…"
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
