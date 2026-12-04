@@ -789,6 +789,9 @@ Write-Output ("Skills externas gerenciadas (payload GeneXus for Agents): {0}" -f
 if (-not $gx4aPayloadPresent) {
     Write-Output 'GX4A payload ausente: instale o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois.'
 }
+elseif ($externalSkillDefs.Count -eq 0) {
+    Write-Output 'GX4A payload presente, mas sem nenhuma skill com SKILL.md: reinstale o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois.'
+}
 foreach ($ext in $externalSkills) {
     Write-Output ("  [{0}] preferred={1} ({2} v={3}) | resolve={4}" -f `
             $ext.name, $ext.preferredKind, $ext.preferredPath, $ext.preferredVersion, $ext.resolveAction)

@@ -282,6 +282,9 @@ uma skill oficial nova no payload entra no escopo sem editar esta skill.
 - **Fonte única: o payload.** O From-Zip comunitário saiu do escopo desta skill em
   2026-12-02. O motor não compara versões com outra origem nem cria bootstrap git para
   skills GX.
+- **Payload presente, mas sem nenhuma skill com `SKILL.md`:** a auditoria marca
+  `EXTERNAL_SKILLS_GAPS` (como no payload ausente), e o reparo para com `BLOCK`. O agente
+  orienta a reinstalar o GeneXus for Agents **sem marcar harnesses**, como no caso ausente.
 - **Payload ausente:** o reparo para com `BLOCK` e a auditoria marca
   `EXTERNAL_SKILLS_GAPS` com `gx4aPayloadPresent=false`. O agente orienta o usuário a
   instalar o GeneXus for Agents **sem marcar harnesses**; esta skill ajusta os vínculos

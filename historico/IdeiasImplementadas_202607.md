@@ -140,4 +140,4 @@ Gap encadeado, achado na passada seguinte da mesma pré-push: com o watcher enxe
 
 ### Rastreabilidade
 
-- Commit material não identificado: texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Os resíduos (escopo do painel e single-flight) permanecem no 999.
+- Commit correspondente não verificado: texto gravado originalmente no `999-ideias-pendentes.md`; movido para este arquivo em 2026-12-03. Os resíduos (escopo do painel e single-flight) permanecem no 999.
