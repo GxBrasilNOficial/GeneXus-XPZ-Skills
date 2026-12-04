@@ -1104,7 +1104,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "330888c0a7bfd52e82195128fe0a2a6faa2e596c04c0afc6c08ddbb070752aeb",
+      "unitHash": "d14ff99cb639ac2916fc611315e802ea58e6e57463ff267cbbdd95db8f119610",
       "listedMembers": [
         "antigravity",
         "claude-code",
@@ -1117,7 +1117,7 @@
       "triagedAt": "2026-12-03",
       "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "live-contract",
-      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity e Grok: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)",
+      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)",
       "canonicalMembers": [
         "antigravity",
         "claude-code",
