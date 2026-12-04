@@ -1017,7 +1017,8 @@ Antes de perguntar, procurar no `AGENTS.md` local a seção `## Decisões de set
     - Se o texto instrui acionar `nexa` para "qualquer tarefa GeneXus" ou equivalente sem restringir a um tipo específico de tarefa: evidenciar ao usuário — "O `AGENTS.md` local instrui acionar `nexa` para qualquer tarefa GeneXus. Isso provoca carregamento desnecessario em tarefas já cobertas por skills `xpz-*` específicas (build, import/export, sync, leitura de XPZ), aumentando consumo de tokens sem beneficio operacional."
     - Oferecer correcao: substituir a regra irrestrita por uma versão com escopo delimitado — nexa para tarefas de modelagem, análise de objetos ou consulta de estrutura da KB; tarefas cobertas por skill `xpz-*` específica seguem apenas essa skill
     - Aguardar aprovacao explicita do usuário antes de alterar o `AGENTS.md`
-    - Se a regra de nexa já estiver explicitamente restrita a modelagem/analise de objetos e excluir tarefas `xpz-*`, declarar conforme sem propor alteracao
+    - Se a regra de nexa já estiver explicitamente restrita a modelagem/analise de objetos, excluir tarefas `xpz-*`, proibir chamar `gx` e gravar texto, e mandar perguntas de existência, localização, impacto ou dependências para a seção `Triagem Por Indice` antes de `nexa`, declarar conforme sem propor alteracao
+    - Se a regra restrita não proibir chamar `gx` ou gravar texto, ou não mandar essas perguntas para a `Triagem Por Indice` antes de `nexa`: evidenciar ao usuário a lacuna em relação ao molde (`examples/AGENTS.md.example`, bloco de `nexa`) e oferecer a correção pelo molde; aguardar aprovacao explicita antes de alterar o `AGENTS.md`
     - Esta verificacao aplica-se a qualquer pasta paralela com referencia a nexa no `AGENTS.md` local, independentemente de usar `KbIntelligence`
 
 8.g6 Auditoria de adocao do fluxo de importação via MSBuild (executar antes de 8.h):
