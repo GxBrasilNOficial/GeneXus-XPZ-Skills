@@ -597,7 +597,7 @@ Regra derivada: **não introduzir contagem de backends/adapters em prosa; referi
 
 **Contexto.** O gate de paridade de backends (nível 3 da entrada «Centralizar a fonte de verdade», aplicado em 2026-08-19) procura enumerações parciais de backends na documentação. O marcador `<!-- backend-parity: ignore -->` declara um recorte intencional. A regra do `13` §2 o limita a conteúdo fechado por natureza: nota de medição datada, registro de incidente ou comparação entre backends específicos.
 
-**Achado (2026-11-16).** Medição por remoção dos marcadores em cópia do `HEAD` (o repositório não foi alterado): 42 achados novos. Doze são trechos normativos vivos: `08-guia-para-agente-gpt.md:237`; `09-inventario-e-rastreabilidade-publica.md:208-209`; `15-revisao-por-pares.md:78, 80, 81`; `xpz-llm-delegate/SKILL.md:25, 352, 358, 417, 445, 1115`. Os outros 30 estão no backlog `999` e em registros de design congelados. Três marcadores não têm efeito e podem sair sem novo achado: `xpz-llm-delegate/SKILL.md:971` e `14-revisao-pre-push-reforcada.md:40, 69`. As linhas são as do registro de 2026-11-16 e podem ter mudado. Não é contradição, e sim outro vetor: o «Limite conhecido» da entrada «Centralizar» (item «Limite conhecido / melhoria futura do parser (ocorrências dentro de crases)») trata só marcadores dentro de crases; esta pendência trata marcadores em trechos de contrato vivo.
+**Achado (2026-11-16).** Medição por remoção dos marcadores em cópia do `HEAD` (o repositório não foi alterado): 42 achados novos. Doze são trechos normativos vivos: `seção «Regra de delegacao a LLM secundario» de `08-guia-para-agente-gpt.md``; `seção «Nota sobre o motor operacional compartilhado» de `09-inventario-e-rastreabilidade-publica.md`-209`; `seção «Composição do painel» de `15-revisao-por-pares.md`, 80, 81`; `xpz-llm-delegate/SKILL.md:25, 352, 358, 417, 445, 1115`. Os outros 30 estão no backlog `999` e em registros de design congelados. Três marcadores não têm efeito e podem sair sem novo achado: `xpz-llm-delegate/SKILL.md:971` e `seção «Papéis: montagem e opinião (agente) vs decisão (humano)» de `14-revisao-pre-push-reforcada.md`, 69`. As linhas são as do registro de 2026-11-16 e podem ter mudado. Não é contradição, e sim outro vetor: o «Limite conhecido» da entrada «Centralizar» (item «Limite conhecido / melhoria futura do parser (ocorrências dentro de crases)») trata só marcadores dentro de crases; esta pendência trata marcadores em trechos de contrato vivo.
 
 **Opções.**
 1. Triar cada unidade viva como `live-contract` em `scripts/PrePushEnumerationTriage.json`, com os membros exatos e justificativa. Conforme o `13` §2, a validade fica limitada ao conjunto canônico registrado e expira quando ele muda.
@@ -765,7 +765,7 @@ Fica pendente:
 - **Importância** — média (não é bug de produto; é lacuna de método que já deixou passar um erro factual em conteúdo pushado). Evita que um claim sobre comportamento de linguagem/API/ferramenta seja "convergido" por consenso de painel sem ninguém executar.
 - **Maturidade** — ideia (direção clara; decisão de escopo em aberto — ver pergunta a resolver abaixo). Texto candidato esboçado, não redigido nos docs.
 
-Incidente-origem (2026-07-02, frente Java/Tomcat Fase 1): a afirmação "o lookup `Get-GeneXusKbHostingKindSupportRecord` casa case-sensitive (`.Contains` sobre `[ordered]@{}`), com mismatch vs o `ArgumentCompleter` (`OrdinalIgnoreCase`)" nasceu num revisor e foi "confirmada" por **3 famílias** (anthropic/openai/ollama) ao longo de v1→v9 + pré-push reforçada — **ninguém testou**. Virou nota FALSA no design pushado (`java-tomcat-paridade-gerador-design.md:79`). Só o agente que gerou o handoff, rodando fresco com o código local, testou (`[ordered]@{'x'=1}.Contains('X')` → `True`; o lookup É case-insensitive) e pegou. Corrigido em `a1fa7e4`; a re-revisão exigiu que todos os revisores testassem `.Contains`.
+Incidente-origem (2026-07-02, frente Java/Tomcat Fase 1): a afirmação "o lookup `Get-GeneXusKbHostingKindSupportRecord` casa case-sensitive (`.Contains` sobre `[ordered]@{}`), com mismatch vs o `ArgumentCompleter` (`OrdinalIgnoreCase`)" nasceu num revisor e foi "confirmada" por **3 famílias** (anthropic/openai/ollama) ao longo de v1→v9 + pré-push reforçada — **ninguém testou**. Virou nota FALSA no design pushado (`seção «Fases» de `java-tomcat-paridade-gerador-design.md``). Só o agente que gerou o handoff, rodando fresco com o código local, testou (`[ordered]@{'x'=1}.Contains('X')` → `True`; o lookup É case-insensitive) e pegou. Corrigido em `a1fa7e4`; a re-revisão exigiu que todos os revisores testassem `.Contains`.
 
 Melhoria candidata: norma de **"verificação empírica de claim factual"** — quando uma objeção/afirmação depende do **comportamento de runtime** de linguagem/API/ferramenta (case-folding, coerção de tipo, `null` vs `''`, ordem de avaliação, exit code, etc.), não só do que o código *diz*, o revisor verifica por **execução** (comando de 1 linha), não por leitura; e o orquestrador **não conta "N revisores afirmaram o mesmo" como convergência** sobre um claim factual behavioral sem ao menos uma checagem empírica (consenso não substitui teste; suposição compartilhada não some com mais revisores da mesma família de suposição). É norma de disciplina, **não mecanizável** (nenhum `.ps1` detecta estaticamente uma prosa não-testada).
 
@@ -1350,7 +1350,7 @@ Adicionar ao extrator a relação **`references_attribute`** ("objeto X referenc
 ### Arquivo e âncoras (estado em 2026-10-03)
 
 `scripts/GeneXusKbIntelligenceExtractorSignature.py` (fonte da assinatura) e `scripts/Build-KbIntelligenceIndex.py` (consumidor):
-- `EXTRACTOR_SIGNATURE_VERSION` — a constante vive em `scripts/GeneXusKbIntelligenceExtractorSignature.py`; `Build-KbIntelligenceIndex.py` apenas a importa. Ao implementar esta frente, confira a constante e o histórico e escolha um próximo valor ainda não usado, sem fixar a sequência aqui. O bump altera `extractor_signature_version`, e qualquer alteração em arquivo listado em `scripts/kb-intelligence-extractor-files.json` altera o hash SHA-256 da assinatura. O gate canônico `Test-*KbIndexGate.ps1` lê a assinatura via `GeneXusKbIntelligenceExtractorContract.ps1` e bloqueia quando a metadata do índice diverge da assinatura atual (ver `scripts/README-kb-intelligence.md:134-135`); o gate não executa o rebuild, então rode-o explicitamente após editar o extrator.
+- `EXTRACTOR_SIGNATURE_VERSION` — a constante vive em `scripts/GeneXusKbIntelligenceExtractorSignature.py`; `Build-KbIntelligenceIndex.py` apenas a importa. Ao implementar esta frente, confira a constante e o histórico e escolha um próximo valor ainda não usado, sem fixar a sequência aqui. O bump altera `extractor_signature_version`, e qualquer alteração em arquivo listado em `scripts/kb-intelligence-extractor-files.json` altera o hash SHA-256 da assinatura. O gate canônico `Test-*KbIndexGate.ps1` lê a assinatura via `GeneXusKbIntelligenceExtractorContract.ps1` e bloqueia quando a metadata do índice diverge da assinatura atual (ver `seção «Gerar índice» de `scripts/README-kb-intelligence.md`-135`); o gate não executa o rebuild, então rode-o explicitamente após editar o extrator.
 - Cada `def extract_*` devolve `list[Evidence]` com `relation_kind` e é registrado; espelhar:
   - **Código em `<Source>`**: `extract_source_for_each_explicit_table_evidence` (~728, `navigates_explicit_table`) — reusar o tokenizador de Source/CDATA.
   - **idBasedOn**: `extract_idbasedon_domain_evidence` (`based_on_domain`, regras `attribute_idbasedon_domain` / `object_idbasedon_domain`) + regex `idBasedOn`. O value pode ser `Domain:X` **ou** `Attribute:X` (membro de SDT é `Attribute:OperacaoItemContaId`). **Domain:** já é coberto pelo extrator 13 (incl. sufixo de módulo com conferência de `fullyQualifiedName`); Domains filhos diretos de `PackagedModule` também entram como alvos, sem relações de saída. Valor `Attribute:` **não** gera `based_on_domain` — **estender** para emitir `references_attribute` quando o value for `Attribute:` — quase uma extensão, não código do zero.
@@ -1386,14 +1386,14 @@ Após implementar + rebuild:
 **Importância:** baixa (é otimização de custo; o caminho seguro já está adotado e cobre a correção)
 **Maturidade:** ideia (a decisão de design foi adiar; a mecânica do marcador auditável fica em aberto)
 
-**Origem:** frente dos 4 achados da revisão por pares, decisão D2, 2026-06-19. Ao sintetizar os pareceres do painel, o agente produz uma versão consolidada do manuscrito (vN+1). A régua atual (`15-revisao-por-pares.md:41`) trata qualquer vN+1 ainda não revisada como **convergência falsa** — exige re-submissão ao painel. O D2 perguntou qual o gatilho da oferta proativa de 2ª rodada no momento da síntese.
+**Origem:** frente dos 4 achados da revisão por pares, decisão D2, 2026-06-19. Ao sintetizar os pareceres do painel, o agente produz uma versão consolidada do manuscrito (vN+1). A régua atual (`seção «A régua (genérica)» de `15-revisao-por-pares.md``) trata qualquer vN+1 ainda não revisada como **convergência falsa** — exige re-submissão ao painel. O D2 perguntou qual o gatilho da oferta proativa de 2ª rodada no momento da síntese.
 
 <!-- backend-parity: ignore -->
 **Decisão tomada (opção 1, adotada agora):** *qualquer vN+1 autorada ⇒ oferecer 2ª rodada*. Painel: opção 1 (claude-opus + Codex) venceu opção 2 (minimax + autor); Codex desempatou. Motivo: não afrouxa o `15:41` e não reintroduz julgamento auto-interessado do agente no ponto vulnerável (declarar convergência).
 
 **O que esta frente futura faria (a otimização adiada):** introduzir uma exceção em que uma vN+1 de **mero relay** (só agrupa/numera/marca convergência, sem acrescentar nada) **dispensa** a re-submissão, separando-a de uma **consolidação autoral** (que acrescenta afirmação que nenhum revisor escreveu, reordena divergências ou resolve conflito entre ressalvas). Requisitos para ser segura, **não** atendidos hoje:
 
-- **emendar `15-revisao-por-pares.md:41`** para reconhecer a categoria `relay` (hoje a régua não tem exceção);
+- **emendar `seção «A régua (genérica)» de `15-revisao-por-pares.md``** para reconhecer a categoria `relay` (hoje a régua não tem exceção);
 - **marcador auditável no recibo** (`vN+1Type=relay|authoredConsolidation`), nunca auto-certificado em silêncio;
 - **checklist objetivo** (proposta do minimax) — a vN+1 exige 2ª rodada se QUALQUER for "sim": (1) inclui afirmação que nenhum revisor escreveu textualmente? (2) prioriza/ordena divergências de um modo que não estava no painel? (3) resolve um conflito entre ressalvas? (senão: só estrutura/agrupa = relay → dispensa);
 - evidência comparável de que a vN+1 não introduziu afirmação, ordenação, resolução de conflito nem prioridade nova.
@@ -2241,10 +2241,10 @@ EntityVersionName=SDPanelDesigner   GUID=a84e76c6-ccf5-4b03-a9d2-7c31c3d717e6  P
 EntityVersionName=FormDesigner      GUID=0b6c8a65-e172-4196-a2b6-abd64ebd96d6  ProviderId=be15a055-f4cc-408a-9218-c71184d2bc61
 ```
 Os três compartilham o mesmo `ProviderId=be15a055` (K2B Object Designer). Esse GUID
-`be15a055` é o identificador do provider K2BTools — aparece 3 vezes em
+`be15a055` (identificador) é o identificador do provider K2BTools — aparece 3 vezes em
 `EntityVersionProperties`.
 
-O GUID `562b39a3` pertence ao **WebPanelDesigner**, não ao FormDesigner. A row em `Entity`
+O GUID `562b39a3` (GUID) pertence ao **WebPanelDesigner**, não ao FormDesigner. A row em `Entity`
 com `EntityGuid=562b39a3` tem `EntityTypeId=1` (Root) e `EntityId=155`. Não é uma entidade
 FormDesigner. O detalhe estrutural: `EntityId=155` coincide com o `EntityTypeId` do
 WebPanelDesigner — padrão que sugere que tipos de designer se registram como entidades Root
@@ -2288,7 +2288,7 @@ resíduos K2BTools internos (que exigiria checar outros ângulos além de Compon
 **Divergências encontradas no relato do agente externo:**
 1. `EntityTypeNamespace=K2BTools` atribuído ao FormDesigner (EntityTypeId=161) — **incorreto**; namespace é vazio.
 2. `EntityVersion.EntityVersionName='FormDesigner': 37 ocorrências` — **incorreto**; são 1 para 'FormDesigner' e 36 para 'FormDesignerPart'.
-3. GUID `562b39a3` associado ao "contexto FormDesigner" — **impreciso**; é o GUID do WebPanelDesigner na EntityVersionProperties; a row em Entity com esse GUID é Root (EntityTypeId=1), não FormDesigner.
+3. GUID `562b39a3` (GUID) associado ao "contexto FormDesigner" — **impreciso**; é o GUID do WebPanelDesigner na EntityVersionProperties; a row em Entity com esse GUID é Root (EntityTypeId=1), não FormDesigner.
 
 Essas imprecisões não invalidam o diagnóstico central, mas afetam queries de busca: uma
 query filtrando `Namespace='K2BTools'` não encontraria FormDesigner, gerando novo falso
@@ -2835,7 +2835,7 @@ Sessão dedicada executou a correção nos `.md` da raiz, partindo do mapa regen
 Endurecimentos do instrumento (detector + lista curada), feitos nesta frente:
 
 - **Demoção de 7 formas verbais** de `entries` para `ambiguousTokens`: `analise`, `calculo`, `especifico`, `especifica`, `pratico`, `pratica`, `modulo` — são substantivo/adjetivo acentuado **e** flexão verbal válida sem acento (mesma natureza do `numero` já demovido antes). Motivador: o aplicador trocou uma forma imperativa («analise o impacto») por «análise» no `AGENTS.md`, revertido. Os plurais (`especificos`/`especificas`/`modulos`) permanecem no piso firme. Há guard no self-test travando a regressão.
-- **Consciência de seção pt-BR** no detector e nos aplicadores (`Get-PtBrLineCount`/`Get-PtBrText`): em arquivos trilíngues (PT/ES/EN — `README`, `CHANGELOG`, `CODE_OF_CONDUCT`, `SECURITY`, `CONTRIBUTING`), só a faixa pt-BR (até o primeiro cabeçalho `## Español`/`## English`) é medida e editada. Motivo: várias entradas colidem com **espanhol** válido sem acento (`repositorio`, `usuario`, `criterio`, `experiencia`, `existencia`, `transferencia`); a lista, vetada apenas contra inglês, corrompeu o espanhol antes do fix (revertido e reaplicado só à faixa pt-BR). O self-test ganhou golden multilíngue (18 asserts no total).
+- **Consciência de seção pt-BR** no detector e nos aplicadores (`Get-PtBrLineCount`/`Get-PtBrText`): em arquivos trilíngues (PT/ES/EN — `README`, `CHANGELOG`, `CODE_OF_CONDUCT`, `SECURITY`, `CONTRIBUTING`), só a faixa pt-BR (até o primeiro cabeçalho `## Español`/`## English`) é medida e editada. Motivo: várias entradas colidem com **espanhol** válido sem acento (`repositorio`, `usuario`, `criterio`, `experiencia`, `existencia`, `transferencia`); a lista, vetada apenas contra inglês, corrompeu o espanhol antes do fix (revertido e reaplicado só à faixa pt-BR). O self-test ganhou golden multilíngue.
 
 Pendente (frentes separadas, fora do «maior retorno = raiz» desta sessão): `skill-md` (~1.396), comentários de `.ps1` (~786), `outros-md` (~211) e `.example.ps1` (~98). A cópula geral `e/é` permanece como dívida em toda a base.
 

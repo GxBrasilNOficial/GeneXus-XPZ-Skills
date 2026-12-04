@@ -2305,7 +2305,7 @@ Para empacotamento em XPZ, cada coluna mapeada no DataView e na Transaction estr
 ```
 
 > **Notas sobre a Transaction estrutural**:
-> - Rules (`9b0a32a3`), Events (`c44bd5ff`) e Variables (`e4c4ade7`) ficam **vazios** (CDATA vazio); Web/Win Forms usam defaults (`IsDefault=True`);
+> - Rules (`9b0a32a3` (GUID)), Events (`c44bd5ff` (GUID)) e Variables (`e4c4ade7` (GUID)) ficam **vazios** (CDATA vazio); Web/Win Forms usam defaults (`IsDefault=True`);
 > - O `Guid` da tag `<Level>` repete o mesmo GUID do objeto Transaction;
 > - A descrição declarando a finalidade (`"Exemplo (estrutura do DataView dvExemploMultiDbms)"`) documenta a dependência e evita exclusão acidental;
 > - Todos os atributos não-chave usam `isNullable="True"`;

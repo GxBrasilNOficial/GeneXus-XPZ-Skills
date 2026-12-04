@@ -261,7 +261,7 @@ Origem: frente de 2026-11-28 em `xpz-msbuild-build` e `xpz-kb-parallel-setup`, d
 
 **Fora do escopo.** `Test-GeneXusKbConsistency` (sem `-ParallelKbRoot`). Token `INVENTORY_LOCATION_ADVISORY` (registrado no 999). Limpeza dos artefatos antigos em `Temp`. Permissões do harness. Teste de paridade por AST foi substituído por função única.
 
-**Pendências.** Commit `9246d253` na KB `Gx_FabricaBrasil` com linha `EOF` sobrando na mensagem; correção de mensagem, se quiser, fica a cargo da pasta paralela.
+**Pendências.** Commit `9246d253`, da KB `Gx_FabricaBrasil` (de outro repositório, fora deste clone) com linha `EOF` sobrando na mensagem; correção de mensagem, se quiser, fica a cargo da pasta paralela.
 
 ### Rastreabilidade
 
