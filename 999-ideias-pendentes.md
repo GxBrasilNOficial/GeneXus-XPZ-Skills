@@ -4021,3 +4021,9 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
 - **Importância** — baixa a média (launchers criados em `Temp` da skill ou da pasta paralela, que a prevenção de documentação não cobre).
 - **Maturidade** — ideia. Saiu da frente de pasta da rodada (plano v10) por sobre-engenharia: token novo, lista de rótulos, self-test e regra de inventário.
 - **Direção.** Aviso consultivo, fora do regex de travamento do setup, que liste `<ParallelKbRoot>\Temp\*.ps1` (não recursivo, sem diferenciar caixa e com as duas barras). Não olhar conteúdo de wrappers em `scripts/`. Antes de implementar, registrar o rótulo na lista de `SKILL.md` do inventário.
+
+## Incluir Copilot e Grok na checagem de instruções globais (passo 9) — 2026-12-03
+
+- **Importância** — baixa. O registro de skills funciona sem isso; a lacuna é só na checagem de instruções globais.
+- **Maturidade** — ideia. Dados coletados em 2026-12-03: o changelog do Copilot CLI 1.0.80 cita `AGENTS.md` entre as instruções que expande; existe `~/.copilot/AGENTS.md` neste computador, que só aponta para `~/.codex/AGENTS.md`. Grok: nenhum local de instruções globais verificado no repositório nem em `~/.grok`.
+- **Direção.** Copilot: incluir `~/.copilot/AGENTS.md` no contrato de `Test-XpzGlobalInstructions.ps1` e no passo 9 da `xpz-skills-setup`, com regra para a nota que aponta para o Codex. Grok: abrir somente quando houver caminho de instruções confirmado pela documentação oficial. Até lá, o passo 9 declara Grok e Copilot fora da checagem.

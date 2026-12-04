@@ -1118,6 +1118,36 @@
       "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "closed",
       "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok e Copilot: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "999-ideias-pendentes.md",
+      "unitHash": "6ff07c7e46c5a0d5a7ca9c7dd2ed2f0a01c1f4e4f7b08370360e7a292fa66351",
+      "listedMembers": [
+        "codex",
+        "copilot"
+      ],
+      "verdict": "non-gap",
+      "reason": "Pendência do passo 9 da skill de setup (checagem de instruções globais): cita Copilot e Codex como arquivos de instruções. Não descreve o conjunto canônico de backends de delegação da xpz-llm-delegate.",
+      "triagedAt": "2026-12-03",
+      "triagedBy": "Claude Code, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "- **Maturidade** — ideia. Dados coletados em 2026-12-03: o changelog do Copilot CLI 1.0.80 cita `AGENTS.md`..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "999-ideias-pendentes.md",
+      "unitHash": "856f9a40c4d705453f434bf8ac8b25c4a7989b72d44262d07c79e574bf62ee00",
+      "listedMembers": [
+        "codex",
+        "copilot"
+      ],
+      "verdict": "non-gap",
+      "reason": "Pendência do passo 9 da skill de setup (checagem de instruções globais): cita Copilot e Codex como arquivos de instruções. Não descreve o conjunto canônico de backends de delegação da xpz-llm-delegate.",
+      "triagedAt": "2026-12-03",
+      "triagedBy": "Claude Code, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "- **Direção.** Copilot: incluir `~/.copilot/AGENTS.md` no contrato de `Test-XpzGlobalInstructions.ps1`..."
     }
   ]
 }

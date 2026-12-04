@@ -432,6 +432,12 @@ instruções persistentes do usuário:
 | Cursor | MCP global em `~/.cursor/mcp.json` (servidor `xpz-global-instructions`) lendo a **fonte efetiva** de outra ferramenta instalada — ver `## CURSOR — INSTRUCIONAIS GLOBAIS VIA MCP`. Regras em `~/.cursor/rules/` ou `AGENTS.md` no perfil **não** substituem esse mecanismo para instruções globais do Agent |
 | Antigravity | `~/.gemini/config/AGENTS.md` (precedência: `~/.gemini/config/AGENTS.md` > `~/.gemini/config/GEMINI.md` > `~/.gemini/AGENTS.md` > `~/.gemini/GEMINI.md`) |
 
+**Fora desta checagem nesta versão:** Grok e Copilot. O Copilot lê `AGENTS.md` (o changelog
+do Copilot CLI 1.0.80 cita esse arquivo entre as instruções que expande), mas o caminho
+ainda não está no contrato de `Test-XpzGlobalInstructions.ps1`. O Grok não tem local de
+instruções globais verificado, nem no repositório nem neste computador. A inclusão de
+ambos fica registrada no `999`.
+
 As ferramentas não precisam duplicar o mesmo texto em cada arquivo global: é válido
 **centralizar** as práticas recomendadas em um único arquivo e referenciar esse arquivo
 a partir de outro (por exemplo `~/.claude/CLAUDE.md` que remete ou inclui o conteúdo
