@@ -1073,7 +1073,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "999-ideias-pendentes.md",
-      "unitHash": "f332ffcf1218e19683dcecf837705939561d6dadd9c8fa1e387896fe368460ca",
+      "unitHash": "ff5c6ab1a31900fa02428b9722705b52b10548a228301b69bed9428f2dc87c7b",
       "listedMembers": [
         "copilot",
         "gemini"
@@ -1083,7 +1083,7 @@
       "triagedAt": "2026-11-28",
       "triagedBy": "Claude, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "falta triagem por lançador: os casos listados são `Invoke-Copilot.ps1` (linha 107) e `Invoke-Gemini.ps1` (linha 105)"
+      "excerpt": "- **Maturidade** — ideia (falta triagem por lançador: os casos listados são `Invoke-Copilot.ps1` (linha 107) e `Invoke-Gemini.ps1` (linha 105), com `$runner` e `$req.FullName` sem citação; `Invoke-Gen…"
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
@@ -1104,7 +1104,7 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "8307eccb00cb20f0461e4ddfb1fc350da10ef6eace6eaeb09a6b3639b2cee5ff",
+      "unitHash": "bcf77b6583c02bc5cd44d17874e875ac8292d6f0378ebf11e32d88dfabe222a5",
       "listedMembers": [
         "antigravity",
         "claude-code",
@@ -1117,7 +1117,7 @@
       "triagedAt": "2026-12-03",
       "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste repositório, do inventário; Codex, Claude Code, Cursor, OpenCode, Antigravity, Grok e Copilot: `OK`/`coberta_por_compatibilidade`/`ausente`/`orfa`/`quebrada`)"
+      "excerpt": "- `scripts/Test-XpzSkillsRegistration.ps1` (motor) — auditoria read-only do registro de cada skill × ferramenta (exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`, operadas só a partir deste re…"
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
