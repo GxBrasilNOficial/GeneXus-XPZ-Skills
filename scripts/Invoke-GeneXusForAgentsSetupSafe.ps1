@@ -78,6 +78,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Deteccao de ferramenta instalada compartilhada (auditoria e reparo).
+. (Join-Path $PSScriptRoot 'XpzToolDetectionSupport.ps1')
+
 function Get-ProfileRoot {
     if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
         throw 'BLOCK: USERPROFILE nao definido.'
@@ -127,40 +130,6 @@ function Get-PreferredSkillPath {
         throw ("BLOCK: SKILL.md ausente no payload: {0}. Oriente a instalar o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois." -f $skillMd)
     }
     return (Get-Item -LiteralPath $path).FullName
-}
-
-# Cópia do helper de Test-XpzSkillsRegistration.ps1 (mesma regra: CLI no PATH, sem stub do WindowsApps).
-function Test-UsableCliOnPath {
-    param([string]$Name)
-    $cmds = Get-Command $Name -ErrorAction SilentlyContinue
-    if ($null -eq $cmds) { return $false }
-    foreach ($cmd in @($cmds)) {
-        if ([string]::IsNullOrWhiteSpace($cmd.Source)) { continue }
-        if ($cmd.Source -match '\\WindowsApps\\') { continue }
-        if (Test-Path -LiteralPath $cmd.Source -PathType Leaf) {
-            try {
-                if ((Get-Item -LiteralPath $cmd.Source).Length -gt 0) {
-                    return $true
-                }
-            } catch {}
-        }
-    }
-    return $false
-}
-
-# CLIs que indicam a ferramenta de um destino (pela pasta raiz). Grok nao tem CLI na matriz: so a pasta.
-function Get-ToolCliNames {
-    param([Parameter(Mandatory = $true)][string]$Rel)
-    $root = Split-Path -Parent $Rel
-    switch -Regex ($root) {
-        '^\.claude$'            { return @('claude') }
-        '^\.(codex|agents)$'    { return @('codex') }
-        '^\.config\\opencode$'  { return @('opencode') }
-        '^\.gemini\\config$'    { return @('agy') }
-        '^\.cursor$'            { return @('cursor') }
-        '^\.copilot$'           { return @('copilot') }
-        default                 { return @() }
-    }
 }
 
 function Get-OfficialGxSkillNames {
@@ -388,10 +357,10 @@ foreach ($skill in @($Skills)) {
     $preferred = [string]$preferredBySkill[$skill]
     $destRels = Get-SkillLinkDestinationRels -SkillName $skill -StrategyName $Strategy
     foreach ($rel in $destRels) {
-        # So registra em ferramenta instalada: a pasta raiz existe ou o CLI da ferramenta resolve no PATH (mesma ideia da auditoria).
+        # So registra em ferramenta instalada, pela mesma regra da auditoria (XpzToolDetectionSupport.ps1).
         $toolRoot = Join-Path $profileRoot (Split-Path -Parent $rel)
-        $cliUsable = @(Get-ToolCliNames -Rel $rel | Where-Object { Test-UsableCliOnPath -Name $_ }).Count -gt 0
-        if (-not ((Test-Path -LiteralPath $toolRoot -PathType Container) -or $cliUsable)) {
+        $toolName = Get-XpzToolForSkillRel -Rel $rel
+        if ($null -eq $toolName -or -not (Test-XpzToolInstalled -Tool $toolName -ProfileRoot $profileRoot)) {
             [void]$linkResults.Add([ordered]@{ path = $toolRoot; action = 'skipped-tool-absent'; linkType = ''; target = ''; error = ''; skill = $skill })
             continue
         }

@@ -12,6 +12,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Deteccao de ferramenta instalada compartilhada (auditoria e reparo).
+. (Join-Path $PSScriptRoot 'XpzToolDetectionSupport.ps1')
+
 $utf8NoBomEncodingSupportPath = Join-Path (Split-Path -Parent $PSCommandPath) 'Utf8NoBomEncodingSupport.ps1'
 if (-not (Test-Path -LiteralPath $utf8NoBomEncodingSupportPath -PathType Leaf)) {
     throw "UTF-8 no-BOM encoding support script not found: $utf8NoBomEncodingSupportPath"
@@ -28,23 +31,6 @@ function Get-ProfileRoot {
     return $env:USERPROFILE
 }
 
-function Test-UsableCliOnPath {
-    param([string]$Name)
-    $cmds = Get-Command $Name -ErrorAction SilentlyContinue
-    if ($null -eq $cmds) { return $false }
-    foreach ($cmd in @($cmds)) {
-        if ([string]::IsNullOrWhiteSpace($cmd.Source)) { continue }
-        if ($cmd.Source -match '\\WindowsApps\\') { continue }
-        if (Test-Path -LiteralPath $cmd.Source -PathType Leaf) {
-            try {
-                if ((Get-Item -LiteralPath $cmd.Source).Length -gt 0) {
-                    return $true
-                }
-            } catch {}
-        }
-    }
-    return $false
-}
 
 function Test-ToolInstalled {
     param(

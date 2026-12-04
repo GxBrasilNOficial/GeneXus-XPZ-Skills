@@ -356,7 +356,7 @@ o wrapper desta skill:
   (nativo do Cursor), `.grok/skills` e `.copilot/skills`, para todas as skills. O
   `-Strategy` (`compacta`/`expansiva`) foi mantido por compatibilidade e hoje gera o
   mesmo conjunto
-- Destino cuja pasta raiz da ferramenta não existe (ferramenta ausente) não recebe pasta: sai no recibo como `skipped-tool-absent`.
+- Destino de ferramenta não instalada não recebe pasta: sai no recibo como `skipped-tool-absent`. «Instalada» é a regra única de `scripts/XpzToolDetectionSupport.ps1`, a mesma da auditoria (ver DETECÇÃO DE INSTALAÇÃO).
 - `-Skills` (padrão: todas as skills com `SKILL.md` no payload) restringe quais
   skills reparar; cada nome é validado (`^[a-z0-9][a-z0-9-]*$`)
 - Sem payload, o wrapper para com `BLOCK` que orienta instalar o GeneXus for Agents

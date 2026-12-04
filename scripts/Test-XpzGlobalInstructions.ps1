@@ -40,6 +40,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Deteccao de ferramenta instalada compartilhada (auditoria e reparo).
+. (Join-Path $PSScriptRoot 'XpzToolDetectionSupport.ps1')
+
 function Resolve-RepoRoot {
     param([string]$Requested)
     if (-not [string]::IsNullOrWhiteSpace($Requested)) {
@@ -67,23 +70,6 @@ function Expand-UserPath {
     return $Path
 }
 
-function Test-UsableCliOnPath {
-    param([string]$Name)
-    $cmds = Get-Command $Name -ErrorAction SilentlyContinue
-    if ($null -eq $cmds) { return $false }
-    foreach ($cmd in @($cmds)) {
-        if ([string]::IsNullOrWhiteSpace($cmd.Source)) { continue }
-        if ($cmd.Source -match '\\WindowsApps\\') { continue }
-        if (Test-Path -LiteralPath $cmd.Source -PathType Leaf) {
-            try {
-                if ((Get-Item -LiteralPath $cmd.Source).Length -gt 0) {
-                    return $true
-                }
-            } catch {}
-        }
-    }
-    return $false
-}
 
 function Test-ToolInstalled {
     param([string]$Tool)

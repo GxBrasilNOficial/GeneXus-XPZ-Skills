@@ -121,7 +121,11 @@ metadata:
     New-Item -ItemType Junction -Path (Join-Path $codexSkills 'nexa') -Target $wrongTarget | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $fakeProfile '.codex') -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $fakeProfile '.codex\config.toml') -Value '' -Encoding utf8
-    # Ferramentas instaladas nesta casa de teste (raiz de cada destino da matriz)
+    # Ferramentas instaladas nesta casa de teste: cada uma com seu marcador (ver XpzToolDetectionSupport.ps1)
+    New-Item -ItemType Directory -Path (Join-Path $fakeProfile '.config\opencode'), (Join-Path $fakeProfile '.gemini\config'), (Join-Path $fakeProfile '.cursor'), (Join-Path $fakeProfile '.grok'), (Join-Path $fakeProfile '.copilot') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeProfile '.config\opencode\opencode.json') -Value '{}' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $fakeProfile '.gemini\config\config.json') -Value '{}' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $fakeProfile '.cursor\mcp.json') -Value '{}' -Encoding utf8
     foreach ($root in @('.agents', '.config\opencode', '.gemini\config', '.cursor', '.grok', '.copilot')) {
         New-Item -ItemType Directory -Path (Join-Path $fakeProfile $root) -Force | Out-Null
     }
@@ -206,6 +210,7 @@ try {
     New-Item -ItemType Directory -Path $copy4 -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $copy4 'SKILL.md') -Value "# nexa`n" -Encoding utf8
     Set-Content -LiteralPath (Join-Path $copy4 'alteracao-local.md') -Value '# alteracao local' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $fakeProfile4 '.claude\settings.json') -Value '{}' -Encoding utf8
     $json4 = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -Confirm:$false 2>$null | Out-String
     $report4 = $json4 | ConvertFrom-Json
     $link4 = @($report4.links | Where-Object { [string]$_.path -eq $copy4 })
@@ -267,6 +272,8 @@ try {
     Set-Content -LiteralPath (Join-Path $payloadNexa3 'SKILL.md') -Value "# nexa`n" -Encoding utf8
     Set-Content -LiteralPath (Join-Path $payloadGam3 'SKILL.md') -Value "# gam`n" -Encoding utf8
     New-Item -ItemType Directory -Path (Join-Path $fakeProfile3 '.codex'), (Join-Path $fakeProfile3 '.cursor') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeProfile3 '.codex\config.toml') -Value '' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $fakeProfile3 '.cursor\mcp.json') -Value '{}' -Encoding utf8
 
     $json3 = & $scriptUnderTest -RepairOnly -SkipAudit -Strategy expansiva -AsJson -Confirm:$false | Out-String
     $report3 = $json3 | ConvertFrom-Json
@@ -301,6 +308,7 @@ try {
     $copy5 = Join-Path $fakeProfile5 '.claude\skills\nexa'
     New-Item -ItemType Directory -Path $copy5 -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $copy5 'SKILL.md') -Value "# copia`n" -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $fakeProfile5 '.claude\settings.json') -Value '{}' -Encoding utf8
     $json5 = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -WhatIf 2>$null | Out-String
     $report5 = $json5 | ConvertFrom-Json
     $link5 = @($report5.links | Where-Object { [string]$_.path -eq $copy5 })
@@ -405,6 +413,7 @@ try {
     New-Item -ItemType Directory -Path $payloadNexa8 -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $payloadNexa8 'SKILL.md') -Value "# nexa`n" -Encoding utf8
     New-Item -ItemType Directory -Path (Join-Path $fakeProfile8 '.claude') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeProfile8 '.claude\settings.json') -Value '{}' -Encoding utf8
     $json8 = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -AsJson -Confirm:$false | Out-String
     $report8 = $json8 | ConvertFrom-Json
     Assert-True 'ferramenta instalada (.claude) recebe o vinculo' (-not [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath (Join-Path $fakeProfile8 '.claude\skills\nexa') -Force).LinkType))

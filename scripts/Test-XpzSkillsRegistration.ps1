@@ -72,6 +72,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Deteccao de ferramenta instalada compartilhada (auditoria e reparo).
+. (Join-Path $PSScriptRoot 'XpzToolDetectionSupport.ps1')
+
 Add-Type -Name XpzNativeLong -Namespace Xpz -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
 public static extern uint GetLongPathName(string lpszShortPath, System.Text.StringBuilder lpszLongPath, uint cchBuffer);
@@ -107,79 +110,10 @@ function Get-ProfileRoot {
     return $env:USERPROFILE
 }
 
-function Test-UsableCliOnPath {
-    param([string]$Name)
-    $cmds = Get-Command $Name -ErrorAction SilentlyContinue
-    if ($null -eq $cmds) { return $false }
-    foreach ($cmd in @($cmds)) {
-        if ([string]::IsNullOrWhiteSpace($cmd.Source)) { continue }
-        if ($cmd.Source -match '\\WindowsApps\\') { continue }
-        if (Test-Path -LiteralPath $cmd.Source -PathType Leaf) {
-            try {
-                if ((Get-Item -LiteralPath $cmd.Source).Length -gt 0) {
-                    return $true
-                }
-            } catch {}
-        }
-    }
-    return $false
-}
 
 function Test-ToolInstalled {
     param([string]$Tool)
-    $profileRoot = Get-ProfileRoot
-    switch ($Tool) {
-        'ClaudeCode' {
-            if (Test-UsableCliOnPath -Name 'claude') { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.claude\settings.json') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.claude\CLAUDE.md') -PathType Leaf) { return $true }
-            return $false
-        }
-        'Codex' {
-            if (Test-UsableCliOnPath -Name 'codex') { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.codex\config.toml') -PathType Leaf) { return $true }
-            return $false
-        }
-        'Cursor' {
-            if (Test-UsableCliOnPath -Name 'cursor') { return $true }
-            $cursorRoot = Join-Path $profileRoot '.cursor'
-            if (-not (Test-Path -LiteralPath $cursorRoot -PathType Container)) { return $false }
-            foreach ($name in @('mcp.json', 'skills-cursor', 'rules')) {
-                if (Test-Path -LiteralPath (Join-Path $cursorRoot $name)) { return $true }
-            }
-            return $false
-        }
-        'OpenCode' {
-            if (Test-UsableCliOnPath -Name 'opencode') { return $true }
-            $configDir = Join-Path $profileRoot '.config\opencode'
-            if (Test-Path -LiteralPath (Join-Path $configDir 'opencode.json') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $configDir 'opencode.jsonc') -PathType Leaf) { return $true }
-            return $false
-        }
-        'Grok' {
-            # So ~/.grok: .cursor\skills existe com qualquer Cursor e nao indica Grok instalado.
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.grok') -PathType Container) { return $true }
-            return $false
-        }
-        'Copilot' {
-            if (Test-UsableCliOnPath -Name 'copilot') { return $true }
-            if (Test-Path -LiteralPath (Join-Path $profileRoot '.copilot') -PathType Container) { return $true }
-            return $false
-        }
-        'Antigravity' {
-            if (Test-UsableCliOnPath -Name 'agy') { return $true }
-            if (Test-UsableCliOnPath -Name 'antigravity') { return $true }
-            $geminiConfigDir = Join-Path $profileRoot '.gemini\config'
-            if (Test-Path -LiteralPath (Join-Path $geminiConfigDir 'config.json') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $geminiConfigDir 'AGENTS.md') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $geminiConfigDir 'GEMINI.md') -PathType Leaf) { return $true }
-            $geminiDir = Join-Path $profileRoot '.gemini'
-            if (Test-Path -LiteralPath (Join-Path $geminiDir 'AGENTS.md') -PathType Leaf) { return $true }
-            if (Test-Path -LiteralPath (Join-Path $geminiDir 'GEMINI.md') -PathType Leaf) { return $true }
-            return $false
-        }
-    }
-    return $false
+    return (Test-XpzToolInstalled -Tool $Tool -ProfileRoot (Get-ProfileRoot))
 }
 
 function Get-LinkTarget {

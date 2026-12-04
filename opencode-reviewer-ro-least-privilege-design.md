@@ -148,7 +148,7 @@ hardcoded para `mcpServers` e **não** reusável → função nova. Alvo:
 definição global é **derivada** do markdown project-local (fonte única) + guard de deriva por
 self-test; passo de **migração** do interino global (forma antiga `tools:` → `permission`). O
 `xpz-skills-setup` ganha **só** um hook de auditoria read-only citando este instalador como
-dependência de setup (o `agentsPath` dele é do MCP do Cursor — `xpz-skills-setup/SKILL.md:63-64` — não cobre agentes
+dependência de setup (o `agentsPath` dele é do MCP do Cursor — a seção de escopo de `xpz-skills-setup/SKILL.md` — não cobre agentes
 opencode).
 
 **Global-only e project-local resolvem o contrato least-privilege:** o global provisionado e o
