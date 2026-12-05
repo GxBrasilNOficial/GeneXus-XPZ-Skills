@@ -614,6 +614,31 @@ finally {
     foreach ($p in @($ngRepo, $ngProfile, $ngLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Caso: pasta de nome invalido SEM SKILL.md nao e skill: nao gera gap nem entra em invalidExternalSkillNames (igual ao reparo)
+$auxRepo = New-TempDir
+$auxProfile = New-TempDir
+$auxLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $auxLocal
+    $auxPayload = Join-Path $auxLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills'
+    $auxOk = New-FakeSkill -SkillRepoRoot $auxPayload -Name 'nexa'
+    New-Item -ItemType Directory -Path (Join-Path $auxPayload 'Aux_Sem_Skill') -Force | Out-Null
+    $env:USERPROFILE = $auxProfile
+    New-Junction -LinkDir (Join-Path $auxProfile '.claude\skills') -Name 'nexa' -Target $auxOk
+    $auxJson = & $scriptUnderTest -RepoRoot $auxRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $auxReport = $auxJson | ConvertFrom-Json
+    Assert-Equal 'pasta invalida sem SKILL.md: externalOverall OK' 'EXTERNAL_SKILLS_OK' ([string]$auxReport.externalOverall)
+    Assert-Equal 'pasta invalida sem SKILL.md: fora de invalidExternalSkillNames' '0' ([string]@($auxReport.invalidExternalSkillNames).Count)
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($auxRepo, $auxProfile, $auxLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)

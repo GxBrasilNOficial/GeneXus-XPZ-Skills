@@ -568,8 +568,9 @@ $externalSkillDefs = @()
 $invalidExtNames = @()
 if ($gx4aPayloadPresent) {
     foreach ($dir in @(Get-ChildItem -LiteralPath $payloadSkillsRootAudit -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
-        if ([string]$dir.Name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { $invalidExtNames += [string]$dir.Name; continue }
+        # Skill oficial e a pasta com SKILL.md: a pasta sem SKILL.md nao e skill e nao entra na validacao de nome (igual ao reparo).
         if (-not (Test-Path -LiteralPath (Join-Path $dir.FullName 'SKILL.md') -PathType Leaf)) { continue }
+        if ([string]$dir.Name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { $invalidExtNames += [string]$dir.Name; continue }
         $externalSkillDefs += [ordered]@{ name = [string]$dir.Name; repo = 'GeneXus4Agents'; officialUrl = ''; kind = 'gx4a-payload' }
     }
 }
