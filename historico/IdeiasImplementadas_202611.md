@@ -335,7 +335,7 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 
 ### Rastreabilidade
 
-- Sem commit material: a ideia pendente permanece no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
+- `4f1c4666` — orientação preventiva incorporada em `procedure.md` (atualização de 2026-11-15); commit material. A ideia pendente (helper e self-test) permanece no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
 
 ## Leitura de larguras `.xlsx`: consulta openpyxl e intervalos `<col min max>` — atualização de 2026-11-15
 
@@ -343,7 +343,7 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 
 ### Rastreabilidade
 
-- Sem commit material: a ideia pendente permanece no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
+- `4f1c4666` — cautela sobre intervalos `<col min max>` incorporada em `procedure.md` (atualização de 2026-11-15); commit material. A ideia pendente (helper e self-test) permanece no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
 
 ## Checklist genérico: ExcelDocument + Template (AutoFit e formatos) — atualizações de 2026-11-15 e 2026-11-18
 
@@ -361,4 +361,5 @@ Em BuildAll e SpecifyGenerate, a linha `Access denied` de `Library\GAM\Platforms
 
 ### Rastreabilidade
 
-- Sem commit material: a separação formal de `evidence_file` permanece pendente no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
+- `464a0df` — implementação da opção B (2026-11-18), origem desta pendência; commit material.
+- Sem commit material para a separação formal de `evidence_file`, que permanece pendente no `999-ideias-pendentes.md`; texto movido para este arquivo em 2026-12-03.
