@@ -212,6 +212,17 @@ try {
     Assert-True ($loneAuditState.repair -eq 'abertura-ausente') "(lone-close-audit) esperado repair abertura-ausente; obtido $($loneAuditState.repair)"
     Assert-True ((Read-Text -Path $loneAuditTarget) -ceq $loneAuditBefore) '(lone-close-audit) auditoria nao grava'
     Remove-Item -LiteralPath $loneAuditTarget -Force
+    # 5d. Lone-close dentro de string multilinha TOML: a reposicao alteraria o valor. A auditoria nao marca reparavel,
+    # e o Install tambem recusa (edicao_manual_necessaria), sem gravar.
+    $loneMlFixture = New-Fixture -Name 'markers-lone-close-multiline.toml'
+    Copy-Item -LiteralPath $loneMlFixture -Destination $loneAuditTarget -Force
+    $loneMlBefore = Read-Text -Path $loneAuditTarget
+    $loneMlState = Get-McpCodexState -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @()
+    Assert-True ($null -eq $loneMlState.repair) "(lone-close-multiline-audit) repair deveria ser nulo; obtido $($loneMlState.repair)"
+    Assert-True ((Read-Text -Path $loneAuditTarget) -ceq $loneMlBefore) '(lone-close-multiline-audit) auditoria nao grava'
+    $loneMlWhatIf = Update-McpCodexConfig -Path $loneAuditTarget -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install -WhatIf
+    Assert-True ($loneMlWhatIf.status -eq 'edicao_manual_necessaria') "(lone-close-multiline-install) install recusa como o auditor; obtido $($loneMlWhatIf.status)"
+    Remove-Item -LiteralPath $loneAuditTarget -Force
     $loneAuditNegFixture = New-Fixture -Name 'markers-lone-close-differs.toml'
     Copy-Item -LiteralPath $loneAuditNegFixture -Destination $loneAuditTarget -Force
     $loneAuditNegState = Get-McpCodexState -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @()

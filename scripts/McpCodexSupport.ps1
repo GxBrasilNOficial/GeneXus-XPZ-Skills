@@ -776,7 +776,15 @@ function Get-McpCodexState {
         # Caso restrito reparavel pelo Install (so falta o marcador de abertura): a auditoria so sinaliza, nao grava.
         # Mesma ordem do Install: sem sonda TOML valida (ex.: sem Python 3.11+) o caso nao e reparavel.
         $preProbe = Invoke-McpTomlProbe -Text $document.Text
-        $repairable = $preProbe.Ok -and ($null -ne (Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $expectedBlockText))
+        # Reparavel so se o TOML reparado tem o mesmo JSON canonico do original (mesma checagem do Install).
+        $repairable = $false
+        if ($preProbe.Ok) {
+            $loneRepairText = Get-McpCodexLoneCloseRepair -Text $document.Text -ExpectedBlockText $expectedBlockText
+            if ($null -ne $loneRepairText) {
+                $loneRepairProbe = Invoke-McpTomlProbe -Text $loneRepairText
+                $repairable = ($loneRepairProbe.Ok -and [string]$loneRepairProbe.CanonicalJson -eq [string]$preProbe.CanonicalJson)
+            }
+        }
         $unbalancedMessage = 'marcadores do bloco jev desbalanceados'
         $repairKind = $null
         if ($repairable) {
