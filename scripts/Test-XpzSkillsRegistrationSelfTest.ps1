@@ -533,6 +533,7 @@ try {
 finally {
     $env:USERPROFILE = $originalProfile
     $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocalAppData
     foreach ($p in @($wcRepo, $wcProfile, $wcLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
@@ -556,6 +557,7 @@ try {
 finally {
     $env:USERPROFILE = $originalProfile
     $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocalAppData
     foreach ($p in @($inRepo, $inProfile, $inLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
@@ -584,6 +586,7 @@ try {
 finally {
     $env:USERPROFILE = $originalProfile
     $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocalAppData
     foreach ($p in @($ibRepo, $ibProfile, $ibLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
