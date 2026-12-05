@@ -220,7 +220,9 @@ bloqueiam. O descritor e validado no F1 e no self-test.
 - **Auditoria da forma legada:** `mcp.jev` unico e migravel →
   `edicao_manual_necessaria` (exit 67) com
   `Install-McpIntegration.ps1 -Client opencode -MigrateLegacy` no
-  `nextActions`; canonico editado, duas formas coexistindo ou grafia nao
+  `nextActions` (com `-BaseUrl`/`-Model`, e `-ConfirmEndpoint` se couber, quando
+  existe `config.json` — sem esses parametros o `install` reaplica o preset);
+  canonico editado, duas formas coexistindo ou grafia nao
   migravel → `entrada_em_conflito` (exit 66).
 - **Edicao:** mecanismo JSONC ja usado pelo `reviewer-ro` (insercao textual +
   `ConvertFrom-Jsonc` + comparacao pos-edicao). Qualquer falha → nada gravado,
@@ -242,7 +244,10 @@ bloqueiam. O descritor e validado no F1 e no self-test.
   `entrada_em_conflito` (exit 66) direto, sem `manual`/`nextActions` de migrate.
   A auditoria classifica o caso migravel como `edicao_manual_necessaria`
   (exit 67) e o `nextActions` inclui
-  `Install-McpIntegration.ps1 -Client codex -MigrateLegacy`.
+  `Install-McpIntegration.ps1 -Client codex -MigrateLegacy` (com `-BaseUrl`/`-Model`,
+  e `-ConfirmEndpoint` se couber, quando existe `config.json` — sem esses parametros
+  o `install` reaplica o preset). Nao sugere Install sem `-MigrateLegacy` no mesmo
+  cliente enquanto a entrada for migravel.
 - **Reparo do marcador de abertura (caso restrito):** se o arquivo tiver só o marcador de fechamento `# <<< xpz-mcp-integrations-setup:jev <<<` e o bloco `[mcp_servers.jev]` que o precede for igual ao emitido agora, linha a linha e ignorando o fim de linha CRLF, o Install repõe o marcador de abertura, com backup, `ExpectedHash` e validação do TOML por JSON canônico; `-WhatIf` mostra o plano. A auditoria marca esse caso com `repair = abertura-ausente` e sugere o Install, sem gravar. Sem Python 3.11+ esse caso não é reparável: a auditoria devolve `entrada_em_conflito` sem `repair`, e não `edicao_manual_necessaria`. Qualquer outra forma de marcador desbalanceado (abertura sem fechamento, marcador duplicado, comentário extra ou conteúdo divergente dentro do bloco, outro cabeçalho `[mcp_servers.jev]` ou `[mcp_servers.jev.*]`) continua em `entrada_em_conflito` (exit 66), sem gravação. `-Action remove` e o `migrate` interno do adaptador não reparam esse caso: recusam com `entrada_em_conflito`. O reparo roda no `install`, inclusive com `-MigrateLegacy`.
 - **Encerramento:** o bloco emitido e o unico trecho que a skill substitui ou
   remove; o restante do TOML e preservado.
@@ -279,7 +284,12 @@ Estados por cliente, **um valor so**, na ordem:
   sequencia de execucao. O primeiro item casa com o exit code, mas pode
   depender de outro: a migracao manual exige cofre
   (`Set-McpCredential.ps1`) antes de
-  `Install-McpIntegration.ps1 -MigrateLegacy`.
+  `Install-McpIntegration.ps1 -Client <opencode|codex> -MigrateLegacy`.
+  Sugestoes de Install por cliente (incluindo `-MigrateLegacy` e o caso
+  restrito do marcador de abertura no Codex) levam `-BaseUrl`/`-Model` do
+  `config.json` quando ele existe, e `-ConfirmEndpoint` se o endpoint fora do
+  preset ja estiver confirmado; sem esses parametros, `Action=install` grava o
+  preset e sobrescreve o endpoint gerenciado.
 - **`boot_ok`:** so prova que o servidor sobe; o boot sai `0` ate com chave
   invalida. Use `-CheckBoot` (local, opt-in) para medir.
 - **`credencial_verificada`:** so por `-CheckCredential` (online opt-in, uma
