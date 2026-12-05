@@ -298,12 +298,19 @@ foreach ($clientName in $clientOrder) {
 if ($clients['opencode'].installed -and $clients['opencode'].state -eq 'nao_configurado' -and -not (@($clients['opencode'].findings | Where-Object { $_.code -eq 'entrada_em_conflito' }).Count -gt 0)) {
     Add-McpNextAction -Code 60 -Text 'Install-McpIntegration.ps1 -Client opencode'
 }
+# Sugestao de Install do Codex: com config.json existente, leva o baseUrl e o model atuais (sem eles o Install
+# grava o preset e sobrescreve o endpoint gerenciado). Endpoint fora do preset ja confirmado leva -ConfirmEndpoint.
+$codexInstallCmd = 'Install-McpIntegration.ps1 -Client codex'
+if ($null -ne $config.Value) {
+    $codexInstallCmd += " -BaseUrl '" + ([string]$config.Value.baseUrl).Replace("'", "''") + "' -Model '" + ([string]$config.Value.model).Replace("'", "''") + "'"
+    if ($config.Value.endpointConfirmed -eq $true -and -not $endpointMatchesPreset) { $codexInstallCmd += ' -ConfirmEndpoint' }
+}
 if ($clients['codex'].installed -and $clients['codex'].state -eq 'nao_configurado' -and -not (@($clients['codex'].findings | Where-Object { $_.code -eq 'entrada_em_conflito' }).Count -gt 0)) {
-    Add-McpNextAction -Code 60 -Text 'Install-McpIntegration.ps1 -Client codex'
+    Add-McpNextAction -Code 60 -Text $codexInstallCmd
 }
 # Caso restrito do Codex (so falta o marcador de abertura): o Install repoe o marcador; sem outra forma de conflito.
 if ($clients['codex'].installed -and $clients['codex'].repair -eq 'abertura-ausente') {
-    Add-McpNextAction -Code 60 -Text 'Install-McpIntegration.ps1 -Client codex (repoe o marcador de abertura ausente; caso restrito)'
+    Add-McpNextAction -Code 60 -Text ($codexInstallCmd + ' (repoe o marcador de abertura ausente; caso restrito)')
 }
 
 # Registro do cliente no manifesto sem a configuracao do cliente: o Install nao o remove e nao o

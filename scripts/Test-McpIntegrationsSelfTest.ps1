@@ -805,6 +805,17 @@ args = [`"legacy.js`"]
     Remove-Item -LiteralPath $cxFile -Recurse -Force
     [System.IO.File]::WriteAllText($cxFile, "model = `"gpt-5`"`n", [System.Text.UTF8Encoding]::new($false))
 
+    # 9m. Sugestao de Install do Codex com config.json personalizado: leva o baseUrl e o model atuais, para nao
+    # sobrescrever o endpoint gerenciado; endpoint fora do preset ja confirmado leva -ConfirmEndpoint.
+    $null = Set-McpConfig -BaseUrl 'https://custom.example/provider/v1' -Model 'custom/jev-model' -EndpointConfirmed $true
+    $aud9m = @(& (Join-Path $scriptDir 'Test-McpIntegrations.ps1') 2>&1)
+    $aud9mJson = (($aud9m | ForEach-Object { [string]$_ }) -join "`n") | ConvertFrom-Json -AsHashtable
+    $codexSuggest9m = @($aud9mJson.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client codex' })
+    Assert-True ($codexSuggest9m.Count -eq 1) "(audit-custom-codex) uma sugestao de Install do codex; obtido $($codexSuggest9m.Count)"
+    Assert-True ($codexSuggest9m.Count -eq 1 -and $codexSuggest9m[0] -like "*-BaseUrl 'https://custom.example/provider/v1' -Model 'custom/jev-model'*") "(audit-custom-codex) sugestao leva baseUrl e model atuais; obtido: $($codexSuggest9m -join ' | ')"
+    Assert-True ($codexSuggest9m.Count -eq 1 -and $codexSuggest9m[0] -like '*-ConfirmEndpoint*') '(audit-custom-codex) sugestao leva -ConfirmEndpoint para endpoint ja confirmado'
+    $null = Set-McpConfig -BaseUrl 'https://api.commandcode.ai/provider/v1/systemone' -Model 'typesafe/jev' -EndpointConfirmed $true
+
     # 9n. Link simbolico (reparse point real) no lugar do config.toml: mesmo ramo de 9j. Criar link exige
     # privilegio (ou Modo de Desenvolvedor); sem ele o caso e registrado como SKIP e nada e afirmado.
     $symTarget = "$cxFile.real"
