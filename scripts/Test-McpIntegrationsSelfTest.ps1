@@ -840,6 +840,23 @@ args = [`"legacy.js`"]
     [System.IO.File]::WriteAllText($cxFile, "model = `"gpt-5`"`n", [System.Text.UTF8Encoding]::new($false))
     $null = Set-McpConfig -BaseUrl 'https://api.commandcode.ai/provider/v1/systemone' -Model 'typesafe/jev' -EndpointConfirmed $true
 
+    # 9m3. Codex sem Python 3.11+: o edicao_manual_necessaria e aviso, nao entrada migravel. A auditoria nao
+    # sugere -MigrateLegacy (o Install devolveria python_indisponivel) e mantem o Install simples, que entrega o snippet.
+    $savedPath9m3 = $env:PATH
+    $env:PATH = $env:SystemRoot + '\System32'
+    try {
+        $aud9m3 = @(& (Join-Path $scriptDir 'Test-McpIntegrations.ps1') 2>&1)
+    } finally {
+        $env:PATH = $savedPath9m3
+    }
+    $aud9m3Json = (($aud9m3 | ForEach-Object { [string]$_ }) -join "`n") | ConvertFrom-Json -AsHashtable
+    $codexWarnManual9m3 = @($aud9m3Json.clients.codex.findings | Where-Object { $_.code -eq 'edicao_manual_necessaria' -and $_.class -eq 'warn' })
+    $codexMigrate9m3 = @($aud9m3Json.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client codex.*MigrateLegacy' })
+    $codexPlain9m3 = @($aud9m3Json.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client codex' -and $_ -notmatch 'MigrateLegacy' })
+    Assert-True ($codexWarnManual9m3.Count -eq 1) "(audit-no-python-codex) pre-condicao: aviso edicao_manual_necessaria sem Python; obtido $($codexWarnManual9m3.Count)"
+    Assert-True ($codexMigrate9m3.Count -eq 0) "(audit-no-python-codex) sem sugestao MigrateLegacy sem Python; obtido: $($codexMigrate9m3 -join ' | ')"
+    Assert-True ($codexPlain9m3.Count -eq 1) "(audit-no-python-codex) uma sugestao de Install simples do codex; obtido $($codexPlain9m3.Count) :: $($codexPlain9m3 -join ' | ')"
+
     # 9n. Link simbolico (reparse point real) no lugar do config.toml: mesmo ramo de 9j. Criar link exige
     # privilegio (ou Modo de Desenvolvedor); sem ele o caso e registrado como SKIP e nada e afirmado.
     $symTarget = "$cxFile.real"

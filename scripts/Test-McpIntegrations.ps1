@@ -305,7 +305,10 @@ if ($null -ne $config.Value) {
     $suggestConfirmEndpoint = ($config.Value.endpointConfirmed -eq $true -and -not $endpointMatchesPreset)
 }
 foreach ($clientName in $clientOrder) {
-    $hasManual = (@($clients[$clientName].findings | Where-Object { $_.code -eq 'edicao_manual_necessaria' }).Count -gt 0)
+    # So entrada migravel (edicao_manual_necessaria blocking ou migration=MigrateLegacy) recebe -MigrateLegacy.
+    # O edicao_manual_necessaria warn do Codex sem Python 3.11+ nao e entrada migravel: o Install devolveria
+    # python_indisponivel; ali vale o Install simples, que entrega o trecho pronto em snippet.
+    $hasManual = (@($clients[$clientName].findings | Where-Object { $_.code -eq 'edicao_manual_necessaria' -and $_.class -eq 'blocking' }).Count -gt 0)
     $hasConflict = (@($clients[$clientName].findings | Where-Object { $_.code -eq 'entrada_em_conflito' }).Count -gt 0)
     $needsMigrateLegacy = $hasManual -or ([string]$clients[$clientName].migration -eq 'MigrateLegacy')
     if ($needsMigrateLegacy) {

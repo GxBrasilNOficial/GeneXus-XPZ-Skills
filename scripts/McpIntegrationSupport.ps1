@@ -1356,7 +1356,7 @@ function Get-McpPrerequisiteFindings {
         $findings.Add((New-McpFinding -Code 'node_npm_ausente' -Class 'blocking' -Message 'node presente sem npm utilizavel; instalacao tratada como corrompida.')) | Out-Null
     }
     if (-not $Prerequisites.PythonCompatible) {
-        $findings.Add((New-McpFinding -Code 'python_indisponivel' -Class 'warn' -Message 'Python 3.11+ nao encontrado; o adaptador do Codex cai em edicao_manual_necessaria.')) | Out-Null
+        $findings.Add((New-McpFinding -Code 'python_indisponivel' -Class 'warn' -Message 'Python 3.11+ nao encontrado; o Install do Codex devolve python_indisponivel com o trecho pronto, e a auditoria marca edicao_manual_necessaria como aviso.')) | Out-Null
     }
     return @($findings)
 }

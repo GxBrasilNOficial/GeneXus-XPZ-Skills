@@ -8,7 +8,8 @@
     Grava o bloco [mcp_servers.jev] entre marcadores de comentario proprios da
     skill, sem biblioteca TOML de edicao. Deteccao e validacao usam o tomllib
     da biblioteca padrao do Python 3.11+ (somente leitura). Sem Python 3.11+ o
-    Codex cai em edicao_manual_necessaria com o trecho pronto.
+    Install devolve python_indisponivel com o trecho pronto em snippet, e a
+    auditoria marca edicao_manual_necessaria como aviso, sem trecho.
 #>
 
 Set-StrictMode -Version Latest
