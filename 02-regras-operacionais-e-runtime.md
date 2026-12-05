@@ -1442,10 +1442,10 @@ Notas de reconciliação:
 - `Regra documentada`: a navegação de `For each` aninhado é inferida pelo control break (nexa, `common-commands-foreach.md`). A resolução de nome homônimo não está documentada; a checagem é cautela de revisão, não regra da linguagem.
 - `Regra operacional`: a checagem usa `xpz-index-triage` (consultas `object-info` e `search-objects` do índice KbIntelligence), com a ressalva de frescor do índice registrada na seção «Frescor do índice derivado da KB» deste `02`. Com o gate de índice bloqueado, não há consulta substantiva: a checagem fica pendente, e o acervo oficial não substitui a consulta.
 
-### Clonagem de sub-níveis por `Clone()` de BC — regra negativa
+### Clonagem de sub-níveis por `Clone()` de BC — cautela de cópia
 
-- `Relato não rastreado`: um caso reportado por terceiro motivou esta regra. O detalhe do caso e o mecanismo, não reproduzido, estão no `999`, entrada «Regra negativa sobre `Clone()` de BC — caso reportado e mecanismo não reproduzido».
-- `Regra operacional`: não usar `Clone()` de BC como técnica de cópia, porque o método não está documentado para BC na nexa. Para cópia de sub-níveis, usar `For each` e métodos de BC documentados, e comparar a contagem de cada sub-nível com a origem antes de declarar a cópia completa (seção «Validação de cópia por nível (pós-import)»).
+- `Relato não rastreado`: um caso reportado por terceiro motivou esta cautela. O detalhe do caso e o mecanismo, não reproduzido, estão no `999`, entrada «Cautela sobre `Clone()` de níveis de BC — caso reportado e mecanismo não reproduzido».
+- `Regra operacional`: ao copiar sub-níveis de BC, `Clone()` de nível só é aceitável com comparação da contagem de cada sub-nível com a origem antes de declarar a cópia completa (seção «Validação de cópia por nível (pós-import)»). A `nexa` documenta `Clone()` para coleção (`common-collections.md`, «Clone») e trata cada nível de BC como coleção (`common-business-component.md`, «Levels»); `Clone()` do objeto BC inteiro não está documentado. A alternativa documentada é `For each` sobre o sub-nível com os métodos de BC (`Insert`, `Update`).
 - `Regra operacional`: a precaução de BC dentro de `For each` já registrada nesta base (seção «Construção de BC dentro de `For each`») continua valendo; esta regra não a repete.
 - `Reavaliação`: esta regra deve ser revista quando a documentação de BC da **nexa** passar a cobrir `Clone()` ou a cópia de sub-níveis, ou quando a nexa incorporar esta orientação. O critério completo está no `999`.
 
@@ -2580,7 +2580,7 @@ Funcionar como resumo decisório sem esconder os limites da evidência.
 
 ## Validação de cópia por nível (pós-import)
 
-- `Relato não rastreado`: um caso único reportado por terceiro motivou esta seção; o detalhe está no `999`, entrada «Regra negativa sobre `Clone()` de BC — caso reportado e mecanismo não reproduzido». Um caso não basta para regra geral e não entra em erros recorrentes do `07`.
+- `Relato não rastreado`: um caso único reportado por terceiro motivou esta seção; o detalhe está no `999`, entrada «Cautela sobre `Clone()` de níveis de BC — caso reportado e mecanismo não reproduzido». Um caso não basta para regra geral e não entra em erros recorrentes do `07`.
 - `Regra operacional`: em cópia de objeto com sub-níveis ou coleções, antes de declarar a cópia completa, comparar a contagem de registros de cada nível com a origem no banco, e testar pelo menos um registro de borda (valor fora do domínio ou chave de sub-nível no limite).
 - `Regra operacional`: a validação é responsabilidade da frente funcional, não da trilha de import. A prova de import não encerra a frente; o mesmo princípio está na seção «Validação funcional pos-import» deste `02`, que é escopada a insumo externo.
 - `Hipótese`: a contagem por nível é verificação, não prova de causa. O mecanismo do caso não foi reproduzido (ver o `999`).
