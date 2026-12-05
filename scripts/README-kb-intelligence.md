@@ -655,6 +655,6 @@ Como esses casos validam consultas e trazem `query`, eles pertencem ao executor 
 - manter o XML oficial como fonte normativa
 - antes de alterar objeto GeneXus coberto pelo índice, executar `impact-basic` apenas quando o tipo tiver `queryableByKbIntelligence=true`; para tipos com flag `false`, usar `object-info` e leitura XML (o query semantico retorna exit `11`)
 - tratar `impact-basic` como impacto técnico direto, não como prova funcional completa
-- para perguntas funcionais curtas, `functional-trace-basic` pode reduzir a coleta inicial, mas a resposta final ainda deve separar `Evidencia direta`, `Leitura adicional do XML`, `Inferencia forte` e `Hipotese`
+- para perguntas funcionais curtas, `functional-trace-basic` pode reduzir a coleta inicial, mas a resposta final ainda deve separar `Evidencia direta`, `Leitura adicional do XML`, `Inferencia forte` e `Hipotese`; esse contrato cobre só evidência derivada do XML, e relatos não rastreados (`Relato não rastreado`, nível da `02`) são classificados fora da resposta do índice
 - usar a linha e o `snippet` apenas como evidencia técnica, não como prova funcional completa
 - quando a mudanca exigir semantica GeneXus, abrir o XML e revisar o `Source` efetivo
