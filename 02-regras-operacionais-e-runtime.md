@@ -38,7 +38,7 @@ Esta base usa cinco níveis de confianca, em ordem decrescente de certeza:
 | `Inferência forte — evidência de KB externa inspecionada` | XML real lido de outra KB GeneXus (não desta base), com fonte rastreavel (KB, versão, objeto) | Padrão observado em KB externa pelo agente ou reportado com rastreabilidade; valido para geração conservadora, mas exige validação na KB alvo antes de importar |
 | `Inferência forte` | Padrão derivado de recorrencia estatistica ou lógica estrutural observada nesta base, sem XML diretamente lido para o caso específico | Deducoes plausiveis sobre comportamento esperado quando a evidencia direta não cobre o caso |
 | `Relato não rastreado` | Relato reportado (outro agente, conversa ou ticket) sem fonte rastreável (KB, versão, objeto) e sem XML lido nesta base; mecanismo não reproduzido | Caso isolado reportado; não sustenta regra geral sozinho e exige sinalização explícita ao usuário |
-| `Hipótese` | Especulacao baseada em analogia, plausibilidade ou intuicao estrutural, sem evidencia empirica direta ou reportada | Caminhos não testados, alternativas não validadas; exige sinalizacao explícita ao usuário |
+| `Hipótese` | Especulacao baseada em analogia, plausibilidade ou intuicao estrutural, sem evidencia empirica direta, reportada ou rastreavel | Caminhos não testados, alternativas não validadas; exige sinalizacao explícita ao usuário |
 
 Regras de uso:
 - Nunca promover `Hipótese` a `Inferência forte` sem evidencia adicional.
