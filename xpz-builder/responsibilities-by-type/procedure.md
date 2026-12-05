@@ -43,7 +43,7 @@ When changing a `Procedure`, run a minimum semantic pre-packaging gate on the `P
 - if the current `Source` delta introduces a method call on a variable, accept it only when that method is compatible with the declared variable type and is anchored by the methodological base loaded for the case
 - if the current `Source` delta introduces cleanup or reinitialization of a collection, SDT, or `Messages, GeneXus.Common`, accept only patterns anchored by the methodological base for that declared type
 - if `For each` navigates by a name equal to a `Transaction` or an independent `Table`, confirm the `Base Table` explicitly before accepting the attributes of the block (see `02`, «Base Table e Extended Table»)
-- if a counter (for example `Numeric(4.0)`) grows with the processed volume, declare the maximum volume premise and size the field with margin; `****` in the output is a defect, and the overflow behavior is not documented in `nexa`
+- if a counter (for example `Numeric(4.0)`) grows with the processed volume, declare the maximum volume premise and size the field with margin; `****` in the output is a defect, and the overflow behavior is not documented in `nexa`. Nota de escopo: regra de checagem de saída XPZ, não de linguagem; por isso não entra na `02`
 
 ### Procedure returning an SDT collection
 

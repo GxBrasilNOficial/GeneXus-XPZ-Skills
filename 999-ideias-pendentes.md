@@ -517,6 +517,19 @@ Contexto distinto, já medido: `Old()`/`GetOldValue()` em `on AfterComplete` via
 
 **Fora das cinco frentes.** A1 (environment efetivo) já foi corrigido em `be24ecd` nos motores BuildAll/SpecifyGenerate; o self-test de contexto passou nesta avaliação, sem novo build real. D3 (BC em For each) já tem precaução documentada e pendência própria de detector abaixo. C2 (tempo das validações) não foi medido novamente; o orquestrador único permanece descartado em `998-ideias-descartadas-e-porque.md`, seção "Preflight único". Resumo de resultados tem relação com "Manifesto semântico de pacote", mas não prova ganho de desempenho nem autoriza reabrir o runner.
 
+## Quarentena de `Clone()` de BC — caso reportado e mecanismo não reproduzido — 2026-12-05
+
+- **Importância** — média (cópia pode ficar silenciosamente incompleta; há workaround documentado: comparar a contagem por nível).
+- **Maturidade** — ideia (caso único de relato de terceiro; reprodução e critério de remoção em aberto).
+
+**Contexto.** Relato de terceiro, `Relato não rastreado` (sem fonte rastreável nem XML lido nesta base): cópia por `Clone()` de BC com sub-nível reportou sucesso com 0 linhas no sub-nível; a origem tinha uma linha com valor fora do domínio na chave do sub-nível. O mecanismo sugerido (`Hipótese`) é que a linha inválida faz a coleção ser omitida. Não foi reproduzido.
+
+**Direção candidata (não implementar agora).** Reproduzir em KB de teste, com registro inválido na chave de sub-nível, para confirmar ou descartar o mecanismo. Enquanto isso, a regra negativa da `02` (quarentena) segue valendo.
+
+**Critério de remoção da quarentena.** A documentação de BC da `nexa` passar a cobrir `Clone()` ou a cópia de sub-níveis, ou a reprodução do mecanismo com o resultado registrado aqui.
+
+**Relacionado.** `02` (seções «Clonagem de sub-níveis por `Clone()` de BC — quarentena XPZ» e «Validação de cópia por nível (pós-import)»); `07` (calibração de 2026-12-05); `xpz-builder/responsibilities-by-type/procedure.md` (gate pré-empacotamento e «Collection operations»).
+
 ## Detector de `For each` com nome homônimo de Transaction ou Table independente — 2026-12-05
 
 - **Importância** — média (gap real com workaround manual: conferência do nome por consulta ao índice ou leitura do bloco).
