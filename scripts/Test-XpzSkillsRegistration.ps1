@@ -352,14 +352,19 @@ foreach ($def in $toolDefs) {
         foreach ($skill in $inventory) {
             $status = 'ausente'; $linkType = ''; $target = ''
 
+            # Entre os destinos nativos, link quebrado vence OK: uma quebra num destino nao fica mascarada
+            # pelo vinculo valido no outro. Sem quebra, basta um valido.
+            $validEntry = $null; $brokenEntry = $null
             foreach ($rel in $def.Native) {
                 $dir = Join-Path $profileRoot $rel
                 $entry = Get-EntryInfo -DirPath $dir -Name $skill
                 if ($entry.present) {
-                    if ($entry.targetValid) { $status = 'OK'; $linkType = $entry.linkType; $target = $entry.target; break }
-                    else { $status = 'quebrada'; $linkType = $entry.linkType; $target = $entry.target }
+                    if ($entry.targetValid) { if ($null -eq $validEntry) { $validEntry = $entry } }
+                    elseif ($null -eq $brokenEntry) { $brokenEntry = $entry }
                 }
             }
+            if ($null -ne $brokenEntry) { $status = 'quebrada'; $linkType = $brokenEntry.linkType; $target = $brokenEntry.target }
+            elseif ($null -ne $validEntry) { $status = 'OK'; $linkType = $validEntry.linkType; $target = $validEntry.target }
 
             if ($status -eq 'ausente') {
                 foreach ($rel in $def.Compat) {

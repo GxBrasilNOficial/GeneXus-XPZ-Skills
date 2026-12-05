@@ -559,6 +559,34 @@ finally {
     foreach ($p in @($inRepo, $inProfile, $inLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Caso: skill interna com vinculo valido em .codex e vinculo quebrado em .agents reporta quebrada (quebrada vence OK)
+$ibRepo = New-TempDir
+$ibProfile = New-TempDir
+$ibLocal = New-TempDir
+$ibBroken = Join-Path $ibProfile 'broken-target'
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $ibLocal
+    New-FakeSkill -SkillRepoRoot (Join-Path $ibLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills') -Name 'nexa' | Out-Null
+    New-FakeSkill -SkillRepoRoot $ibRepo -Name 'skill-x' | Out-Null
+    New-Item -ItemType Directory -Path $ibBroken -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $ibProfile '.codex') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $ibProfile '.codex\config.toml') -Value '' -Encoding utf8
+    New-Junction -LinkDir (Join-Path $ibProfile '.codex\skills') -Name 'skill-x' -Target (Join-Path $ibRepo 'skill-x')
+    New-Junction -LinkDir (Join-Path $ibProfile '.agents\skills') -Name 'skill-x' -Target $ibBroken
+    Remove-Item -LiteralPath $ibBroken -Recurse -Force
+    $env:USERPROFILE = $ibProfile
+    $ibJson = & $scriptUnderTest -RepoRoot $ibRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $ibReport = $ibJson | ConvertFrom-Json
+    Assert-Equal 'interna: link quebrado em .agents nao some atras do valido em .codex' 'quebrada' (Get-SkillStatus -Report $ibReport -Tool 'Codex' -Skill 'skill-x')
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    foreach ($p in @($ibRepo, $ibProfile, $ibLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)

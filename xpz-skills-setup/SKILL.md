@@ -202,10 +202,11 @@ pode estar desativada por configuração do ambiente.
 
 Para **Codex**, não usar essa etiqueta entre `.codex/skills/` e `.agents/skills/`:
 ambos são âmbitos USER que o Codex indexa em paralelo. Se a skill existir em um
-deles, declarar **OK** para Codex; só **ausente** quando faltar nos dois (e não
+deles e nenhum vínculo estiver quebrado, declarar **OK** para Codex; só **ausente** quando faltar nos dois (e não
 houver outro vínculo válido sob `$CODEX_HOME` alterado via ambiente).
-Quando a skill existe nos dois, vale o pior estado entre eles: uma cópia opaca em um deles
-continua **gap**, mesmo com vínculo válido no outro.
+Se algum vínculo estiver quebrado, declarar **quebrada** para Codex, mesmo com vínculo válido no outro.
+Nas skills oficiais do GeneXus for Agents (payload), vale o pior estado entre os destinos nativos: uma
+cópia opaca em um deles continua **gap**, mesmo com vínculo válido no outro.
 
 ## DETECÇÃO DE INSTALAÇÃO
 
