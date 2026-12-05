@@ -299,7 +299,7 @@ Formato do blob, entrada não-eco, ACL e os três eventos (rotação, remoção,
   e conter `mcp_servers.jev` exatamente como emitido. Isso pega **qualquer grafia** equivalente
   (`[mcp_servers.'jev']`, chave pontilhada, tabela inline, `jev.*` dentro de `[mcp_servers]`), que
   uma busca por linha não pegaria e que tornaria o arquivo inválido por declaração duplicada. **Sem
-  Python 3.11+** → `edicao_manual_necessaria` com o trecho pronto.
+  Python 3.11+** → `edicao_manual_necessaria` com o trecho pronto (caso geral; o caso restrito do marcador de abertura fica em `entrada_em_conflito`, ver a tabela de marcadores).
 - **Claude Code (F2, primeiro item — v24.1):** `~/.claude.json`, escopo **user**. Caminho primário =
   `claude mcp add-json -s user jev <json>` / `claude mcp remove -s user jev` (o arquivo tem ~143 KB de
   estado e é reescrito pelo cliente); **sem fallback de edição direta na v1**. **Escopo de projeto exige
