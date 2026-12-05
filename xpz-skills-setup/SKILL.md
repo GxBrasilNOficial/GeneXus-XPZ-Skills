@@ -205,6 +205,8 @@ ambos são âmbitos USER que o Codex indexa em paralelo. Se a skill existir em u
 deles e nenhum vínculo estiver quebrado, declarar **OK** para Codex; só **ausente** quando faltar nos dois (e não
 houver outro vínculo válido sob `$CODEX_HOME` alterado via ambiente).
 Se algum vínculo estiver quebrado, declarar **quebrada** para Codex, mesmo com vínculo válido no outro.
+A mesma regra vale para OpenCode e Antigravity, que também têm dois destinos nativos (o próprio e
+`~/.agents/skills/`).
 Nas skills oficiais do GeneXus for Agents (payload), vale o pior estado entre os destinos nativos: uma
 cópia opaca em um deles continua **gap**, mesmo com vínculo válido no outro.
 
