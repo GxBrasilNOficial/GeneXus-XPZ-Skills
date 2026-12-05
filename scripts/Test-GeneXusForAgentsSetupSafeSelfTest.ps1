@@ -376,6 +376,8 @@ try {
     $copy7 = Join-Path $fakeProfile7 '.claude\skills\nexa'
     New-Item -ItemType Directory -Path $copy7 -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $copy7 'SKILL.md') -Value "# copia`n" -Encoding utf8
+    # Claude Code instalado (marcador settings.json): sem isso o destino e pulado e a asserção de copia intacta nao discrimina nada.
+    Set-Content -LiteralPath (Join-Path $fakeProfile7 '.claude\settings.json') -Value '{}' -Encoding utf8
     $failed7 = $false
     try {
         & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa, semskill -AsJson -Confirm:$false | Out-Null
