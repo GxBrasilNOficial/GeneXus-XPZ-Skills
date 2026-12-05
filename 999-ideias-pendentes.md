@@ -1284,7 +1284,7 @@ Sonda em `Domain:Aliquota`: `who-uses(Domain:Aliquota)` materializa relações *
 
 ### Experimento real de troca de tipo (2026-06-12, KB `wsEducacaoSpTeste`) — build OK, reorg não-backward-compatible
 
-Atributo `ContratoNumero` (que é a **PK** da Contrato) trocado de `Numeric(10)` → `Character(15)` na IDE.
+Atributo `ContratoNumero` (que é a **PK** da Contrato) trocado de `Numeric(10.0)` → `Character(15)` na IDE.
 - **IDE:** aceitou salvar **sem bloquear nem avisar** (assimetria com o delete, que bloqueia).
 - **Build:** **SUCCESS, zero erro de cast/compilação** — o GeneXus propagou o novo tipo a todos os consumidores e **auto-gerou conversão de dados** (`ContratoNumero.tostring(10,0)`).
 - **Database Impact Analysis:** `nfo0003: reorganization not backward compatible` — `ALTER COLUMN ContratoNumero TYPE CHAR(15)`, **DROP/ADD da PK**, e **cascata para a tabela `GuiaPed`** (FK via subtipo `GuiaPedContrato`).
@@ -2497,7 +2497,7 @@ Implementar quando houver: (a) confirmação empírica de que o SQLite atual cob
 
 ### Problema concreto que motiva a ideia
 
-Cenário típico: o agente recebe pedido para alterar o atributo `Email` e gera um delta XPZ declarando o tipo `Character(60)`. O snapshot oficial em `ObjetosDaKbEmXml` mostra que `Email` na KB atual está como `Numeric(15)`. Se o delta é importado, o tipo na KB é sobrescrito silenciosamente. A aplicação rodando depende do tipo atual — registros existentes, callers compilados, banco com coluna no tipo antigo — e quebra em cascata só depois, no build ou em runtime, longe do momento do import.
+Cenário típico: o agente recebe pedido para alterar o atributo `Email` e gera um delta XPZ declarando o tipo `Character(60)`. O snapshot oficial em `ObjetosDaKbEmXml` mostra que `Email` na KB atual está como `Numeric(15.0)`. Se o delta é importado, o tipo na KB é sobrescrito silenciosamente. A aplicação rodando depende do tipo atual — registros existentes, callers compilados, banco com coluna no tipo antigo — e quebra em cascata só depois, no build ou em runtime, longe do momento do import.
 
 Causas típicas:
 
