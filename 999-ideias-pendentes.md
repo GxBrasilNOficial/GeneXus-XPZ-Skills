@@ -520,7 +520,7 @@ Contexto distinto, já medido: `Old()`/`GetOldValue()` em `on AfterComplete` via
 ## Cautela sobre `Clone()` de níveis de BC — caso reportado e mecanismo não reproduzido — 2026-12-05
 
 - **Importância** — média (cópia pode ficar silenciosamente incompleta; há workaround documentado: comparar a contagem por nível).
-- **Maturidade** — ideia (caso único de relato de terceiro; reprodução e critério de remoção em aberto).
+- **Maturidade** — ideia (caso único de relato de terceiro; reprodução e critério de reavaliação em aberto).
 
 **Contexto.** Relato de terceiro, `Relato não rastreado` (sem fonte rastreável nem XML lido nesta base): cópia por `Clone()` de BC com sub-nível reportou sucesso com 0 linhas no sub-nível; a origem tinha uma linha com valor fora do domínio na chave do sub-nível. O mecanismo sugerido (`Hipótese`) é que a linha inválida faz a coleção ser omitida. Não foi reproduzido.
 
