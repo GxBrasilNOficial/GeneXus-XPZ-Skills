@@ -314,7 +314,7 @@ bloqueia até o nome ser válido no payload.
   essa conversa. Lacuna de conteúdo
   numa skill oficial é coberta por anotação nas skills XPZ, nunca por edição da cópia.
 - **Auditoria:** `scripts/Test-XpzSkillsRegistration.ps1` classifica cada skill oficial
-  em cada destino instalado (`OK`, `ausente`, `copia_opaca`, `fonte_desatualizada`, `coberta_por_compatibilidade`, `quebrada`).
+  em cada ferramenta instalada, com o pior estado entre os destinos nativos dela (`OK`, `ausente`, `copia_opaca`, `fonte_desatualizada`, `coberta_por_compatibilidade`, `quebrada`).
   `resolveAction=replace-with-junction-to-preferred` orienta o reparo.
 - **Reparo:** `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (ver abaixo). Por padrão
   repara todas as skills do payload; `-Skills` restringe.
