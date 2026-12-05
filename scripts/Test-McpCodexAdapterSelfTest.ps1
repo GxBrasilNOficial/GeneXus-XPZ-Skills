@@ -180,7 +180,11 @@ try {
     $loneRemoveResult = Update-McpCodexConfig -Path $loneRemove -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action remove
     Assert-True ($loneRemoveResult.status -eq 'entrada_em_conflito') "(lone-close-remove) esperado entrada_em_conflito; obtido $($loneRemoveResult.status)"
     Assert-True ((Read-Text -Path $loneRemove) -ceq $loneRemoveBefore) '(lone-close-remove) arquivo intacto'
-    # 5b-migrate. Caso restrito com -Action migrate: recusa sem gravar (o reparo so roda em auto/install).
+    # 5b-migrate. Caso restrito com o migrate interno do adaptador: recusa sem gravar (o reparo so roda em auto/install).
+    # 5b-legacy. Rota publica (Install -Client codex -MigrateLegacy) cai em -Action install: o caso restrito e planejado.
+    $loneLegacy = New-Fixture -Name 'markers-lone-close.toml'
+    $loneLegacyWhatIf = Update-McpCodexConfig -Path $loneLegacy -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action install -MigrateLegacy -WhatIf
+    Assert-True ($loneLegacyWhatIf.status -eq 'planned' -and $loneLegacyWhatIf.repairedMarker -eq $true) "(lone-close-legacy) install -MigrateLegacy planeja o reparo; obtido $($loneLegacyWhatIf.status)"
     $loneMigrate = New-Fixture -Name 'markers-lone-close.toml'
     $loneMigrateBefore = Read-Text -Path $loneMigrate
     $loneMigrateResult = Update-McpCodexConfig -Path $loneMigrate -LauncherPath $launcher -BaseUrl $baseUrl -Model $model -ManifestHashes @() -Action migrate
