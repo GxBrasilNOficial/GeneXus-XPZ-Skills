@@ -115,7 +115,7 @@ Do NOT use this skill for:
 - Orientar o chamador a reduzir a abertura de XML ao conjunto mínimo necessário
 - Indicar quais XMLs oficiais devem ser lidos depois, quando a triagem não bastar sozinha
 - Preservar a distinção entre índice derivado e fonte normativa em `ObjetosDaKbEmXml`
-- Quando a pergunta for funcional curta, manter a separação entre:
+- Quando a pergunta for funcional curta, manter a separação entre (contrato restrito ao XML; ver passo 15):
   - `Evidência direta`
   - `Leitura adicional do XML`
   - `Inferência forte`
