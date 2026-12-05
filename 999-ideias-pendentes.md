@@ -1094,7 +1094,7 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 **Estado medido em 2026-08-28 (superado; ver o registro de 2026-12-03 em `historico/IdeiasImplementadas_202612.md`):** `Find-GitExecutable` estava **idêntico** em:
 
 1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
-2. `scripts/Initialize-NexaRepoGit.ps1` (removido em 2026-12-03)
+2. `Initialize-NexaRepoGit.ps1` (removido em 2026-12-03; sem cópia atual)
 3. `scripts/Test-XpzSkillsRegistration.ps1` (auditoria read-only passou a depender de git para bootstrap da `nexa`)
 
 Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%\Programs\Git\cmd`). O repositório já tem convenção de suporte compartilhado por dot-source (`*CliSupport.ps1`, `GeneXusObjectTypeCatalogSupport.ps1`, etc.).
@@ -1106,8 +1106,6 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 **Relacionado:** `xpz-skills-setup/SKILL.md`; `scripts/Initialize-XpzSkillsRepoGit.ps1` (única cópia ativa hoje).
 
 **Origem:** gap G2 do Claude (semantic-only) na pré-push reforçada de 2026-08-28 (HEAD `b21c808`); triagem humana pediu anotar no `999` sem refatorar nesta frente.
-
-**Dívida de duplicação (2026-12-04).** Continua pendente a extração de `Find-GitExecutable`. A centralização de `Test-UsableCliOnPath` e da regra de `Test-ToolInstalled` dos instrucionais globais em `scripts/XpzToolDetectionSupport.ps1` já está feita e não é mais dívida.
 
 ## Confinar leitura do revisor opencode + liberar em `kb-sensitive`/pasta paralela (eixo de leitura — ADIADO)
 
