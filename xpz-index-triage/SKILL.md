@@ -253,7 +253,7 @@ Se qualquer `BLOCK:` ocorrer, encerrar a pergunta de negócio e oferecer `xpz-kb
 14. Se não bastar, indicar ao chamador apenas o conjunto mínimo de XMLs oficiais a abrir
 15. Se a pergunta for funcional:
     - usar o índice apenas para orientar a ordem de leitura
-    - manter explicitamente `Evidência direta`, `Leitura adicional do XML`, `Inferência forte` e `Hipótese`
+    - manter explicitamente `Evidência direta`, `Leitura adicional do XML`, `Inferência forte` e `Hipótese`; esse contrato cobre só evidência derivada do XML, e relatos não rastreados (`Relato não rastreado`, nível da `02`) ficam fora da resposta do índice
 16. Se a semântica GeneXus exigida estiver fora do recorte atual do índice, escalar para XML oficial e declarar o limite do índice
 17. Se o wrapper local não expuser uma capacidade já disponível no motor compartilhado:
     - relatar a defasagem
