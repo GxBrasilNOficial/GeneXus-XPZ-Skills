@@ -522,7 +522,7 @@ Contexto distinto, já medido: `Old()`/`GetOldValue()` em `on AfterComplete` via
 - **Importância** — média (gap real com workaround manual: conferência do nome por consulta ao índice ou leitura do bloco).
 - **Maturidade** — ideia (sinal candidato definido; cobertura, falsos positivos e contrato do alerta ainda não resolvidos).
 
-**Contexto.** Um caso observado de `For each` com nome igual ao de uma `Transaction` ou `Table` independente (`Evidência delimitada`). O mecanismo é `Inferência forte`: a navegação de `For each` aninhado é inferida pelo control break (nexa, `common-commands-foreach.md`), e a resolução de nome homônimo não está documentada. A regra manual já está em `02` (seção «Base Table e Extended Table») e em `07` (erros recorrentes, `For each` com Base Table incoerente).
+**Contexto.** Um caso observado de `For each` com nome igual ao de uma `Transaction` ou `Table` independente (caso reportado por terceiro, sem XML lido nesta base). O mecanismo é `Inferência forte`: a navegação de `For each` aninhado é inferida pelo control break (nexa, `common-commands-foreach.md`), e a resolução de nome homônimo não está documentada. A regra manual já está em `02` (seção «Base Table e Extended Table») e em `07` (erros recorrentes, `For each` com Base Table incoerente).
 
 **Direção candidata (não implementar agora).** Detectar, no `Source` de Procedure, `For each` cujo nome coincida com um objeto `Transaction` ou `Table` independente da KB, consultando o índice KbIntelligence (`xpz-index-triage`), e emitir alerta consultivo para confirmação da `Base Table`. Sem bloqueio até medir falsos positivos.
 
