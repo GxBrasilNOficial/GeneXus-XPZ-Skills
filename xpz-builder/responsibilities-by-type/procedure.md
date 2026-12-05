@@ -77,7 +77,7 @@ Localized evidence reported in 2026-11: in an output strongly associated with vi
 - **Collection count**: `.Count` is an unsigned property without parentheses (e.g. `&Col.Count`), not a method call.
 - **Control flow in `Sub`**: calling `Return` inside a sub-routine (`Sub ... EndSub`) in a Procedure was avoided in practice as an operational precaution to ensure predictable control flow; structure sub-routines with explicit `If` blocks around the body rather than early returns. Do not use `Exit` as a substitute for exiting a sub-routine (`Exit` exits the innermost `For`/`Do While` loop, not the `Sub`).
 - **Parameter hygiene**: reassigning a variable declared as `in` in `parm(in:...)` works technically, but masks the source of the input value; as a style and clarity convention, assign to and manipulate a dedicated local variable instead.
-- **Clone() de BC**: do not use `Clone()` of a Business Component as a copy technique, because the method is not documented for BC in `nexa`; for sub-levels, use `For each` with documented BC methods and compare the count per level (see `02`, «Clonagem de sub-níveis por `Clone()` de BC — quarentena XPZ»).
+- **Clone() de BC**: do not use `Clone()` of a Business Component as a copy technique, because the method is not documented for BC in `nexa`; for sub-levels, use `For each` with documented BC methods and compare the count per level (see `02`, «Clonagem de sub-níveis por `Clone()` de BC — regra negativa»).
 
 ### Type-specific gate triggers
 

@@ -160,7 +160,7 @@ Pre-varredura obrigatória antes de sync full ou primeira materialização longa
 - quando a pergunta envolver `Base Table`, `Extended Table`, navegacao, `For each`, `Load`, `Refresh`, `Refresh Grid` ou risco de performance, consultar primeiro `02-regras-operacionais-e-runtime.md`
 - ao investigar a regressão GX18 U14→U15 de condições anuláveis, comparar contagens de `IS NULL` por `.cs` de builds concluídos, separar `AddWhere` de `CursorDef` e incluir cada Web Component `*WC`; ver `02-regras-operacionais-e-runtime.md` e o diagnóstico em `xpz-msbuild-build/SKILL.md`
 - quando a pergunta envolver apenas estrutura XML observada, priorizar `01-base-empirica-geral.md` como índice e descer ao arquivo empirico mais aderente da serie `01`
-- quando a pergunta misturar estrutura e comportamento provavel, responder separando explicitamente `Evidência direta`, `Regra documentada`, `Inferência forte` e `Hipótese`
+- quando a pergunta misturar estrutura e comportamento provavel, responder separando explicitamente `Evidência direta`, `Regra documentada`, `Inferência forte`, `Relato não rastreado` e `Hipótese`
 - quando a pergunta envolver `sync` ou wrappers locais da pasta paralela da KB, distinguir explicitamente:
   - capacidade já disponível na base compartilhada
   - exposicao dessa capacidade no wrapper local
@@ -1125,7 +1125,7 @@ Omitir a `Part` `Events` no XML submetido **não a apaga**: o objeto mantém a `
 
 ## Fórmula de resposta recomendada
 
-1. classificar a afirmação como `Evidência direta`, `Inferência forte` ou `Hipótese`
+1. classificar a afirmação como `Evidência direta`, `Inferência forte`, `Relato não rastreado` ou `Hipótese`
 2. citar o arquivo-base usado
 3. declarar a limitação
 4. recomendar próximo passo conservador
@@ -1345,7 +1345,7 @@ Três padrões concretos identificados empiricamente (2026-05-10):
 Regra operacional: ao revisar ou registrar achados de investigação — próprios ou de outro
 agente — verificar explicitamente se cada afirmação tem fonte direta rastreável (linha lida,
 query executada, coluna nominada) ou se é inferência por consolidação de contexto. Em caso
-de dúvida, qualificar como `Inferência forte` ou `Hipótese` antes de registrar como fato.
+de dúvida, qualificar como `Inferência forte`, `Relato não rastreado` ou `Hipótese` antes de registrar como fato.
 
 ## Edição textual aprovada no Codex
 

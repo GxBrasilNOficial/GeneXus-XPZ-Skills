@@ -534,7 +534,7 @@ Preservar todo o conteúdo existente, definindo destino e critério de incorpora
 
 - não apagar conteúdo
 - não promover inferencia para evidencia
-- manter `Evidência direta`, `Inferência forte` e `Hipótese`
+- manter `Evidência direta`, `Inferência forte`, `Relato não rastreado` e `Hipótese`
 - mover ou fundir por função documental, não por ordem histórica de criacao
 - quando houver sobreposicao, manter a versão mais clara e mais conservadora
 
