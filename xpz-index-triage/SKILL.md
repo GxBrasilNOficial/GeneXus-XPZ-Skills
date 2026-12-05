@@ -141,7 +141,7 @@ Do NOT use this skill for:
 - Abrir XML oficial de objeto somente depois de o gate ter sido liberado; com gate bloqueado, não usar leitura pontual de XML para responder pergunta de negócio
 - Quando o índice devolver caminho nominal do XML oficial, manter esse caminho completo e consistente na resposta; não encurtar depois para apenas o nome do arquivo
 - Separar o que veio do índice do que é inferência do agente
-- Em pergunta funcional, manter a classificação:
+- Em pergunta funcional, manter a classificação (contrato restrito ao XML; ver passo 15):
   - `Evidência direta`
   - `Leitura adicional do XML`
   - `Inferência forte`
