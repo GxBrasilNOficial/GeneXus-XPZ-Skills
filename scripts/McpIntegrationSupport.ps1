@@ -842,6 +842,34 @@ function Get-McpConfig {
     }
 }
 
+# Monta sugestao de Install-McpIntegration.ps1 para um cliente. Com baseUrl/model
+# informados, inclui -BaseUrl/-Model (e -ConfirmEndpoint quando pedido): Action=install
+# sem esses parametros reaplica o preset e sobrescreve config.json gerenciado.
+function Get-McpInstallClientSuggestion {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet('opencode', 'codex')][string]$Client,
+        [string]$BaseUrl,
+        [string]$Model,
+        [switch]$ConfirmEndpoint,
+        [switch]$MigrateLegacy,
+        [string]$Annotation
+    )
+    $cmd = "Install-McpIntegration.ps1 -Client $Client"
+    if ($MigrateLegacy) {
+        $cmd += ' -MigrateLegacy'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($BaseUrl) -and -not [string]::IsNullOrWhiteSpace($Model)) {
+        $cmd += " -BaseUrl '" + $BaseUrl.Replace("'", "''") + "' -Model '" + $Model.Replace("'", "''") + "'"
+        if ($ConfirmEndpoint) {
+            $cmd += ' -ConfirmEndpoint'
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Annotation)) {
+        $cmd += " ($Annotation)"
+    }
+    return $cmd
+}
+
 function Set-McpConfig {
     param(
         [Parameter(Mandatory = $true)][string]$BaseUrl,

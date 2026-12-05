@@ -244,6 +244,9 @@ foreach ($client in $clientOrder) {
         $clients[$client] = [ordered]@{
             installed = $false
             state     = 'nao_configurado'
+            form      = $null
+            migration = $null
+            repair    = $null
             findings  = $undetectedFindings
         }
         continue
@@ -289,28 +292,33 @@ foreach ($client in $clientOrder) {
         findings  = $clientFindings
     }
 }
-foreach ($clientName in $clientOrder) {
-    if (@($clients[$clientName].findings | Where-Object { $_.code -eq 'edicao_manual_necessaria' }).Count -gt 0) {
-        Add-McpNextAction -Code 67 -Text ("Install-McpIntegration.ps1 -Client $clientName -MigrateLegacy")
-    }
-}
-# Install nao e sugerido para cliente em conflito: ele recusa escrever e a acao seria inviavel.
-if ($clients['opencode'].installed -and $clients['opencode'].state -eq 'nao_configurado' -and -not (@($clients['opencode'].findings | Where-Object { $_.code -eq 'entrada_em_conflito' }).Count -gt 0)) {
-    Add-McpNextAction -Code 60 -Text 'Install-McpIntegration.ps1 -Client opencode'
-}
-# Sugestao de Install do Codex: com config.json existente, leva o baseUrl e o model atuais (sem eles o Install
-# grava o preset e sobrescreve o endpoint gerenciado). Endpoint fora do preset ja confirmado leva -ConfirmEndpoint.
-$codexInstallCmd = 'Install-McpIntegration.ps1 -Client codex'
+# Sugestoes de Install: com config.json, levam -BaseUrl/-Model (e -ConfirmEndpoint se o
+# endpoint fora do preset ja estiver confirmado). Sem esses parametros, Action=install
+# regrava o preset e sobrescreve o endpoint gerenciado. MigrateLegacy e Install simples
+# sao mutuamente exclusivos para o mesmo cliente (entrada migravel nao recebe Install cru).
+$suggestBaseUrl = $null
+$suggestModel = $null
+$suggestConfirmEndpoint = $false
 if ($null -ne $config.Value) {
-    $codexInstallCmd += " -BaseUrl '" + ([string]$config.Value.baseUrl).Replace("'", "''") + "' -Model '" + ([string]$config.Value.model).Replace("'", "''") + "'"
-    if ($config.Value.endpointConfirmed -eq $true -and -not $endpointMatchesPreset) { $codexInstallCmd += ' -ConfirmEndpoint' }
+    $suggestBaseUrl = [string]$config.Value.baseUrl
+    $suggestModel = [string]$config.Value.model
+    $suggestConfirmEndpoint = ($config.Value.endpointConfirmed -eq $true -and -not $endpointMatchesPreset)
 }
-if ($clients['codex'].installed -and $clients['codex'].state -eq 'nao_configurado' -and -not (@($clients['codex'].findings | Where-Object { $_.code -eq 'entrada_em_conflito' }).Count -gt 0)) {
-    Add-McpNextAction -Code 60 -Text $codexInstallCmd
+foreach ($clientName in $clientOrder) {
+    $hasManual = (@($clients[$clientName].findings | Where-Object { $_.code -eq 'edicao_manual_necessaria' }).Count -gt 0)
+    $hasConflict = (@($clients[$clientName].findings | Where-Object { $_.code -eq 'entrada_em_conflito' }).Count -gt 0)
+    $needsMigrateLegacy = $hasManual -or ([string]$clients[$clientName].migration -eq 'MigrateLegacy')
+    if ($needsMigrateLegacy) {
+        Add-McpNextAction -Code 67 -Text (Get-McpInstallClientSuggestion -Client $clientName -BaseUrl $suggestBaseUrl -Model $suggestModel -ConfirmEndpoint:$suggestConfirmEndpoint -MigrateLegacy)
+    }
+    # Install nao e sugerido em conflito (recusa escrita) nem quando ja ha MigrateLegacy.
+    if ($clients[$clientName].installed -and $clients[$clientName].state -eq 'nao_configurado' -and -not $hasConflict -and -not $needsMigrateLegacy) {
+        Add-McpNextAction -Code 60 -Text (Get-McpInstallClientSuggestion -Client $clientName -BaseUrl $suggestBaseUrl -Model $suggestModel -ConfirmEndpoint:$suggestConfirmEndpoint)
+    }
 }
 # Caso restrito do Codex (so falta o marcador de abertura): o Install repoe o marcador; sem outra forma de conflito.
 if ($clients['codex'].installed -and $clients['codex'].repair -eq 'abertura-ausente') {
-    Add-McpNextAction -Code 60 -Text ($codexInstallCmd + ' (repoe o marcador de abertura ausente; caso restrito)')
+    Add-McpNextAction -Code 60 -Text (Get-McpInstallClientSuggestion -Client 'codex' -BaseUrl $suggestBaseUrl -Model $suggestModel -ConfirmEndpoint:$suggestConfirmEndpoint -Annotation 'repoe o marcador de abertura ausente; caso restrito')
 }
 
 # Registro do cliente no manifesto sem a configuracao do cliente: o Install nao o remove e nao o

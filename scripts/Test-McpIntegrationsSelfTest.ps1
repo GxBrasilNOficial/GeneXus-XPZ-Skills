@@ -428,6 +428,7 @@ args = [`"legacy.js`"]
     Assert-True ($manualInstallExit -eq 67) "(manual-codex-install) exit 67; obtido $manualInstallExit"
     Assert-True ($null -ne $manualInstall -and @($manualInstall.findings | Where-Object { $_.code -eq 'edicao_manual_necessaria' -and $_.client -eq 'codex' }).Count -eq 1) '(manual-codex-install) achado edicao_manual_necessaria'
     Assert-True ($null -ne $manualInstall -and (@($manualInstall.nextActions) -join "`n") -match 'MigrateLegacy') '(manual-codex-install) nextAction MigrateLegacy'
+    Assert-True ($null -ne $manualInstall -and (@($manualInstall.nextActions) -join "`n") -match "-BaseUrl '") '(manual-codex-install) MigrateLegacy leva -BaseUrl do Install'
 
     # 8. Warn de ACL na auditoria: pasta/blob sem ACL so-dono (heranca default do temp).
     $aclWarnRoot = Join-Path $tempRoot 'acl-warn-profile'
@@ -805,15 +806,38 @@ args = [`"legacy.js`"]
     Remove-Item -LiteralPath $cxFile -Recurse -Force
     [System.IO.File]::WriteAllText($cxFile, "model = `"gpt-5`"`n", [System.Text.UTF8Encoding]::new($false))
 
-    # 9m. Sugestao de Install do Codex com config.json personalizado: leva o baseUrl e o model atuais, para nao
-    # sobrescrever o endpoint gerenciado; endpoint fora do preset ja confirmado leva -ConfirmEndpoint.
+    # 9m. Sugestao de Install com config.json personalizado: Codex e OpenCode levam baseUrl/model atuais
+    # (sem eles o Install grava o preset); endpoint fora do preset ja confirmado leva -ConfirmEndpoint.
     $null = Set-McpConfig -BaseUrl 'https://custom.example/provider/v1' -Model 'custom/jev-model' -EndpointConfirmed $true
     $aud9m = @(& (Join-Path $scriptDir 'Test-McpIntegrations.ps1') 2>&1)
     $aud9mJson = (($aud9m | ForEach-Object { [string]$_ }) -join "`n") | ConvertFrom-Json -AsHashtable
-    $codexSuggest9m = @($aud9mJson.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client codex' })
+    $codexSuggest9m = @($aud9mJson.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client codex(?!.*MigrateLegacy)' })
+    $opencodeSuggest9m = @($aud9mJson.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client opencode(?!.*MigrateLegacy)' })
     Assert-True ($codexSuggest9m.Count -eq 1) "(audit-custom-codex) uma sugestao de Install do codex; obtido $($codexSuggest9m.Count)"
     Assert-True ($codexSuggest9m.Count -eq 1 -and $codexSuggest9m[0] -like "*-BaseUrl 'https://custom.example/provider/v1' -Model 'custom/jev-model'*") "(audit-custom-codex) sugestao leva baseUrl e model atuais; obtido: $($codexSuggest9m -join ' | ')"
     Assert-True ($codexSuggest9m.Count -eq 1 -and $codexSuggest9m[0] -like '*-ConfirmEndpoint*') '(audit-custom-codex) sugestao leva -ConfirmEndpoint para endpoint ja confirmado'
+    Assert-True ($opencodeSuggest9m.Count -eq 1) "(audit-custom-opencode) uma sugestao de Install do opencode; obtido $($opencodeSuggest9m.Count)"
+    Assert-True ($opencodeSuggest9m.Count -eq 1 -and $opencodeSuggest9m[0] -like "*-BaseUrl 'https://custom.example/provider/v1' -Model 'custom/jev-model'*") "(audit-custom-opencode) sugestao leva baseUrl e model atuais; obtido: $($opencodeSuggest9m -join ' | ')"
+    Assert-True ($opencodeSuggest9m.Count -eq 1 -and $opencodeSuggest9m[0] -like '*-ConfirmEndpoint*') '(audit-custom-opencode) sugestao leva -ConfirmEndpoint para endpoint ja confirmado'
+
+    # 9m2. Codex com entrada manual migravel: so -MigrateLegacy (com BaseUrl/Model), sem Install cru conflitante.
+    $manualCodexAudit = @"
+model = `"gpt-5`"
+
+[mcp_servers.jev]
+command = `"node`"
+args = [`"legacy.js`"]
+"@
+    [System.IO.File]::WriteAllText($cxFile, $manualCodexAudit, [System.Text.UTF8Encoding]::new($false))
+    $aud9m2 = @(& (Join-Path $scriptDir 'Test-McpIntegrations.ps1') 2>&1)
+    $aud9m2Json = (($aud9m2 | ForEach-Object { [string]$_ }) -join "`n") | ConvertFrom-Json -AsHashtable
+    $codexMigrate9m2 = @($aud9m2Json.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client codex.*MigrateLegacy' })
+    $codexPlain9m2 = @($aud9m2Json.nextActions | Where-Object { $_ -match 'Install-McpIntegration\.ps1 -Client codex' -and $_ -notmatch 'MigrateLegacy' })
+    Assert-True ($codexMigrate9m2.Count -eq 1) "(audit-migrate-codex) uma sugestao MigrateLegacy do codex; obtido $($codexMigrate9m2.Count) :: $($codexMigrate9m2 -join ' | ')"
+    Assert-True ($codexMigrate9m2.Count -eq 1 -and $codexMigrate9m2[0] -like "*-BaseUrl 'https://custom.example/provider/v1' -Model 'custom/jev-model'*") "(audit-migrate-codex) MigrateLegacy leva baseUrl e model; obtido: $($codexMigrate9m2 -join ' | ')"
+    Assert-True ($codexMigrate9m2.Count -eq 1 -and $codexMigrate9m2[0] -like '*-ConfirmEndpoint*') '(audit-migrate-codex) MigrateLegacy leva -ConfirmEndpoint'
+    Assert-True ($codexPlain9m2.Count -eq 0) "(audit-migrate-codex) sem Install cru do codex quando ha MigrateLegacy; obtido: $($codexPlain9m2 -join ' | ')"
+    [System.IO.File]::WriteAllText($cxFile, "model = `"gpt-5`"`n", [System.Text.UTF8Encoding]::new($false))
     $null = Set-McpConfig -BaseUrl 'https://api.commandcode.ai/provider/v1/systemone' -Model 'typesafe/jev' -EndpointConfirmed $true
 
     # 9n. Link simbolico (reparse point real) no lugar do config.toml: mesmo ramo de 9j. Criar link exige

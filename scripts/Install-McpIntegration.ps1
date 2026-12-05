@@ -375,7 +375,7 @@ foreach ($clientName in $selectedClients) {
             $findings.Add((New-McpFinding -Code $code -Class 'blocking' -Message ([string]$update.reason) -Client 'opencode')) | Out-Null
         }
         if ($update.status -eq 'manual') {
-            Add-McpNextAction -Code 67 -Text 'Install-McpIntegration.ps1 -Client opencode -MigrateLegacy'
+            Add-McpNextAction -Code 67 -Text (Get-McpInstallClientSuggestion -Client 'opencode' -BaseUrl $BaseUrl -Model $Model -ConfirmEndpoint:(-not $hostMatchesPreset -and $endpointConfirmed) -MigrateLegacy)
         }
         # written e unchanged: apos manifesto perdido, reinstall idempotente
         # precisa reancorar hashes; senao -RemoveSkillData apaga shared ainda em uso.
@@ -436,7 +436,7 @@ foreach ($clientName in $selectedClients) {
             $findings.Add((New-McpFinding -Code $code -Class $class -Message ([string]$update.reason) -Client 'codex')) | Out-Null
         }
         if ($update.status -eq 'manual') {
-            Add-McpNextAction -Code 67 -Text 'Install-McpIntegration.ps1 -Client codex -MigrateLegacy'
+            Add-McpNextAction -Code 67 -Text (Get-McpInstallClientSuggestion -Client 'codex' -BaseUrl $BaseUrl -Model $Model -ConfirmEndpoint:(-not $hostMatchesPreset -and $endpointConfirmed) -MigrateLegacy)
         }
         if ($update.status -in @('written', 'unchanged') -and -not [string]::IsNullOrWhiteSpace([string]$update.entryHash) -and -not $WhatIfPreference) {
             $existingRecord = Get-McpManifestClient -Manifest $manifest.Value -Client 'codex'

@@ -653,21 +653,6 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-mcp-integrations-design.md",
-      "unitHash": "2bf4890aa34fa9148850cce2d50b5df1d2bd9e358aecaae98191504753498a5e",
-      "listedMembers": [
-        "codex",
-        "opencode"
-      ],
-      "verdict": "non-gap",
-      "reason": "Enumeração de clientes MCP (OpenCode/Codex/Claude Code) ou de ferramentas de medição em contexto de integração, não do conjunto canônico de backends de delegação da xpz-llm-delegate; o scanner dispara pelos tokens, mas o contrato é distinto.",
-      "triagedAt": "2026-11-09",
-      "triagedBy": "OpenCode, com autorização do usuário",
-      "kind": "closed",
-      "excerpt": "**Offline (F1 = v1):** detecção (rejeitar stub); **JSONC** — fixtures do A.3 com validação pós-edição"
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "xpz-mcp-integrations-design.md",
       "unitHash": "5dba401f86aea18bf34d08930b509db1bd4e7475bbdfa78a9e80b51052f66013",
       "listedMembers": [
         "codex",
