@@ -590,6 +590,30 @@ finally {
     foreach ($p in @($ibRepo, $ibProfile, $ibLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Caso: payload so com pasta de nome invalido: texto aponta o nome (nao diz "sem nenhuma skill") e o JSON expoe o nome
+$ngRepo = New-TempDir
+$ngProfile = New-TempDir
+$ngLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $ngLocal
+    New-FakeSkill -SkillRepoRoot (Join-Path $ngLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills') -Name 'Nome_Invalido' | Out-Null
+    $env:USERPROFILE = $ngProfile
+    $ngJson = & $scriptUnderTest -RepoRoot $ngRepo -AsJson | Out-String
+    $ngText = & $scriptUnderTest -RepoRoot $ngRepo | Out-String
+    $env:USERPROFILE = $originalProfile
+    $ngReport = $ngJson | ConvertFrom-Json
+    Assert-Equal 'nome invalido sozinho: JSON expoe o nome' 'Nome_Invalido' (@($ngReport.invalidExternalSkillNames) -join ',')
+    Assert-Equal 'nome invalido sozinho: texto aponta o nome' 'True' ([string]($ngText -match 'Nome_Invalido'))
+    Assert-Equal 'nome invalido sozinho: texto nao diz sem nenhuma skill' 'False' ([string]($ngText -match 'sem nenhuma skill com SKILL.md'))
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($ngRepo, $ngProfile, $ngLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)

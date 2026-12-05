@@ -689,6 +689,7 @@ $result = [ordered]@{
     orphans         = @($orphans)
     externalSkills  = @($externalSkills)
     gx4aPayloadPresent = [bool]$gx4aPayloadPresent
+    invalidExternalSkillNames = @($invalidExtNames)
     cursorMcp       = $cursorMcp
     opencodeReviewerRo = $opencodeReviewerRo
     summary         = [ordered]@{
@@ -745,8 +746,14 @@ Write-Output ("Skills externas gerenciadas (payload GeneXus for Agents): {0}" -f
 if (-not $gx4aPayloadPresent) {
     Write-Output 'GX4A payload ausente: instale o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois.'
 }
+elseif ($externalSkillDefs.Count -eq 0 -and $invalidExtNames.Count -gt 0) {
+    Write-Output ("GX4A payload presente, mas so com pasta(s) de nome invalido (minusculas, digitos e hifen): {0}. Corrija o nome no payload; a skill de setup ajusta os vinculos depois." -f ($invalidExtNames -join ', '))
+}
 elseif ($externalSkillDefs.Count -eq 0) {
     Write-Output 'GX4A payload presente, mas sem nenhuma skill com SKILL.md: reinstale o GeneXus for Agents SEM marcar harnesses; a skill de setup ajusta os vinculos depois.'
+}
+if ($gx4aPayloadPresent -and $externalSkillDefs.Count -gt 0 -and $invalidExtNames.Count -gt 0) {
+    Write-Output ("Pasta(s) de nome invalido no payload, fora da auditoria: {0}" -f ($invalidExtNames -join ', '))
 }
 foreach ($ext in $externalSkills) {
     Write-Output ("  [{0}] preferred={1} ({2} v={3}) | resolve={4}" -f `
