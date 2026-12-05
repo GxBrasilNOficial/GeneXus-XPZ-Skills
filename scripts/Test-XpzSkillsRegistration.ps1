@@ -21,7 +21,8 @@
 
     Regras especiais (espelham xpz-skills-setup/SKILL.md):
       - Codex indexa DOIS ambitos USER (.codex/skills e .agents/skills); presenca
-        em qualquer um conta como OK.
+        em qualquer um conta como OK, salvo se algum vinculo estiver quebrado
+        (quebrada vence OK).
       - OpenCode exige vinculo nativo (.config/opencode/skills ou .agents/skills);
         não conta compatibilidade com .claude/skills.
       - Cursor: nativo obrigatorio apenas em ~/.cursor/skills; .agents/.claude/.codex
