@@ -421,7 +421,8 @@ foreach ($l in $linkResults) {
     if (-not [string]::IsNullOrWhiteSpace([string]$l.error)) {
         Write-Output ("           error: {0}" -f $l.error)
     }
-    $diffList = if ($l -is [System.Collections.IDictionary] -and $l.Contains('differences')) { @($l['differences']) } else { @() }
+    # @() em volta: zero diferencas e uma diferenca nao viram $null nem string escalar (StrictMode Latest quebra em .Count).
+    $diffList = @(if ($l -is [System.Collections.IDictionary] -and $l.Contains('differences')) { $l['differences'] } else { @() })
     if ($diffList.Count -gt 0) {
         Write-Output ("           copia removida tinha {0} arquivo(s) diferente(s) do payload: {1}" -f $diffList.Count, (($diffList | Select-Object -First 10) -join ', '))
     }

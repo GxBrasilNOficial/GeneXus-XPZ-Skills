@@ -476,6 +476,31 @@ finally {
     foreach ($p in @($fakeProfile10, $fakeLocal10)) { Remove-TempDir -Path $p }
 }
 
+# Caso: modo texto (sem -AsJson) nao quebra no .Count das diferencas, com link sem diferencas (regressao do gap 2)
+$txtProfile = New-TempDir
+$txtLocal = New-TempDir
+$txtOriginalPath = $env:PATH
+try {
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $env:USERPROFILE = $txtProfile
+    $env:LOCALAPPDATA = $txtLocal
+    $txtPayload = Join-Path $txtLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $txtPayload -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $txtPayload 'SKILL.md') -Value "---`nname: nexa`nmetadata:`n  version: `"1.0.3`"`n---`n" -Encoding utf8
+    New-Item -ItemType Directory -Path (Join-Path $txtProfile '.claude') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $txtProfile '.claude\settings.json') -Value '{}' -Encoding utf8
+    $txtOut = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -WhatIf 2>&1 | Out-String
+    $env:USERPROFILE = $originalProfile
+    Assert-Equal 'texto: sem erro de .Count nas diferencas' 'False' ([string]($txtOut -match "property 'Count'"))
+    Assert-Equal 'texto: linha de link impressa' 'True' ([string]($txtOut -match 'Links:'))
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+    $env:PATH = $txtOriginalPath
+    foreach ($p in @($txtProfile, $txtLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)
