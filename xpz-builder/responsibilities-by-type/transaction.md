@@ -15,6 +15,7 @@ This file consolidates type-specific RESPONSIBILITIES and QUALITY CHECKLIST entr
 
 - `confirmado-acervo` (OnlineShopSS, 2026-07-23): `Category` was observed with `idISBUSINESSCOMPONENT=True` and `idIsDynTrn=False` in the same Transaction XML while supporting an API list proof through a Procedure that navigated `For each Category`.
 - Treat this as dated coexistence evidence, not as a universal recipe. Do not document `idIsDynTrn=False` as a standalone mechanism to suppress every initial-load/DataProvider behavior in every Transaction profile; when initial-load behavior matters, keep the decision in the GeneXus/KB context and record the supporting evidence.
+- If an event or rule of the Transaction uses `For each` with a name equal to another `Transaction` or an independent `Table`, confirm the `Base Table` explicitly before accepting the attributes of the block (see `02`, «Base Table e Extended Table»).
 - Keep the execution context explicit: a Procedure that navigates a Transaction/base table with `For each` is not "via BC" unless it uses a `bc:<Transaction>` variable; enabling `idISBUSINESSCOMPONENT=True` matters for actual BC usage and for the 9-BC gate when such variables exist.
 
 ### Writability gate (attribute assignments)
