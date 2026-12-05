@@ -141,7 +141,7 @@ removem as tools; `"*": deny` curinga funciona. A equivalência medida está em 
 `permission:deny` foi **refutada pela medição** — corrigir **condicionada** ao self-test confirmar.
 
 **(b) Global (qualquer cwd):** instalador dedicado `scripts/Install-OpenCodeReviewerRoAgent.ps1`,
-**dono `xpz-llm-delegate`**. `Read-McpRoot` de `Install-CursorGlobalInstructionsMcp.ps1:237-259` é
+**dono `xpz-llm-delegate`**. `Read-McpRoot` de `Install-CursorGlobalInstructionsMcp.ps1:182` é
 hardcoded para `mcpServers` e **não** reusável → função nova. Alvo:
 `~/.config/opencode/opencode.jsonc`. **Contrato:** edição **localizada** do bloco
 `agent.reviewer-ro` preservando comentários/formatação/demais chaves (não reescrita total); a
