@@ -260,6 +260,7 @@ function New-SkillLinkToPreferred {
     if (-not $PSCmdlet.ShouldProcess($LinkPath, $prompt)) {
         return [ordered]@{
             path = $LinkPath; action = 'skipped'; linkType = ''; target = ''; error = 'ShouldProcess recusou a operacao'
+            differences = @($copyDifferences)
         }
     }
 
@@ -424,7 +425,7 @@ foreach ($l in $linkResults) {
     # @() em volta: zero diferencas e uma diferenca nao viram $null nem string escalar (StrictMode Latest quebra em .Count).
     $diffList = @(if ($l -is [System.Collections.IDictionary] -and $l.Contains('differences')) { $l['differences'] } else { @() })
     if ($diffList.Count -gt 0) {
-        Write-Output ("           copia removida tinha {0} arquivo(s) diferente(s) do payload: {1}" -f $diffList.Count, (($diffList | Select-Object -First 10) -join ', '))
+        Write-Output ("           copia tem {0} arquivo(s) diferente(s) do payload: {1}" -f $diffList.Count, (($diffList | Select-Object -First 10) -join ', '))
     }
 }
 if ($null -ne $audit) {

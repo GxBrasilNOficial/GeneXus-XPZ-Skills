@@ -503,6 +503,37 @@ finally {
     foreach ($p in @($txtProfile, $txtLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Caso: previa -WhatIf -AsJson de copia divergente traz a lista completa em differences e nao altera a copia (gap 7)
+$prevProfile = New-TempDir
+$prevLocal = New-TempDir
+$prevOriginalPath = $env:PATH
+try {
+    $env:PATH = ($env:SystemRoot + '\System32')
+    $env:USERPROFILE = $prevProfile
+    $env:LOCALAPPDATA = $prevLocal
+    $prevPayload = Join-Path $prevLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $prevPayload -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $prevPayload 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $prevPayload 'extra.txt') -Value "x`n" -Encoding utf8
+    New-Item -ItemType Directory -Path (Join-Path $prevProfile '.claude') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $prevProfile '.claude\settings.json') -Value '{}' -Encoding utf8
+    $prevCopy = Join-Path $prevProfile '.claude\skills\nexa'
+    New-Item -ItemType Directory -Path $prevCopy -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $prevCopy 'SKILL.md') -Value "# copia divergente`n" -Encoding utf8
+    $prevJson = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -WhatIf -AsJson | Out-String
+    $prevReport = $prevJson | ConvertFrom-Json
+    $prevLink = @($prevReport.links | Where-Object { $_.skill -eq 'nexa' -and $_.path -like '*\.claude\skills\nexa' })
+    Assert-Equal 'previa: acao skipped na copia' 'skipped' ([string]@($prevLink)[0].action)
+    Assert-Equal 'previa: differences traz o arquivo que difere' 'True' ([string](@($prevLink)[0].differences -join ',') -match 'extra\.txt')
+    Assert-Equal 'previa: copia intacta (nao removida pelo -WhatIf)' 'True' ([string](Test-Path -LiteralPath (Join-Path $prevCopy 'SKILL.md')))
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $prevOriginalPath
+    $env:LOCALAPPDATA = $originalLocal
+    foreach ($p in @($prevProfile, $prevLocal)) { Remove-TempDir -Path $p }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)

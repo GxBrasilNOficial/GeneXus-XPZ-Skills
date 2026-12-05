@@ -305,8 +305,9 @@ bloqueia até o nome ser válido no payload.
   real onde deveria haver vínculo é `copia_opaca` (gap). O reparo remove a cópia e
   cria o vínculo ao payload, **mesmo quando a cópia difere**: as skills oficiais não
   são editadas por este projeto, e o payload é a referência. Os arquivos que diferem são
-  calculados antes da remoção: a confirmação mostra a contagem e até cinco nomes; a lista
-  completa vai em `differences` no recibo, depois da remoção. Uma única confirmação cobre
+  calculados antes da remoção: a prévia (`-WhatIf -AsJson`) traz a lista completa em
+  `differences` antes da confirmação; a confirmação mostra a contagem e até cinco nomes; o
+  recibo traz a lista depois da remoção. Uma única confirmação cobre
   remoção e criação do vínculo: se for recusada, nada é removido. Remoção definitiva, sem
   Lixeira. Se a cópia tiver diferenças, o agente avisa o usuário antes de confirmar e
   resolve com ele na sessão o que fazer com as alterações (guardar fora da pasta ou
