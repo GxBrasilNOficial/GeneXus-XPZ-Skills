@@ -639,6 +639,30 @@ finally {
     foreach ($p in @($auxRepo, $auxProfile, $auxLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Caso: vinculo cujo alvo esta numa pasta irma de prefixo igual nao e orfao da raiz auditada (gap 5)
+$sibRepo = New-TempDir
+$sibRoot = $sibRepo + '-backup'
+$sibProfile = New-TempDir
+$sibLocal = New-TempDir
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $sibLocal
+    New-FakeSkill -SkillRepoRoot (Join-Path $sibLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills') -Name 'nexa' | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $sibRoot 'skill-irma') -Force | Out-Null
+    $env:USERPROFILE = $sibProfile
+    New-Junction -LinkDir (Join-Path $sibProfile '.claude\skills') -Name 'skill-irma' -Target (Join-Path $sibRoot 'skill-irma')
+    $sibJson = & $scriptUnderTest -RepoRoot $sibRepo -AsJson | Out-String
+    $env:USERPROFILE = $originalProfile
+    $sibReport = $sibJson | ConvertFrom-Json
+    Assert-Equal 'irma com prefixo igual: nao e orfa da raiz' '0' ([string]@($sibReport.orphans | Where-Object { $_.name -eq 'skill-irma' }).Count)
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($sibRepo, $sibRoot, $sibProfile, $sibLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Write-Output '---'
 if ($failures -eq 0) {
     Write-Output ("SELFTEST_OK: {0}/{0} casos passaram" -f $cases)

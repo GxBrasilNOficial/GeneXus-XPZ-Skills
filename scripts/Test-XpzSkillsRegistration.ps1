@@ -423,7 +423,8 @@ foreach ($dir in $allDirs) {
         if ([string]::IsNullOrWhiteSpace($tgt)) { continue }
         # Normaliza o alvo para caminho longo (expande short names 8.3) antes de comparar.
         $tgtResolved = (ConvertTo-LongPath -Path $tgt).TrimEnd('\').ToLowerInvariant()
-        if ($tgtResolved.StartsWith($rootNorm)) {
+        # Compara com separador: pasta irma de prefixo igual (ex.: ...-backup) nao e a raiz auditada.
+        if ($tgtResolved -eq $rootNorm -or $tgtResolved.StartsWith($rootNorm + '\')) {
             $orphans += [ordered]@{ dir = $dir; name = $child.Name; target = $tgt }
         }
     }
