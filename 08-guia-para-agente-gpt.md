@@ -293,6 +293,7 @@ English: when using `Start-OpenCodeJob.ps1`, the initial JSON contains job ident
 - ao revisar `Source` grande, a leitura deve considerar o contorno visual do bloco afetado, e comentarios estruturais humanos já existentes podem ser preservados quando ajudam a navegacao do trecho
 - em `Procedure Source`, pares como `count/then-copy`, `exists/then-load`, `validate/then-apply` e `select-candidate/then-materialize` devem ser revisados como unidade lógica quando compartilham a mesma tabela/base e identidade candidata
 - se a mudanca altera filtros de identidade, unicidade ou ambiguidade em um `for each`, buscar queries irmas no mesmo `Source` e reconciliar os critérios ou justificar explicitamente a divergencia
+- quando um `For each` tiver nome igual ao de uma `Transaction` ou `Table` independente, confirmar a `Base Table` antes de validar os atributos do bloco; ver `02-regras-operacionais-e-runtime.md`, seção «Base Table e Extended Table»
 - ao citar uma linha de XML GeneXus, classificar o trecho como `Source efetivo`, `Rules/parm`, `metadado XML`, `chamada no chamador` ou `assinatura no chamado`
 - para afirmar que uma `Procedure` A chama uma `Procedure` B, a evidencia deve estar no `Source` efetivo de A, na linha da chamada a B; o `parm(...)` de B prova assinatura do chamado, não ponto de chamada
 - em cadeia de chamadas, separar sempre arquivo/linha do chamador e arquivo/linha da assinatura do chamado

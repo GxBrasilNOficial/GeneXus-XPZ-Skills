@@ -42,6 +42,8 @@ When changing a `Procedure`, run a minimum semantic pre-packaging gate on the `P
 - if the current `Source` delta introduces a new helper variable, that variable must exist in the variables section and its declared type must remain coherent with the way it is used
 - if the current `Source` delta introduces a method call on a variable, accept it only when that method is compatible with the declared variable type and is anchored by the methodological base loaded for the case
 - if the current `Source` delta introduces cleanup or reinitialization of a collection, SDT, or `Messages, GeneXus.Common`, accept only patterns anchored by the methodological base for that declared type
+- if `For each` navigates by a name equal to a `Transaction` or an independent `Table`, confirm the `Base Table` explicitly before accepting the attributes of the block (see `02`, «Base Table e Extended Table»)
+- if a counter (for example `Numeric(4)`) grows with the processed volume, declare the maximum volume premise and size the field with margin; `****` in the output is a defect, and the overflow behavior is not documented in `nexa`
 
 ### Procedure returning an SDT collection
 
@@ -75,6 +77,7 @@ Localized evidence reported in 2026-11: in an output strongly associated with vi
 - **Collection count**: `.Count` is an unsigned property without parentheses (e.g. `&Col.Count`), not a method call.
 - **Control flow in `Sub`**: calling `Return` inside a sub-routine (`Sub ... EndSub`) in a Procedure was avoided in practice as an operational precaution to ensure predictable control flow; structure sub-routines with explicit `If` blocks around the body rather than early returns. Do not use `Exit` as a substitute for exiting a sub-routine (`Exit` exits the innermost `For`/`Do While` loop, not the `Sub`).
 - **Parameter hygiene**: reassigning a variable declared as `in` in `parm(in:...)` works technically, but masks the source of the input value; as a style and clarity convention, assign to and manipulate a dedicated local variable instead.
+- **Clone() de BC**: do not use `Clone()` of a Business Component as a copy technique, because the method is not documented for BC in `nexa`; for sub-levels, use `For each` with documented BC methods and compare the count per level (see `02`, «Clonagem de sub-níveis por `Clone()` de BC — quarentena XPZ»).
 
 ### Type-specific gate triggers
 

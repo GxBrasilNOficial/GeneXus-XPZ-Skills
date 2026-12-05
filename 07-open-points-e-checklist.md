@@ -86,6 +86,7 @@ Servir como local único para conflitos não resolvidos silenciosamente.
 - `Inferência forte`: a fronteira principal remanescente se concentra na camada física `Table/Index`; `API` fica encerrada por ora como estudo de caso único, sem base para generalizacao adicional.
 - `Calibração (from-spec, 2026-07-01)`: o "encerrada como estudo de caso único, sem base para generalização" acima refere-se ao perfil **cadeia-grande**. A Fase 0 (frente `API` from-spec + GAM) abriu um perfil **from-spec autocontido** (tríade `API`->`Procedure`->`SDT`, validada por importação real), esse generalizável; ver `03-risco-e-decisao-por-tipo.md` (`API (cadeia)` vs `API (from-spec)`) e `xpz-builder/responsibilities-by-type/api.md`.
 - `Calibração (decisão provisória, 2026-11-03)`: evidência de runtime delegada não entra na `02` como log nem como nível de confiança; a `02` recebe apenas a regra negativa de revisão e o detalhe fica no `999`. Reavaliar quando a `nexa` ou a documentação de produto cobrir `Old()`/`GetOldValue()` em `on AfterComplete`.
+- `Calibração (decisão provisória, 2026-12-05)`: `Clone()` de BC para cópia de sub-níveis fica em quarentena na `02` (seção «Clonagem de sub-níveis por `Clone()` de BC — quarentena XPZ»): não usar como técnica de cópia; a cópia usa `For each` e métodos de BC documentados, com contagem por nível. Evidência: um caso delimitado; mecanismo não reproduzido. Reavaliar quando a documentação de BC da `nexa` cobrir `Clone()` ou a cópia de sub-níveis.
 
 ## Próximas frentes recomendadas
 
@@ -280,6 +281,9 @@ A verificacao mecanica foi incorporada ao ponto de montagem `scripts/Build-GeneX
 - `Causa`: assumir a `Base Table` pelo nome do objeto ou por leitura parcial do bloco, sem confirmar a determinacao explicita ou implicita.
 - `Consequência`: aceitar atributos que não pertencem a `Base Table`/`Extended Table` coerente, gerando análise errada ou ajuste de `Source` fora da navegacao real.
 - `Regra de checagem`: antes de validar atributos do bloco, identificar a `Base Table` determinada do `For each` e verificar cada referencia contra essa base e seu contexto coerente de navegacao.
+- `Segunda causa`: nome do `For each` igual ao de uma `Transaction` ou `Table` independente, sem confirmação da `Base Table` pela forma explícita de navegação.
+- `Sintoma` (hipótese): a leitura do bloco segue o objeto homônimo, e a validação de atributos pode passar sem alerta.
+- `Regra de checagem da segunda causa`: conferir o nome contra `xpz-index-triage` antes de validar o bloco; o detalhe está em `02`, seção «Base Table e Extended Table» (checagem de nome homônimo).
 
 ---
 

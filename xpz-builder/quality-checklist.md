@@ -67,6 +67,9 @@ The checklist below is the consolidated end-to-end verification for any packagin
 - [ ] For every `File` with `.xlsx` **in the batch/package**: the final body was re-extracted from the front XML and from the package and compared (bytes/hash) before inspecting the ZIP/XML; the origin, hash/size and what counts as proof were recorded; the custom `numFmt` "General" and the mixed-column rule were checked by use, not by presence in `styles.xml`
 - [ ] For a `File` `.xlsx` that is only a dependency (not in the batch/package, referenced by a `Procedure` with `ExcelDocument.Template`): its body was read from the acervo, the `.xlsx` checks were run on it, and the `File` was declared as an unchanged dependency with its acervo path/GUID/lastUpdate; no front×package comparison was claimed. If the `File` was not locatable in the acervo, the unresolved dependency was recorded (template name/path, candidate `File` name/GUID and searched paths) and the front stayed pending/blocked, with the checks not claimed
 - [ ] For PostgreSQL/.NET targets, new or modified `For each` code that instantiates BCs was reviewed against the shared [BC-construction precaution](SKILL.md#bc-construction-inside-for-each--postgresqlnet-precaution), including changes that remove visible database access. This was a manual review; 9-BC does not validate cursor behavior.
+- [ ] For a `For each` whose name equals a `Transaction` or an independent `Table`, the `Base Table` was confirmed explicitly before accepting the block's attributes (see `02`, «Base Table e Extended Table», homonym check).
+- [ ] Copy of sub-levels of a BC: `Clone()` of BC was not used as copy technique (see `02`, «Clonagem de sub-níveis por `Clone()` de BC — quarentena XPZ»).
+- [ ] Counter fields that grow with the processed volume declare the maximum-volume premise and have margin; `****` in output is a defect (see `procedure.md`, pre-packaging gate).
 - [ ] When an `API` or `Procedure` returns an SDT collection, the cross-type `AttCollection=True` rule in `SKILL.md` and the type-specific checklists in `api.md`/`procedure.md` were both satisfied; this checklist does not replace those satellites
 - [ ] UTF-8 BOM hygiene was checked on every active XML
 - [ ] Generated package name followed the preferred `NomeCurto_GUID_YYYYMMDD_nn.import_file.xml` pattern when applicable
@@ -131,6 +134,7 @@ The checklist below is the consolidated end-to-end verification for any packagin
 - [ ] No embedded XML declaration remained inside object payload under `<Objects>`
 - [ ] No text nodes or placeholder literals were present inside `<Objects>` (confirmed by envelope gate or explicit visual inspection)
 - [ ] When import logs were used, messages were classified by stage and category before diagnosis
+- [ ] (pós-import, fora do empacotamento) For copies of objects with sub-levels or collections, the count per level was compared with the source in the database and one border record was tested (see `02`, «Validação de cópia por nível (pós-import)»).
 - [ ] The final conclusion was based on the terminal relevant stage, not on an isolated warning or side error
 - [ ] Partial success was reported explicitly when only some objects failed
 - [ ] Any corrective package after partial failure reports original package, successful objects, failed objects, and contains only the necessary delta

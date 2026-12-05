@@ -1435,6 +1435,18 @@ Notas de reconciliação:
 - `Regra operacional`: em `For each`, a análise prática é sempre sobre a `Base Table` determinada, seja ela explicita no cabeçalho ou implicita pelo conjunto de atributos usados no bloco.
 - `Regra operacional`: se a `Base Table` for implicita, o conjunto coerente de atributos do corpo, `Where`, `Order` e demais referencias que participam da navegacao determina a tabela base; atributos fora dessa tabela ou fora do contexto coerente de `Extended Table`/subtype não devem ser aceitos no bloco.
 - `Regra operacional`: ao revisar um `For each`, checar primeiro a tabela base real e só depois validar se cada atributo pertence a essa base ou ao contexto coerente da navegacao.
+- `Evidência delimitada`: em um caso observado, um `For each` com nome igual ao de uma `Transaction` ou `Table` independente exigiu conferência manual da navegação. Um caso não basta para regra geral.
+- `Regra operacional`: antes de validar atributos de um `For each`, verificar se o nome usado na navegação coincide com o de uma `Transaction` ou `Table` independente. Nesse caso, confirmar a `Base Table` pela forma explícita de navegação (`For each Transaction.Level` para sub-nível), cuja sintaxe é da **nexa** (`common-commands-foreach.md`).
+- `Inferência forte`: a navegação de `For each` aninhado é inferida pelo control break (nexa, `common-commands-foreach.md`). A resolução de nome homônimo não está documentada; a checagem é cautela de revisão, não regra da linguagem.
+- `Regra operacional`: a checagem usa `xpz-index-triage` (consultas `object-info` e `search-objects` do índice KbIntelligence), com a ressalva de frescor do índice registrada na seção de KbIntelligence deste `02`. Sem consulta ao índice, a checagem é manual.
+
+### Clonagem de sub-níveis por `Clone()` de BC — quarentena XPZ
+
+- `Evidência delimitada`: em um caso de cópia por `Clone()` de BC com sub-nível, o resultado foi sucesso com 0 linhas no sub-nível; a origem tinha uma linha com valor fora do domínio na chave do sub-nível.
+- `Hipótese`: a linha inválida faz a coleção ser omitida. O mecanismo não foi reproduzido.
+- `Regra operacional`: não usar `Clone()` de BC como técnica de cópia, porque o método não está documentado para BC na nexa. Para cópia de sub-níveis, usar `For each` e métodos de BC documentados, e comparar a contagem de cada sub-nível com a origem antes de declarar a cópia completa (seção «Validação de cópia por nível (pós-import)»).
+- `Regra operacional`: a precaução de BC dentro de `For each` já registrada nesta base (seção «Construção de BC dentro de `For each`») continua valendo; esta quarentena não a repete.
+- `Nota de escopo (quarentena XPZ)`: este conhecimento pertence à modelagem GeneXus e à skill **nexa**, que esta base não contribui. Fica aqui porque a regra operacional precisa existir na trilha XPZ. Critério de remoção: a documentação de BC da nexa passar a cobrir `Clone()` ou a cópia de sub-níveis, ou a nexa incorporar esta orientação.
 
 ### Navegacao, filtros e loops
 
@@ -2564,6 +2576,13 @@ Funcionar como resumo decisório sem esconder os limites da evidência.
 - `Regra operacional`: essa camada complementa os sub-estados já definidos na skill `xpz-msbuild-import-export` — em particular `importacao real efetiva provada` — com consciencia explicita do insumo externo como dimensao de validação separada.
 - `Regra operacional`: ausencia de teste funcional com insumo real não invalida o sub-estado de import já declarado; são camadas independentes.
 - `Regra operacional`: para `File` que carrega modelo `.xlsx` usado como template de `ExcelDocument`, o formato numérico vem só do template (`ExcelDocument` não expõe `NumberFormat`); neste consumidor o runtime aplica o formato por tipo de escrita apenas quando a célula está no estilo default — coluna mista fica default, e root de `xl/worksheets/sheet*.xml` deve usar namespace default (sem prefixo). Detalhe e checklist: `xpz-builder/responsibilities-by-type/file.md`.
+
+## Validação de cópia por nível (pós-import)
+
+- `Evidência delimitada`: erro observado (caso único): cópia de objeto com sub-níveis reportou sucesso com 0 linhas num sub-nível; a origem tinha uma linha inválida na chave do sub-nível. Um caso não basta para regra geral e não entra em erros recorrentes do `07`.
+- `Regra operacional`: em cópia de objeto com sub-níveis ou coleções, antes de declarar a cópia completa, comparar a contagem de registros de cada nível com a origem no banco, e testar pelo menos um registro de borda (valor fora do domínio ou chave de sub-nível no limite).
+- `Regra operacional`: a validação é responsabilidade da frente funcional, não da trilha de import. A prova de import não encerra a frente, como registrado na seção «Validação funcional pos-import» deste `02`.
+- `Hipótese`: a contagem por nível é verificação, não prova de causa. O mecanismo do caso acima não foi reproduzido.
 
 ## Limite do XPZ/XML frente a providers e extensoes GeneXus
 

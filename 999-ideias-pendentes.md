@@ -517,6 +517,19 @@ Contexto distinto, já medido: `Old()`/`GetOldValue()` em `on AfterComplete` via
 
 **Fora das cinco frentes.** A1 (environment efetivo) já foi corrigido em `be24ecd` nos motores BuildAll/SpecifyGenerate; o self-test de contexto passou nesta avaliação, sem novo build real. D3 (BC em For each) já tem precaução documentada e pendência própria de detector abaixo. C2 (tempo das validações) não foi medido novamente; o orquestrador único permanece descartado em `998-ideias-descartadas-e-porque.md`, seção "Preflight único". Resumo de resultados tem relação com "Manifesto semântico de pacote", mas não prova ganho de desempenho nem autoriza reabrir o runner.
 
+## Detector de `For each` com nome homônimo de Transaction ou Table independente — 2026-12-05
+
+- **Importância** — média (gap real com workaround manual: conferência do nome por consulta ao índice ou leitura do bloco).
+- **Maturidade** — ideia (sinal candidato definido; cobertura, falsos positivos e contrato do alerta ainda não resolvidos).
+
+**Contexto.** Um caso observado de `For each` com nome igual ao de uma `Transaction` ou `Table` independente (`Evidência delimitada`). O mecanismo é `Inferência forte`: a navegação de `For each` aninhado é inferida pelo control break (nexa, `common-commands-foreach.md`), e a resolução de nome homônimo não está documentada. A regra manual já está em `02` (seção «Base Table e Extended Table») e em `07` (erros recorrentes, `For each` com Base Table incoerente).
+
+**Direção candidata (não implementar agora).** Detectar, no `Source` de Procedure, `For each` cujo nome coincida com um objeto `Transaction` ou `Table` independente da KB, consultando o índice KbIntelligence (`xpz-index-triage`), e emitir alerta consultivo para confirmação da `Base Table`. Sem bloqueio até medir falsos positivos.
+
+**Pendências abertas.** Medir a taxa de falsos positivos em acervo real; definir se o alerta é consultivo ou bloqueante; tratar a ressalva de frescor do índice.
+
+**Relacionado.** `02` (seção «Base Table e Extended Table»); `07` (erros recorrentes); `xpz-builder/responsibilities-by-type/procedure.md` (gate pré-empacotamento); entrada «Detector consultivo de construção de BC dentro de For each — PostgreSQL/.NET», que é outro detector e continua separado.
+
 ## Detector consultivo de construção de BC dentro de For each — PostgreSQL/.NET
 
 - **Importância** — média (risco de falha em execução, com alternativa manual já documentada).
