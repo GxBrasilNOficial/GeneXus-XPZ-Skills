@@ -1148,6 +1148,21 @@
       "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "closed",
       "excerpt": "- **Direção.** Copilot: incluir `~/.copilot/AGENTS.md` no contrato de `Test-XpzGlobalInstructions.ps1`..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-mcp-integrations-design.md",
+      "unitHash": "63d3fc5da7c7a46ae84938c4d916a4fba819ec62874fbdee371e21ce3385de6b",
+      "listedMembers": [
+        "codex",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Enumeração de clientes MCP (OpenCode/Codex) em inventário de self-test do design MCP; não descreve o conjunto canônico de backends de delegação da xpz-llm-delegate. Âncora mudou por edição do texto/linha; conteúdo equivalente à triagem órfã anterior.",
+      "triagedAt": "2026-12-05",
+      "triagedBy": "OpenCode, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "**Offline (F1 = v1):** detecção (rejeitar stub); **JSONC** - fixtures do A.3 com validação pós-edição"
     }
   ]
 }
