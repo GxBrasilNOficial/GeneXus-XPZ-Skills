@@ -1095,7 +1095,7 @@ Isso casa com `scripts/Invoke-PrePushMechanicalChecks.ps1` **deste** repositóri
 
 1. `scripts/Initialize-XpzSkillsRepoGit.ps1`
 2. `Initialize-NexaRepoGit.ps1` (removido em 2026-12-03; sem cópia atual)
-3. `scripts/Test-XpzSkillsRegistration.ps1` (auditoria read-only passou a depender de git para bootstrap da `nexa`)
+3. `scripts/Test-XpzSkillsRegistration.ps1` (cópia removida em 2026-12-03, quando a auditoria deixou de depender de git para bootstrap da `nexa`; sem cópia atual)
 
 Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%\Programs\Git\cmd`). O repositório já tem convenção de suporte compartilhado por dot-source (`*CliSupport.ps1`, `GeneXusObjectTypeCatalogSupport.ps1`, etc.).
 
