@@ -222,7 +222,7 @@ Detalhe da v1: **Anexo A.1**.
 Espelhar `GeneXusPythonPrerequisite.ps1`/`Test-XpzPowerShellRuntime.ps1`: **executável utilizável de
 verdade** (rejeitar stub `WindowsApps`/alias da Store) para `node`/`npm`/`pwsh`. Node **gated**
 (`>= 22`): `< 22` é bloqueante, acima disso é reportada. **Python 3.11+** é **opcional** (v23): só o
-adaptador do Codex o usa, para validar o `config.toml`; ausente → Codex em `edicao_manual_necessaria`,
+adaptador do Codex o usa, para validar o `config.toml`; ausente → o Install devolve `python_indisponivel` e a auditoria marca `edicao_manual_necessaria` (aviso),
 o resto da skill segue. Detalhe: **Anexo A.5**.
 
 ## Fornecedor
@@ -851,7 +851,7 @@ comparação de objetos e **as duas formas coexistindo**; **Codex** — cada lin
 marcadores desbalanceados, remover só bloco reconhecido), **cada grafia equivalente** de
 `mcp_servers.jev` (aspas simples, chave pontilhada, tabela inline, `jev.*` dentro de `[mcp_servers]`,
 cabeçalho com espaços) detectada sem escrita, **tabela alheia entre os marcadores** → conflito sem
-remover, e Python ausente → `edicao_manual_necessaria`; **fixture sanitizada do `opencode auth
+remover, e Python ausente → `python_indisponivel` no Install e aviso `edicao_manual_necessaria` na auditoria; **fixture sanitizada do `opencode auth
 export`** (uma credencial, várias, duplicadas, `[]`); **manifesto de instalação** (hash do bloco
 emitido gravado e reconhecido); idempotência; **escrita transacional** (create×replace, corrida →
 recusa, arquivo especial → recusa, temporário órfão); backup+restore do config; schema do descritor e
