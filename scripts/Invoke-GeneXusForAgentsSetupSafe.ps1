@@ -264,18 +264,18 @@ function New-SkillLinkToPreferred {
     }
 
     if ($action -eq 'retarget') {
-        Remove-Item -LiteralPath $LinkPath -Force
+        Remove-Item -LiteralPath $LinkPath -Force -Confirm:$false
     }
     elseif ($action -eq 'replace-copy') {
-        Remove-Item -LiteralPath $LinkPath -Recurse -Force
+        Remove-Item -LiteralPath $LinkPath -Recurse -Force -Confirm:$false
     }
 
     try {
-        New-Item -ItemType SymbolicLink -Path $LinkPath -Target $PreferredPath -ErrorAction Stop | Out-Null
+        New-Item -ItemType SymbolicLink -Path $LinkPath -Target $PreferredPath -ErrorAction Stop -Confirm:$false | Out-Null
         $linkTypeUsed = 'SymbolicLink'
     }
     catch {
-        New-Item -ItemType Junction -Path $LinkPath -Target $PreferredPath -ErrorAction Stop | Out-Null
+        New-Item -ItemType Junction -Path $LinkPath -Target $PreferredPath -ErrorAction Stop -Confirm:$false | Out-Null
         $linkTypeUsed = 'Junction'
     }
 
