@@ -957,9 +957,9 @@ Critério para retomar: caso real em que a ausência do cache Codex prejudique a
 
 ## Estender a detecção de limite de uso/taxa do provider aos adapters de delegação irmãos
 
-- <!-- backend-parity: ignore --> **Importância** — média. Falta o mesmo diagnóstico nos **outros backends**: `Invoke-Gemini` e `Invoke-Copilot`.
+- <!-- backend-parity: ignore --> **Importância** — média. Medição de 2026-08-30: faltava o mesmo diagnóstico nos **outros backends**: `Invoke-Gemini` e `Invoke-Copilot`.
 - **Limitação consciente da fatia opencode (documentada 2026-08-30):** o log do provider é **global à máquina**; a classificação usa só janela temporal (mtime + timestamp de linha, quando existe), sem sessão/job/PID. Runs concorrentes (incluindo o painel em paralelo) podem cruzar atribuição de 429/cota. Dono da nota: `xpz-llm-delegate/SKILL.md` (bloco HTTP 410 / limite). Evolução possível: correlacionar evidência de log por sessão/job/PID — **não** misturar com a extensão aos adapters irmãos sem desenho próprio.
-- <!-- backend-parity: ignore --> **Maturidade** — **parcial**. Gemini/Copilot **não têm assinatura nesta máquina** para reproduzir o caso real — permanecem pendentes. **Não** fechar o item «Contrato de saída ESTRUTURADO dos adapters» (contrato tipado amplo dos adapters restantes), que está dentro da entrada «Detecção de truncamento fora do opencode (paridade dos adapters stdin/JSONL)».
+- <!-- backend-parity: ignore --> **Maturidade** — **parcial** (medição de 2026-08-30). Gemini/Copilot **não tinham assinatura nesta máquina** para reproduzir o caso real. **Não** fechar o item «Contrato de saída ESTRUTURADO dos adapters» (contrato tipado amplo dos adapters restantes), que está dentro da entrada «Detecção de truncamento fora do opencode (paridade dos adapters stdin/JSONL)».
 
 <!-- backend-parity: ignore -->
 **Origem:** frente da detecção de 429 no `Invoke-OpenCode` (2026-06-21), nascida de uma pré-push reforçada em que 3 modelos `ollama-cloud` (kimi/minimax/glm) "estouraram timeout" sem causa visível — era a **cota semanal** esgotada da conta ollama-cloud.
