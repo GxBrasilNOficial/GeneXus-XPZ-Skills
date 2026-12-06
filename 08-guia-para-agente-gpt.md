@@ -1125,7 +1125,7 @@ Omitir a `Part` `Events` no XML submetido **não a apaga**: o objeto mantém a `
 
 ## Fórmula de resposta recomendada
 
-1. classificar a afirmação: se a conclusão vier diretamente de conceito oficial do GeneXus, com `Regra documentada` (ver a definição na `02`); se for sobre o XML ou sobre o conhecimento da base, com um dos níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md`
+1. classificar a afirmação: se a conclusão vier diretamente de conceito oficial do GeneXus, com `Regra documentada` (ver a definição na `02`); se for regra operacional da própria base, com `Regra operacional`; se for sobre o XML ou sobre o conhecimento da base, com um dos níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md`
 2. citar o arquivo-base usado
 3. declarar a limitação
 4. recomendar próximo passo conservador
