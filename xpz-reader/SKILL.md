@@ -82,7 +82,7 @@ Do NOT use this skill for:
 - When reading GeneXus variable declarations or variable metadata, classify `ATTCUSTOMTYPE` `bc:<Transaction>` together with `AttCollection=True/False`; never treat BC simple and BC collection as equivalent contracts
 - For SDTs used as parameter collections with boolean control flags, extract each flag name from the XML structure and recommend crosschecking its domain semantics against the `Source` of the `Procedure` or `DataProvider` that consumes it; do not infer meaning from the attribute name alone — similar names (`ComSaldo`, `ComSaldoOuAembarcar`) may encode different conditions depending on the consumer's `Cases`
 - When reading BC method calls in `Source`, classify the method family as `operation`, `status/message`, `serialization/copy`, or `collection`, and keep that classification separate from runtime semantics not directly proved by the XML
-- Declare confidence level for every conclusion: `Direct evidence` / `Strong inference` / `Hypothesis`. These labels cover only evidence derived from the XML; for reports without a traceable source (`Relato não rastreado`) or knowledge cited from the documentation base, use the five confidence levels defined in `02-regras-operacionais-e-runtime.md`
+- Declare confidence level for every conclusion: `Direct evidence` / `Strong inference` / `Hypothesis`. These labels cover only evidence derived from the XML; for reports without a traceable source (`Relato não rastreado`) or knowledge cited from the documentation base, use the five confidence levels defined in `02-regras-operacionais-e-runtime.md`. A conclusion that comes directly from an official GeneXus concept is labeled `Regra documentada` instead of a confidence level (see `02`)
 - Never affirm import or build compatibility — structural analysis only
 - When the task depends on a local KB parallel folder structure, require that structure to be clarified or validated first via `xpz-kb-parallel-setup`
 - When the object analyzed is a WWP PatternInstance (`WorkWithPlus*`): flag as structural anomaly any duplicate nodes in `<attribute>`, `<gridAttribute>`, or `<parameter>`; `parentGuid` inconsistent with the object name; and references to attributes apparently absent from the current model — if the user intends to package or clone the object, encaminhar para `xpz-builder`
@@ -95,7 +95,7 @@ Do NOT use this skill for:
 
 - Respond in the same language the user writes in
 - Lead with the classification result, then supporting evidence
-- Always state confidence level explicitly
+- Always state confidence level (or `Regra documentada`, for conclusions that come directly from an official GeneXus concept) explicitly
 - Use concise language; avoid speculation beyond what the evidence supports
 - When certainty is low, say so before proceeding
 - NEVER invent Part type GUIDs or object attributes not observed in the corpus
@@ -407,7 +407,7 @@ Reference files and when to load them:
    - For report `Procedure`, anomaly layer and escalation recommendation (`sanitized canonical template still fits` vs `escalate to comparable real XML`)
    - For report `Procedure`, basis used labeled as exactly one of: `molde sanitizado`, `XML real da KB atual`, `XML real de outra KB`, or `hipótese`
    - Identity fields: `fullyQualifiedName`, `name`, `parent`, `parentGuid`, `parentType`, `moduleGuid`
-   - Confidence level for each conclusion
+   - Confidence level (or `Regra documentada`, for conclusions that come directly from an official GeneXus concept) for each conclusion
    - Any structural anomalies detected
 
 ---
@@ -443,7 +443,7 @@ Reference files and when to load them:
 - [ ] For `DeploymentUnit`, the primary review block was declared before fine analysis and any block transition was justified explicitly
 - [ ] For `Procedure`, the primary review block was declared before fine analysis and any block transition was justified explicitly
 - [ ] For report `Procedure`, evidence was separated into `Source`, `Rules`, and layout and the escalation status was made explicit
-- [ ] Confidence level declared for every conclusion
+- [ ] Confidence level (or `Regra documentada`, for conclusions that come directly from an official GeneXus concept) declared for every conclusion
 - [ ] No import/build compatibility claims made
 - [ ] No Part type GUIDs invented outside observed corpus
 
