@@ -22,6 +22,8 @@ Consolidar regras de geração, clonagem conservadora, materialização, seriali
 
 ## Premissas operacionais
 
+Os rótulos desta seção têm dois papéis. `Evidência direta`, `Inferência forte` e `Hipótese` classificam a força da evidência, e são níveis da tabela «Níveis de confianca de fonte». `Regra documentada` e `Regra operacional` classificam o tipo da afirmação, e não entram na tabela de níveis.
+
 - `Evidência direta`: esta base continua sendo centrada em XML extraido de `XPZ`, não em logs completos de especificacao, importação, build ou execução.
 - `Regra documentada`: conceitos como `Base Table`, `Extended Table`, navegacao de `For each`, `Load`, `Refresh` e `Refresh Grid` pertencem ao runtime/especificacao do GeneXus e não podem ser inferidos apenas da forma do XML.
 - `Inferência forte`: certos sinais estruturais do XML permitem falar em risco runtime relativo, desde que a fala seja qualificada e não prometa comportamento real sem teste.
