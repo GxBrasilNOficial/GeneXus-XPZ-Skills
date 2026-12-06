@@ -47,7 +47,7 @@ Regras de uso:
 - Nunca promover `Inferência forte` a `Evidência direta` sem XML real lido na sessao corrente.
 - Nunca promover `Relato não rastreado` a `Inferência forte` sem fonte rastreável ou XML lido nesta base.
 - `Inferência forte — evidência de KB externa inspecionada` é nível valido para operacao prática; o agente deve declarar a KB de origem, versão e objeto de referencia quando disponível.
-- Ao registrar no handoff, usar exatamente um dos cinco rotulos acima para cada afirmacao critica sobre o XML ou sobre o conhecimento da base. Quando a conclusao vier diretamente de conceito oficial do GeneXus, o rotulo e `Regra documentada`, e nao um dos cinco.
+- Ao registrar no handoff, usar exatamente um dos cinco rotulos acima para cada afirmacao critica sobre o XML ou sobre o conhecimento da base. Quando a conclusao vier diretamente de conceito oficial do GeneXus, o rotulo e `Regra documentada`, e nao um dos cinco. Quando a afirmacao critica for uma regra operacional da propria base, o rotulo e `Regra operacional`.
 
 ## Achados empiricos da trilha experimental via MSBuild
 
