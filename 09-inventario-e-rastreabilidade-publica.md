@@ -536,7 +536,7 @@ Preservar todo o conteúdo existente, definindo destino e critério de incorpora
 - não apagar conteúdo
 - não promover inferencia para evidencia
 - manter os níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md`, sem fundir nenhum deles
-- mover ou fundir por função documental, não por ordem histórica de criacao
+- mover ou fundir documentos e conteúdo por função documental, não por ordem histórica de criacao
 - quando houver sobreposicao, manter a versão mais clara e mais conservadora
 
 ## Mapeamento arquivo a arquivo
