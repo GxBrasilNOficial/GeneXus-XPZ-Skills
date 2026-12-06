@@ -51,7 +51,7 @@ O KB Intelligence pode reduzir custo de busca, orientar a trilha de leitura e or
 5. escolher apenas as relacoes que mudam a trilha de leitura
 6. executar `show-evidence` nessas relacoes
 7. abrir o XML oficial somente nos pontos necessários
-8. responder separando evidencia direta, leitura adicional, inferencia forte e hipotese
+8. responder separando evidencia direta, leitura adicional, inferencia forte e hipotese; esse contrato cobre só evidência derivada do XML, e relatos não rastreados (`Relato não rastreado`, nível da `02`) são classificados fora da resposta do índice
 
 Para perguntas funcionais curtas, `functional-trace-basic` pode substituir os passos 1 a 6, respeitando o mesmo gate de `queryableByKbIntelligence` no passo 3; a resposta final continua exigindo separacao explicita de evidencia e limite.
 
