@@ -1125,7 +1125,7 @@ Omitir a `Part` `Events` no XML submetido **não a apaga**: o objeto mantém a `
 
 ## Fórmula de resposta recomendada
 
-1. classificar a afirmação com um dos níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md`
+1. classificar a afirmação com um dos níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md`; separar também `Regra documentada` quando a conclusão vier de conceito oficial do GeneXus (ver a definição na `02`)
 2. citar o arquivo-base usado
 3. declarar a limitação
 4. recomendar próximo passo conservador
@@ -1345,7 +1345,7 @@ Três padrões concretos identificados empiricamente (2026-05-10):
 Regra operacional: ao revisar ou registrar achados de investigação — próprios ou de outro
 agente — verificar explicitamente se cada afirmação tem fonte direta rastreável (linha lida,
 query executada, coluna nominada) ou se é inferência por consolidação de contexto. Em caso
-de dúvida, qualificar com um dos níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md` antes de registrar como fato.
+de dúvida, qualificar com um dos níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md` antes de registrar como fato; `Regra documentada`, quando a conclusão vier de conceito oficial do GeneXus, também deve ser separada (ver a definição na `02`).
 
 ## Edição textual aprovada no Codex
 
