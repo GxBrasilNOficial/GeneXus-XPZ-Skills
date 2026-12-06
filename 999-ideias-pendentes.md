@@ -535,7 +535,7 @@ Contexto distinto, já medido: `Old()`/`GetOldValue()` em `on AfterComplete` via
 - **Importância** — média (gap real com workaround manual: conferência do nome por consulta ao índice ou leitura do bloco).
 - **Maturidade** — ideia (sinal candidato definido; cobertura, falsos positivos e contrato do alerta ainda não resolvidos).
 
-**Contexto.** Um caso observado de `For each` com nome igual ao de uma `Transaction` ou `Table` independente (caso reportado por terceiro, sem XML lido nesta base). O caso é `Relato não rastreado` (nível da `02`). A navegação de `For each` aninhado é inferida pelo control break, o que a `nexa` documenta (`common-commands-foreach.md`, `Regra documentada` na `02`); a resolução de nome homônimo não está documentada. A regra manual já está em `02` (seção «Base Table e Extended Table») e em `07` (calibração de caso único, 2026-12-05).
+**Contexto.** Um caso observado de `For each` com nome igual ao de uma `Transaction` ou `Table` independente (caso reportado por terceiro, sem XML lido nesta base). O caso é `Relato não rastreado` (nível da `02`). A navegação de `For each` aninhado depende do padrão usado (junção, produto cartesiano ou quebra de controle; ver `02`, `Regra documentada`, com as fontes da wiki do GeneXus); a resolução de nome homônimo não está documentada. A regra manual já está em `02` (seção «Base Table e Extended Table») e em `07` (calibração de caso único, 2026-12-05).
 
 **Direção candidata (não implementar agora).** Detectar, no `Source` de Procedure, `For each` cujo nome coincida com um objeto `Transaction` ou `Table` independente da KB, consultando o índice KbIntelligence (`xpz-index-triage`), e emitir alerta consultivo para confirmação da `Base Table`. Sem bloqueio até medir falsos positivos.
 
