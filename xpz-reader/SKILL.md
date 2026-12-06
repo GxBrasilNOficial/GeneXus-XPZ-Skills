@@ -11,7 +11,7 @@ Interprets raw XML from GeneXus XPZ exports. Identifies object type, structural 
 
 ## GUIDELINE
 
-Read and classify GeneXus XML objects from XPZ packages. Answer only what the evidence supports. Always declare confidence level.
+Read and classify GeneXus XML objects from XPZ packages. Answer only what the evidence supports. Always declare confidence level (or `Regra documentada`, for conclusions that come directly from an official GeneXus concept).
 
 ## PATH RESOLUTION
 
