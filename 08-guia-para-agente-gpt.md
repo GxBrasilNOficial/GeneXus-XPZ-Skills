@@ -160,7 +160,7 @@ Pre-varredura obrigatória antes de sync full ou primeira materialização longa
 - quando a pergunta envolver `Base Table`, `Extended Table`, navegacao, `For each`, `Load`, `Refresh`, `Refresh Grid` ou risco de performance, consultar primeiro `02-regras-operacionais-e-runtime.md`
 - ao investigar a regressão GX18 U14→U15 de condições anuláveis, comparar contagens de `IS NULL` por `.cs` de builds concluídos, separar `AddWhere` de `CursorDef` e incluir cada Web Component `*WC`; ver `02-regras-operacionais-e-runtime.md` e o diagnóstico em `xpz-msbuild-build/SKILL.md`
 - quando a pergunta envolver apenas estrutura XML observada, priorizar `01-base-empirica-geral.md` como índice e descer ao arquivo empirico mais aderente da serie `01`
-- quando a pergunta misturar estrutura e comportamento provavel, responder separando explicitamente os níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md`, sem fundir nenhum deles
+- quando a pergunta misturar estrutura e comportamento provavel, responder separando explicitamente os níveis de confiança definidos na tabela de níveis da `02-regras-operacionais-e-runtime.md`, sem fundir nenhum deles; separar também `Regra documentada`, para conclusões que vêm diretamente de conceito oficial do GeneXus (ver a definição de `Regra documentada` na `02`)
 - quando a pergunta envolver `sync` ou wrappers locais da pasta paralela da KB, distinguir explicitamente:
   - capacidade já disponível na base compartilhada
   - exposicao dessa capacidade no wrapper local
