@@ -1,6 +1,6 @@
 ---
 name: xpz-kb-parallel-pre-push
-description: Valida a pré-push de uma pasta paralela de KB GeneXus (Fase 1 mecânica, 2a higiene, 2b classificação, 2c triagem de regressão). Inclui revisão de fechamento de versão da KB sob pedido explícito. A pré-push do repositório de skills segue o documento 13.
+description: Valida a pré-push de uma pasta paralela de KB GeneXus (Fase 1 mecânica, 2a higiene, 2b classificação, 2c triagem de regressão). Inclui revisão de fechamento de versão da KB sob pedido explícito ou por pergunta de gap/aptidão de uma versão em fechamento. A pré-push do repositório de skills segue o documento 13.
 ---
 
 # xpz-kb-parallel-pre-push
@@ -13,7 +13,7 @@ Roda a rotina pré-push de uma **pasta paralela de KB GeneXus**: invoca o orques
 
 ## GUIDELINE
 
-- Identificar a raiz da **pasta paralela da KB** pelo contexto e rodar o orquestrador compartilhado contra ela; não reimplementar gates à mão.
+- Identificar a raiz da **pasta paralela da KB** pelo contexto e rodar o orquestrador compartilhado contra ela; não reimplementar gates à mão. A Fase 1 é sempre o orquestrador; `Test-*KbSetupFreshness` (precondição de setup) e `Test-*KbIndexGate` (K9) não a substituem.
 - A saída do orquestrador é **JSON de máquina por padrão**; `pushReadiness` é a leitura principal. `unknown` em qualquer gate **bloqueia** (fail-closed) — nunca tratar `unknown` como "ok".
 - A rotina é de **análise e relatório**. Apresentar o diagnóstico ao usuário; não aplicar correções nem fazer push sem autorização explícita depois do relatório.
 - Não delegar o veredito de gate a subagente/LLM secundário; o juízo fica com o agente principal.
@@ -37,7 +37,7 @@ Use esta skill para:
 - Rodar a Fase 1 mecânica (orquestrador de gates) sobre uma pasta paralela
 - Fazer a triagem estrutural (Fase 2a), a classificação de regime (Fase 2b) e a caça a regressão óbvia (Fase 2c, triagem de agente) de um conjunto de mudanças da pasta paralela antes do push
 - Interpretar o `pushReadiness` e os gates de uma rodada já executada
-- Conduzir a [revisão de fechamento de versão da KB](fechamento-de-versao.md) quando pedida explicitamente
+- Conduzir a [revisão de fechamento de versão da KB](fechamento-de-versao.md) quando pedida explicitamente, ou quando a pergunta identificar uma versão em fechamento de pasta paralela de KB e pedir gaps/erros/regressões/aptidão para publicar — nesse caso, anunciar e seguir o roteiro, em vez de responder como consulta rápida
 
 Ao receber um pedido de fechamento de versão, leia primeiro o roteiro vinculado. Identifique a versão pelo pedido e o intervalo pelo Git; se a base da versão estiver ambígua, pergunte ao responsável. Se o registro da versão em revisão não existir, proponha criá-lo com o intervalo e o parecer da primeira passada; o registro da versão anterior é histórico e não substitui o da versão atual. Entregue o parecer da primeira passada, encerre a resposta e aguarde a confirmação antes de abrir o registro anterior, inclusive seu cabeçalho. Se o corpo do registro já tiver sido exibido, informe isso e trate a passada como assistida pelo histórico.
 

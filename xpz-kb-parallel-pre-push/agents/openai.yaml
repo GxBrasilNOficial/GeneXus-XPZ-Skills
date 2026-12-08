@@ -1,7 +1,7 @@
 interface:
   display_name: "XPZ KB Parallel Pre-Push"
-  short_description: "Validate a GeneXus KB parallel folder before push or review a KB release on explicit request."
-  default_prompt: "Use $xpz-kb-parallel-pre-push for a GeneXus KB parallel folder. Report phases 1, 2a, 2b and 2c, with 2c as agent triage. Follow fechamento-de-versao.md only when the user explicitly asks for a KB release review."
+  short_description: "Validate a GeneXus KB parallel folder before push, or review a KB release on explicit request or on a gap/readiness question about a version in closing."
+  default_prompt: "Use $xpz-kb-parallel-pre-push for a GeneXus KB parallel folder. Report phases 1, 2a, 2b and 2c, with 2c as agent triage. Follow fechamento-de-versao.md when the user asks for a KB release review, or asks about gaps/errors/regressions/readiness of a version in closing; announce and follow the release review instead of answering as a quick query."
 
 policy:
   allow_implicit_invocation: true
