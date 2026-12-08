@@ -60,7 +60,7 @@ Do NOT use esta skill para:
 - Para os gates **K8/K9**, reconhecer que a resolução do wrapper local tem 4 desfechos (`config` / `config` apontando arquivo inexistente=block / `convention` com exatamente 1 candidato=ok / `none` ou `ambiguous`=block) e encaminhar correção de wrapper à `xpz-kb-parallel-setup`.
 - Não declarar push liberado quando `pushReadiness` ≠ `ready`; `warn` exige decisão consciente do usuário, `blocked` proíbe push até saneamento.
 - Após a Fase 2b, executar a Fase 2c (caça a regressão óbvia — ver `fase2c-caca-regressao-agente.md`): triagem de agente no relatório; **não** altera `pushReadiness` e **não** substitui Fase 1, build nem teste funcional.
-- Apresentar o relatório da rodada (ver moldes em `examples/`). Quando houver pedido explícito de fechamento, seguir o [roteiro de revisão](fechamento-de-versao.md).
+- Apresentar o relatório da rodada (ver moldes em `examples/`). Quando houver pedido de fechamento — explícito ou pela família de frases do `TRIGGERS` —, seguir o [roteiro de revisão](fechamento-de-versao.md).
 
 ---
 
@@ -78,7 +78,7 @@ Do NOT use esta skill para:
 6. Fase 2a estrutural: rodar `Test-XpzKbFrenteHygiene.ps1` (higiene de frente/pacote) — ver `fase2a-estrutural.md`. A correção dos `warn` (remover frentes não-conformes / pacotes órfãos) é a **forma canônica** via `Remove-XpzKbFrenteHygieneFindings.ps1` (dry-run com `-PlanPath`, depois `-Apply -JsonPath` sob decisão humana; envio à Lixeira por padrão; consome o JSON do motor como fonte de verdade) — **NUNCA** um passo automático desta rotina nem deleção ad-hoc.
 7. Fase 2b: classificar o regime das mudanças (`Compare-XpzChecksums` descarta `SAME` como sinal de representação — não prova conteúdo igual; roteamento por regime, build como autoridade) — ver `fase2b-classificador-de-regime.md`. É **classificador**, não selo determinístico.
 8. Fase 2c: caça a regressão óbvia (checklist de agente sobre DIFF/NEW com Source relevante; herda roteamento da 2b) — ver `fase2c-caca-regressao-agente.md`. Triagem no relatório; **não** altera `pushReadiness`; **não** prova ausência de regressão.
-9. Apresentar o relatório da rodada (molde em `examples/`, com seção 2c obrigatória). A pré-push comum termina aqui. Se a revisão de fechamento foi pedida explicitamente, prossiga com a [análise e as perguntas](fechamento-de-versao.md). Correções e push exigem autorização explícita.
+9. Apresentar o relatório da rodada (molde em `examples/`, com seção 2c obrigatória). A pré-push comum termina aqui. Se a revisão de fechamento foi pedida — explícita ou pela família de frases do `TRIGGERS` —, prossiga com a [análise e as perguntas](fechamento-de-versao.md). Correções e push exigem autorização explícita.
 
 ---
 
@@ -88,7 +88,7 @@ Do NOT use esta skill para:
 - [`fase2a-estrutural.md`](fase2a-estrutural.md) — `Test-XpzKbFrenteHygiene` (diagnóstico) + executor de faxina `Remove-XpzKbFrenteHygieneFindings` (correção em dois passos, Lixeira por padrão, fora da pré-push) + checklist de agente; nuance cabeça-detalhe do F1.
 - [`fase2b-classificador-de-regime.md`](fase2b-classificador-de-regime.md) — classificador de regime (F1 → roteamento → build como autoridade), catálogo de padrões aceitos por-KB.
 - [`fase2c-caca-regressao-agente.md`](fase2c-caca-regressao-agente.md) — caça a regressão óbvia (triagem de agente pós-2b; não prova; não altera `pushReadiness`).
-- [`fechamento-de-versao.md`](fechamento-de-versao.md) — roteiro complementar de revisão e registro de decisões da versão da KB, sob pedido explícito.
+- [`fechamento-de-versao.md`](fechamento-de-versao.md) — roteiro complementar de revisão e registro de decisões da versão da KB, sob pedido de fechamento (explícito ou pela família de frases do `TRIGGERS`).
 
 ---
 
