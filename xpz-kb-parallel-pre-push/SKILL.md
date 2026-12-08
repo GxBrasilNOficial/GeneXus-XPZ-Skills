@@ -39,7 +39,7 @@ Use esta skill para:
 - Interpretar o `pushReadiness` e os gates de uma rodada já executada
 - Conduzir a [revisão de fechamento de versão da KB](fechamento-de-versao.md) quando pedida explicitamente
 
-Ao receber um pedido de fechamento de versão, leia primeiro o roteiro vinculado. Identifique a versão pelo pedido e o intervalo pelo Git; se a base da versão estiver ambígua, pergunte ao responsável. Entregue o parecer da primeira passada, encerre a resposta e aguarde a confirmação antes de abrir o registro anterior, inclusive seu cabeçalho. Se o corpo do registro já tiver sido exibido, informe isso e trate a passada como assistida pelo histórico.
+Ao receber um pedido de fechamento de versão, leia primeiro o roteiro vinculado. Identifique a versão pelo pedido e o intervalo pelo Git; se a base da versão estiver ambígua, pergunte ao responsável. Se o registro da versão em revisão não existir, proponha criá-lo com o intervalo e o parecer da primeira passada; o registro da versão anterior é histórico e não substitui o da versão atual. Entregue o parecer da primeira passada, encerre a resposta e aguarde a confirmação antes de abrir o registro anterior, inclusive seu cabeçalho. Se o corpo do registro já tiver sido exibido, informe isso e trate a passada como assistida pelo histórico.
 
 Até entregar esse parecer, delimite buscas e comandos Git para que nenhuma saída exiba conteúdo dos registros de fechamento, inclusive de outras versões. A regra e os procedimentos estão no [roteiro](fechamento-de-versao.md#primeira-passada-no-delta).
 

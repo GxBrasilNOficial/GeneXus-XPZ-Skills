@@ -6,6 +6,7 @@ Quando o responsável pedir explicitamente a revisão de fechamento de uma vers�
 
 - Siga as Fases 1, 2a, 2b e 2c do [fluxo da skill](SKILL.md). Use o fetch padrão do orquestrador e registre o `fetchStatus` e os hashes completos da `BaseRef` e do `HEAD` logo após a Fase 1. Se usar `-SkipFetch` por escolha consciente, identifique a referência como local. Reaproveite uma rodada quando as referências e os insumos locais relevantes ainda corresponderem ao estado avaliado. Se mudarem ou houver dúvida sobre o estado avaliado, repita as verificações afetadas.
 - Identifique a versão pelo pedido ou pela convenção da KB. A revisão de fechamento deve cobrir o delta acumulado pendente de publicação em `origin/main..HEAD`, após atualizar a referência remota, mesmo quando o recorte da versão for diferente. Use a base da pré-push nas verificações mecânicas e, na Fase 2b, use no comparador a mesma `BaseRef` e o mesmo acervo da Fase 1, com `-BaseRef` e `-AcervoDirName` quando divergirem dos padrões.
+- Antes de iniciar o confronto, verifique se existe o registro da versão em revisão no caminho da convenção da KB (padrão `Revisoes/Revisao-Fechamento-<versaoKB>-Perguntas-e-Respostas.md`). Se não existir, proponha criá-lo com o intervalo e o parecer da primeira passada. O registro da versão anterior é histórico e não substitui o da versão em revisão.
 - F1 e K11 selecionam caminhos pelo intervalo Git e leem o conteúdo atual desses arquivos no disco. A Fase 2a também lê o disco. Quando mudanças locais relevantes afetarem uma verificação, vincule seu resultado ao estado local e revalide antes de atribuí-lo ao commit da versão. A 2c ajuda a priorizar a leitura dos objetos e arquivos relevantes.
 - Para evidência de Build All feito na IDE, identifique a pasta da KB nativa pelos dados da KB e consulte seu `OutputLogs/Build.log` quando disponível. Confira a data, o environment, o resultado e os sinais relevantes de pós-build no log. Relacione a evidência ao estado revisado com o que estiver demonstrado; se a cobertura da mudança permanecer incerta, esclareça com o responsável. A ausência de JSON de build headless não é, por si só, pendência de um build feito pela IDE.
 
@@ -37,7 +38,7 @@ Registre o aceite explícito do responsável. Em rodada posterior, reaproveite-o
 
 ## Registrar as decisões
 
-Siga a convenção da KB. Na falta dela, proponha `Revisoes/Revisao-Fechamento-<versaoKB>-Perguntas-e-Respostas.md` na pasta paralela, com identificador válido para nome de arquivo. Obtenha aprovação para criar a pasta ou gravar o registro. O responsável decide se o arquivo será versionado.
+Siga a convenção da KB. Na falta dela, proponha `Revisoes/Revisao-Fechamento-<versaoKB>-Perguntas-e-Respostas.md` na pasta paralela, com identificador válido para nome de arquivo. Se o registro da versão em revisão ainda não existir, crie-o antes de registrar as decisões; o registro da versão anterior é histórico e não substitui o da versão atual. Obtenha aprovação para criar a pasta ou gravar o registro. O responsável decide se o arquivo será versionado.
 
 Exemplo de registro:
 
