@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -11,12 +11,12 @@
     classifica. As ações de resolucao continuam a cargo do agente, após confirmacao
     explicita do usuário.
 
-    Classificação por skill x ferramenta instalada:
-      OK                          vinculo valido em diretório nativo da ferramenta
+    Classificação por skill x ferramenta instalada (Windows-only: USERPROFILE/LOCALAPPDATA/GetLongPathName):
+      OK                          vinculo valido em diretório nativo (ou manifesto skills.json no Antigravity)
       coberta_por_compatibilidade vinculo valido apenas em diretório lido por compat
-      ausente                     nenhum vinculo valido encontrado
+      ausente                     nenhum vinculo/manifesto valido encontrado (ou Junction ignorada no Antigravity)
       quebrada                    vinculo presente, mas alvo inexistente
-      copia_opaca                 pasta real (nao link) onde deveria haver vinculo
+      copia_opaca                 pasta real (nao link) onde deveria haver vinculo (ou em .gemini\config\skills)
       fonte_desatualizada         link valido, mas alvo != fonte preferida atual
 
     Regras especiais (espelham xpz-skills-setup/SKILL.md):
@@ -75,23 +75,8 @@ $ErrorActionPreference = 'Stop'
 
 # Deteccao de ferramenta instalada compartilhada (auditoria e reparo).
 . (Join-Path $PSScriptRoot 'XpzToolDetectionSupport.ps1')
-
-Add-Type -Name XpzNativeLong -Namespace Xpz -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
-public static extern uint GetLongPathName(string lpszShortPath, System.Text.StringBuilder lpszLongPath, uint cchBuffer);
-'@ -ErrorAction SilentlyContinue | Out-Null
-
-function ConvertTo-LongPath {
-    param([string]$Path)
-    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
-    try {
-        $sb = New-Object System.Text.StringBuilder 1024
-        $n = [Xpz.XpzNativeLong]::GetLongPathName($Path, $sb, [uint32]1024)
-        if ($n -gt 0 -and $n -lt 1024) { return $sb.ToString() }
-    }
-    catch { }
-    return $Path
-}
+# Suporte compartilhado do manifesto ~/.gemini/config/skills.json (inclui ConvertTo-LongPath e Test-SamePath).
+. (Join-Path $PSScriptRoot 'XpzAntigravitySkillsManifestSupport.ps1')
 
 function Resolve-RepoRoot {
     param([string]$Requested)
@@ -193,19 +178,6 @@ function Get-SkillToolStatus {
 function Get-GeneXus4AgentsRoot {
     if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { return '' }
     return (Join-Path $env:LOCALAPPDATA 'Programs\GeneXus\GeneXus4Agents')
-}
-
-function Test-SamePath {
-    param([string]$A, [string]$B)
-    if ([string]::IsNullOrWhiteSpace($A) -or [string]::IsNullOrWhiteSpace($B)) { return $false }
-    try {
-        $pa = [System.IO.Path]::GetFullPath($A)
-        $pb = [System.IO.Path]::GetFullPath($B)
-        return [string]::Equals($pa, $pb, [System.StringComparison]::OrdinalIgnoreCase)
-    }
-    catch {
-        return $false
-    }
 }
 
 function Get-SkillMdVersion {
@@ -311,7 +283,7 @@ $profileRoot = Get-ProfileRoot
 # Excecoes do inventario: as duas skills de setup sao operadas somente a partir deste
 # repositorio (ver AGENTS.md). Seus efeitos valem globalmente, mas elas nao sao vinculadas
 # nos harnesses; um vinculo delas num harness aparece como orfao e deve ser removido.
-$registryExcluded = @('xpz-skills-setup', 'xpz-mcp-integrations-setup')
+$registryExcluded = @(Get-XpzRegistryExcludedSkills)
 
 # Inventario: subpastas da raiz que contem SKILL.md, sem as excecoes acima
 $inventory = @(
@@ -333,7 +305,7 @@ $toolDefs = @(
     [ordered]@{ Name = 'Codex'; Native = @('.codex\skills', '.agents\skills'); Compat = @() },
     [ordered]@{ Name = 'Cursor'; Native = @('.cursor\skills'); Compat = @('.agents\skills', '.claude\skills', '.codex\skills') },
     [ordered]@{ Name = 'OpenCode'; Native = @('.config\opencode\skills', '.agents\skills'); Compat = @() },
-    [ordered]@{ Name = 'Antigravity'; Native = @('.gemini\config\skills', '.agents\skills'); Compat = @() },
+    [ordered]@{ Name = 'Antigravity'; Native = @('.gemini\config\skills'); Compat = @() },
     [ordered]@{ Name = 'Grok'; Native = @('.grok\skills'); Compat = @() },
     [ordered]@{ Name = 'Copilot'; Native = @('.copilot\skills'); Compat = @() }
 )
@@ -342,8 +314,11 @@ $toolDefs = @(
 # em $toolDefs). Grok Build le .grok, independente do Cursor (.cursor e o nativo do Cursor, nao do Grok).
 $gxToolDefs = @($toolDefs)
 
+$antigravityManifest = Read-AntigravitySkillsManifest -ProfileRoot $profileRoot
+$staleGeminiJunctions = [System.Collections.Generic.List[string]]::new()
+
 $toolsReport = @()
-$sumOk = 0; $sumMissing = 0; $sumBroken = 0; $sumCompat = 0
+$sumOk = 0; $sumMissing = 0; $sumBroken = 0; $sumCompat = 0; $sumOpaque = 0; $sumIgnoredByAntigravity = 0
 
 foreach ($def in $toolDefs) {
     $installed = Test-ToolInstalled -Tool $def.Name
@@ -351,28 +326,53 @@ foreach ($def in $toolDefs) {
 
     if ($installed) {
         foreach ($skill in $inventory) {
-            $status = 'ausente'; $linkType = ''; $target = ''
+            $status = 'ausente'; $linkType = ''; $target = ''; $reason = ''; $coverage = ''
 
-            # Entre os destinos nativos, link quebrado vence OK: uma quebra num destino nao fica mascarada
-            # pelo vinculo valido no outro. Sem quebra, basta um valido.
-            $validEntry = $null; $brokenEntry = $null
-            foreach ($rel in $def.Native) {
-                $dir = Join-Path $profileRoot $rel
-                $entry = Get-EntryInfo -DirPath $dir -Name $skill
-                if ($entry.present) {
-                    if ($entry.targetValid) { if ($null -eq $validEntry) { $validEntry = $entry } }
-                    elseif ($null -eq $brokenEntry) { $brokenEntry = $entry }
+            if ($def.Name -eq 'Antigravity') {
+                $geminiDir = Join-Path $profileRoot '.gemini\config\skills'
+                $entry = Get-EntryInfo -DirPath $geminiDir -Name $skill
+                if ($entry.present -and $entry.linkType -eq 'Directory') {
+                    $status = 'copia_opaca'; $linkType = $entry.linkType; $target = $entry.target; $reason = 'directory-not-manifest'
+                }
+                elseif ($entry.present -and -not $entry.targetValid) {
+                    $status = 'quebrada'; $linkType = $entry.linkType; $target = $entry.target
+                }
+                else {
+                    if ($entry.present -and $entry.linkType -eq 'Junction') {
+                        [void]$staleGeminiJunctions.Add((Join-Path $geminiDir $skill))
+                    }
+                    $cov = Test-AntigravityManifestCoversSkill -Manifest $antigravityManifest -SkillName $skill -ExpectedParentDir $root
+                    if ([bool]$cov.covered) {
+                        $status = 'OK'; $linkType = ''; $target = [string]$cov.entryPath; $coverage = 'manifest'
+                    }
+                    elseif ($entry.present -and $entry.linkType -eq 'Junction') {
+                        $status = 'ausente'; $linkType = $entry.linkType; $target = $entry.target; $reason = 'not-read-by-antigravity'
+                        $sumIgnoredByAntigravity++
+                    }
                 }
             }
-            if ($null -ne $brokenEntry) { $status = 'quebrada'; $linkType = $brokenEntry.linkType; $target = $brokenEntry.target }
-            elseif ($null -ne $validEntry) { $status = 'OK'; $linkType = $validEntry.linkType; $target = $validEntry.target }
-
-            if ($status -eq 'ausente') {
-                foreach ($rel in $def.Compat) {
+            else {
+                # Entre os destinos nativos, link quebrado vence OK: uma quebra num destino nao fica mascarada
+                # pelo vinculo valido no outro. Sem quebra, basta um valido.
+                $validEntry = $null; $brokenEntry = $null
+                foreach ($rel in $def.Native) {
                     $dir = Join-Path $profileRoot $rel
                     $entry = Get-EntryInfo -DirPath $dir -Name $skill
-                    if ($entry.present -and $entry.targetValid) {
-                        $status = 'coberta_por_compatibilidade'; $linkType = $entry.linkType; $target = $entry.target; break
+                    if ($entry.present) {
+                        if ($entry.targetValid) { if ($null -eq $validEntry) { $validEntry = $entry } }
+                        elseif ($null -eq $brokenEntry) { $brokenEntry = $entry }
+                    }
+                }
+                if ($null -ne $brokenEntry) { $status = 'quebrada'; $linkType = $brokenEntry.linkType; $target = $brokenEntry.target }
+                elseif ($null -ne $validEntry) { $status = 'OK'; $linkType = $validEntry.linkType; $target = $validEntry.target }
+
+                if ($status -eq 'ausente') {
+                    foreach ($rel in $def.Compat) {
+                        $dir = Join-Path $profileRoot $rel
+                        $entry = Get-EntryInfo -DirPath $dir -Name $skill
+                        if ($entry.present -and $entry.targetValid) {
+                            $status = 'coberta_por_compatibilidade'; $linkType = $entry.linkType; $target = $entry.target; break
+                        }
                     }
                 }
             }
@@ -381,10 +381,11 @@ foreach ($def in $toolDefs) {
                 'OK' { $sumOk++ }
                 'coberta_por_compatibilidade' { $sumCompat++ }
                 'quebrada' { $sumBroken++ }
+                'copia_opaca' { $sumOpaque++ }
                 'ausente' { $sumMissing++ }
             }
 
-            $skillsStatus += [ordered]@{ name = $skill; status = $status; linkType = $linkType; target = $target }
+            $skillsStatus += [ordered]@{ name = $skill; status = $status; linkType = $linkType; target = $target; reason = $reason; coverage = $coverage }
         }
     }
 
@@ -588,6 +589,8 @@ foreach ($ext in $externalSkillDefs) {
     $extHasRegistration = $false
     $extHasOpaqueOrStale = $false
     $extHasGap = $false
+    $extHasNonManifestGap = $false
+    $extHasManifestOnlyGap = $false
     $preferredKind = [string]$preferred.preferredKind
     $preferredPath = [string]$preferred.preferredPath
 
@@ -596,7 +599,53 @@ foreach ($ext in $externalSkillDefs) {
         if (-not $installed) {
             $perTool += [ordered]@{
                 name = $def.Name; installed = $false; status = 'nao_avaliada'
-                linkType = ''; target = ''; reason = ''
+                linkType = ''; target = ''; reason = ''; coverage = ''
+            }
+            continue
+        }
+        if ($def.Name -eq 'Antigravity') {
+            $geminiDir = Join-Path $profileRoot '.gemini\config\skills'
+            $entry = Get-EntryInfo -DirPath $geminiDir -Name $ext.name
+            $refined = [ordered]@{ status = 'ausente'; linkType = ''; target = ''; reason = '' }
+            $extCoverage = ''
+            if ($entry.present -and $entry.linkType -eq 'Directory') {
+                $refined = [ordered]@{ status = 'copia_opaca'; linkType = $entry.linkType; target = $entry.target; reason = 'directory-not-link' }
+            }
+            elseif ($entry.present -and -not $entry.targetValid) {
+                $refined = [ordered]@{ status = 'quebrada'; linkType = $entry.linkType; target = $entry.target; reason = '' }
+            }
+            else {
+                if ($entry.present -and $entry.linkType -eq 'Junction') {
+                    [void]$staleGeminiJunctions.Add((Join-Path $geminiDir $ext.name))
+                }
+                $cov = Test-AntigravityManifestCoversSkill -Manifest $antigravityManifest -SkillName $ext.name -ExpectedParentDir $payloadSkillsRootAudit
+                if ([bool]$cov.covered) {
+                    $refined = [ordered]@{ status = 'OK'; linkType = ''; target = [string]$cov.entryPath; reason = '' }
+                    $extCoverage = 'manifest'
+                }
+                elseif ($entry.present -and $entry.linkType -eq 'Junction') {
+                    $refined = [ordered]@{ status = 'ausente'; linkType = $entry.linkType; target = $entry.target; reason = 'not-read-by-antigravity' }
+                }
+            }
+
+            if ($refined.status -eq 'ausente' -or $refined.status -eq 'quebrada') {
+                if ($preferredKind -ne 'missing') { $extHasGap = $true; $extHasManifestOnlyGap = $true }
+                elseif ($refined.status -eq 'quebrada') { $extHasGap = $true; $extHasNonManifestGap = $true }
+            }
+            if ($refined.status -eq 'copia_opaca' -or $refined.status -eq 'fonte_desatualizada') {
+                $extHasOpaqueOrStale = $true; $extHasGap = $true; $extHasNonManifestGap = $true
+            }
+            if ($refined.status -eq 'OK' -or $refined.status -eq 'copia_opaca' -or $refined.status -eq 'fonte_desatualizada') {
+                $extHasRegistration = $true
+            }
+            $perTool += [ordered]@{
+                name      = $def.Name
+                installed = $true
+                status    = $refined.status
+                linkType  = $refined.linkType
+                target    = $refined.target
+                reason    = $refined.reason
+                coverage  = $extCoverage
             }
             continue
         }
@@ -616,16 +665,18 @@ foreach ($ext in $externalSkillDefs) {
         if ($null -eq $cls) { $cls = Get-SkillToolStatus -Skill $ext.name -ToolDef $def -ProfileRoot $profileRoot }
         $refined = Refine-ExternalToolStatus -Status $cls.status -LinkType $cls.linkType -Target $cls.target -PreferredPath $preferredPath
         if ($refined.status -eq 'ausente' -or $refined.status -eq 'quebrada') {
-            if ($preferredKind -ne 'missing') { $extHasGap = $true }
-            elseif ($refined.status -eq 'quebrada') { $extHasGap = $true }
+            if ($preferredKind -ne 'missing') { $extHasGap = $true; $extHasNonManifestGap = $true }
+            elseif ($refined.status -eq 'quebrada') { $extHasGap = $true; $extHasNonManifestGap = $true }
         }
         if ($refined.status -eq 'copia_opaca' -or $refined.status -eq 'fonte_desatualizada') {
             $extHasOpaqueOrStale = $true
             $extHasGap = $true
+            $extHasNonManifestGap = $true
         }
         # Cursor exige vinculo nativo em ~/.cursor/skills; compat (.agents/.claude/.codex) e gap.
         if ($refined.status -eq 'coberta_por_compatibilidade' -and $def.Name -eq 'Cursor') {
             $extHasGap = $true
+            $extHasNonManifestGap = $true
         }
         if ($refined.status -eq 'OK' -or $refined.status -eq 'coberta_por_compatibilidade' -or
             $refined.status -eq 'copia_opaca' -or $refined.status -eq 'fonte_desatualizada') {
@@ -638,6 +689,7 @@ foreach ($ext in $externalSkillDefs) {
             linkType  = $refined.linkType
             target    = $refined.target
             reason    = $refined.reason
+            coverage  = ''
         }
     }
 
@@ -652,8 +704,11 @@ foreach ($ext in $externalSkillDefs) {
             $resolveAction = 'blocked-no-preferred-source'
         }
     }
-    elseif ($extHasOpaqueOrStale -or $extHasGap) {
+    elseif ($extHasOpaqueOrStale -or $extHasNonManifestGap) {
         $resolveAction = 'replace-with-junction-to-preferred'
+    }
+    elseif ($extHasManifestOnlyGap) {
+        $resolveAction = 'update-antigravity-skills-manifest'
     }
 
     $externalSkills += [ordered]@{
@@ -671,14 +726,28 @@ foreach ($ext in $externalSkillDefs) {
 }
 if ($anyExtHasGap) { $externalOverall = 'EXTERNAL_SKILLS_GAPS' } else { $externalOverall = 'EXTERNAL_SKILLS_OK' }
 
+$extNamesList = @($externalSkills | ForEach-Object { [string]$_.name })
+$antigravityManifestAudit = Get-AntigravityManifestAudit `
+    -Manifest $antigravityManifest `
+    -RepoRoot $root `
+    -PayloadSkillsRoot $payloadSkillsRootAudit `
+    -InternalSkills $inventory `
+    -ExternalSkills $extNamesList
+$antigravityManifestAudit['staleGeminiJunctions'] = @($staleGeminiJunctions | Select-Object -Unique)
+
 # --- Veredito -----------------------------------------------------------------
 $mcpIsGap = @('MCP_SERVER_STALE', 'MCP_CONFIG_INVALID') -contains $cursorMcp.label
 # reviewer-ro global presente e fora do contrato bloqueia os revisores opencode fora do repositorio:
 # gap. Ausente (REVIEWER_RO_MISSING) nao e gap (pode ser intencional), mas gera a oferta no WORKFLOW.
 $reviewerRoIsGap = @('REVIEWER_RO_STALE', 'REVIEWER_RO_NOT_AUTOFIXABLE') -contains $opencodeReviewerRo.label
+$antigravityManifestIsGap = `
+    (@($antigravityManifestAudit.exposedSetupSkills).Count -gt 0) -or `
+    (@($antigravityManifestAudit.invalidEntries).Count -gt 0) -or `
+    (@($antigravityManifestAudit.staleEntries).Count -gt 0) -or `
+    ([bool]$antigravityManifestAudit.present -and -not [bool]$antigravityManifestAudit.validJson)
 # coberta_por_compatibilidade no Cursor (falta ~/.cursor/skills) conta como gap —
 # registro nativo em ~/.cursor/skills e obrigatorio quando o Cursor esta instalado.
-$hasGaps = ($sumMissing -gt 0) -or ($sumBroken -gt 0) -or ($sumCompat -gt 0) -or (@($orphans).Count -gt 0) -or $mcpIsGap -or $reviewerRoIsGap
+$hasGaps = ($sumMissing -gt 0) -or ($sumBroken -gt 0) -or ($sumCompat -gt 0) -or ($sumOpaque -gt 0) -or (@($orphans).Count -gt 0) -or $mcpIsGap -or $reviewerRoIsGap -or $antigravityManifestIsGap
 if ($hasGaps) { $overall = 'REGISTRATION_GAPS' } else { $overall = 'REGISTRATION_OK' }
 
 $result = [ordered]@{
@@ -694,11 +763,14 @@ $result = [ordered]@{
     invalidExternalSkillNames = @($invalidExtNames)
     cursorMcp       = $cursorMcp
     opencodeReviewerRo = $opencodeReviewerRo
+    antigravityManifest = $antigravityManifestAudit
     summary         = [ordered]@{
         ok              = $sumOk
         coveredByCompat = $sumCompat
         missing         = $sumMissing
         broken          = $sumBroken
+        opaque          = $sumOpaque
+        ignoredByAntigravity = $sumIgnoredByAntigravity
         orphans         = @($orphans).Count
         cursorMcp       = $cursorMcp.label
         opencodeReviewerRo = $opencodeReviewerRo.label
@@ -724,7 +796,8 @@ foreach ($t in $toolsReport) {
     Write-Output ("[{0}] instalada" -f $t.name)
     foreach ($s in $t.skills) {
         if ($s.status -ne 'OK') {
-            Write-Output ("    {0,-28} {1}" -f $s.name, $s.status)
+            $rsn = if (-not [string]::IsNullOrWhiteSpace([string]$s.reason)) { " ($($s.reason))" } else { '' }
+            Write-Output ("    {0,-28} {1}{2}" -f $s.name, $s.status, $rsn)
         }
     }
     $okCount = @($t.skills | Where-Object { $_.status -eq 'OK' }).Count
@@ -774,5 +847,7 @@ foreach ($ext in $externalSkills) {
     }
 }
 Write-Output ''
-Write-Output ("Resumo: OK={0} compat={1} ausentes={2} quebradas={3} orfas={4} | externas={5}" -f `
-        $sumOk, $sumCompat, $sumMissing, $sumBroken, @($orphans).Count, $externalOverall)
+Write-Output ("Manifesto Antigravity: present={0} validJson={1} exposedSetup={2} invalidEntries={3} staleEntries={4} staleJunctions={5}" -f `
+        $antigravityManifestAudit.present, $antigravityManifestAudit.validJson, @($antigravityManifestAudit.exposedSetupSkills).Count, @($antigravityManifestAudit.invalidEntries).Count, @($antigravityManifestAudit.staleEntries).Count, @($antigravityManifestAudit.staleGeminiJunctions).Count)
+Write-Output ("Resumo: OK={0} compat={1} ausentes={2} quebradas={3} opacas={4} orfas={5} | externas={6}" -f `
+        $sumOk, $sumCompat, $sumMissing, $sumBroken, $sumOpaque, @($orphans).Count, $externalOverall)

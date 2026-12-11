@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -142,7 +142,9 @@ try {
     Assert-Equal 'Cursor/skill-a compat' 'coberta_por_compatibilidade' (Get-SkillStatus -Report $report -Tool 'Cursor' -Skill 'skill-a')
     Assert-Equal 'Cursor/skill-b compat' 'coberta_por_compatibilidade' (Get-SkillStatus -Report $report -Tool 'Cursor' -Skill 'skill-b')
     Assert-Equal 'OpenCode/skill-a ausente' 'ausente' (Get-SkillStatus -Report $report -Tool 'OpenCode' -Skill 'skill-a')
-    Assert-Equal 'Antigravity/skill-a OK' 'OK' (Get-SkillStatus -Report $report -Tool 'Antigravity' -Skill 'skill-a')
+    Assert-Equal 'Antigravity/skill-a junction ignorada -> ausente' 'ausente' (Get-SkillStatus -Report $report -Tool 'Antigravity' -Skill 'skill-a')
+    $agSkillA = @($report.tools | Where-Object { $_.name -eq 'Antigravity' }).skills | Where-Object { $_.name -eq 'skill-a' }
+    Assert-Equal 'Antigravity/skill-a reason not-read-by-antigravity' 'not-read-by-antigravity' ([string]$agSkillA.reason)
     Assert-Equal 'Antigravity/skill-b ausente' 'ausente' (Get-SkillStatus -Report $report -Tool 'Antigravity' -Skill 'skill-b')
 
     $script:cases++
@@ -661,6 +663,96 @@ finally {
     $env:PATH = $originalPath
     $env:LOCALAPPDATA = $originalLocalAppData
     foreach ($p in @($sibRepo, $sibRoot, $sibProfile, $sibLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# Caso: manifesto ~/.gemini/config/skills.json do Antigravity (interno + externo + til + JSONC + inherits + stale + limpeza)
+$agRepo = New-TempDir
+$agStaleRepo = New-TempDir
+$agProfile = New-TempDir
+$agLocal = New-TempDir
+$updateScript = Join-Path $PSScriptRoot 'Update-AntigravitySkillsManifest.ps1'
+try {
+    $env:PATH = ''
+    $env:LOCALAPPDATA = $agLocal
+    $env:USERPROFILE = $agProfile
+
+    New-FakeSkill -SkillRepoRoot $agRepo -Name 'skill-a' | Out-Null
+    New-FakeSkill -SkillRepoRoot $agRepo -Name 'xpz-skills-setup' | Out-Null
+    New-FakeSkill -SkillRepoRoot $agRepo -Name 'xpz-mcp-integrations-setup' | Out-Null
+    New-FakeSkill -SkillRepoRoot $agStaleRepo -Name 'skill-a' | Out-Null
+    New-FakeSkill -SkillRepoRoot (Join-Path $agLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills') -Name 'nexa' | Out-Null
+
+    New-Item -ItemType Directory -Path (Join-Path $agProfile '.gemini\config') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $agProfile '.gemini\config\config.json') -Value '{}' -Encoding utf8
+    New-Item -ItemType Directory -Path (Join-Path $agProfile '.codex') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $agProfile '.codex\config.toml') -Value '' -Encoding utf8
+
+    # Junction em .agents\skills deve continuar OK para Codex, mas nao contar para Antigravity
+    New-Junction -LinkDir (Join-Path $agProfile '.agents\skills') -Name 'skill-a' -Target (Join-Path $agRepo 'skill-a')
+    # Junction residual em .gemini\config\skills
+    New-Junction -LinkDir (Join-Path $agProfile '.gemini\config\skills') -Name 'skill-a' -Target (Join-Path $agRepo 'skill-a')
+
+    # 1) Manifesto inicial com inherits, URL https:// em customProp, entrada com ~/, e entrada stale
+    $agStaleSlash = ($agStaleRepo -replace '\\', '/')
+    $initManifest = @"
+{
+  "inherits": [{ "path": "C:/shared/skills.json" }],
+  "customUrl": "https://example.com/ok",
+  "entries": [
+    { "path": "~/nao-expande" },
+    { "path": "$agStaleSlash" }
+  ]
+}
+"@
+    Set-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Value $initManifest -Encoding utf8
+
+    $agJson1 = & $scriptUnderTest -RepoRoot $agRepo -AsJson | Out-String
+    $agRep1 = $agJson1 | ConvertFrom-Json
+    Assert-Equal 'manifesto: customUrl nao dispara JSONC comment' 'True' ([string]$agRep1.antigravityManifest.validJson)
+    Assert-Equal 'manifesto: inheritsPresent true' 'True' ([string]$agRep1.antigravityManifest.inheritsPresent)
+    Assert-Equal 'manifesto: ~/ detectado em invalidEntries' '1' ([string]@($agRep1.antigravityManifest.invalidEntries | Where-Object { $_.reason -eq 'unexpanded-tilde' }).Count)
+    Assert-Equal 'manifesto: staleEntries detectado' '1' ([string]@($agRep1.antigravityManifest.staleEntries).Count)
+    Assert-Equal 'Codex/skill-a OK via .agents junction' 'OK' (Get-SkillStatus -Report $agRep1 -Tool 'Codex' -Skill 'skill-a')
+    Assert-Equal 'Antigravity/skill-a ausente com junction ignorada' 'ausente' (Get-SkillStatus -Report $agRep1 -Tool 'Antigravity' -Skill 'skill-a')
+
+    # 2) Atualizar manifesto via Update-AntigravitySkillsManifest.ps1 (preservando inherits/customUrl, removendo stale junction so em .gemini)
+    $updJson = & $updateScript -RepoRoot $agRepo -IncludeRepo -IncludeGx4aPayload -RemoveStaleGeminiJunctions -Confirm:$false -AsJson | Out-String
+    $updRep = $updJson | ConvertFrom-Json
+    Assert-Equal 'update manifesto gravado' 'True' ([string]$updRep.manifestWritten)
+    Assert-Equal 'update manifesto criou backup' 'True' ([string](Test-Path -LiteralPath $updRep.backupPath))
+    Assert-Equal 'update removeu junction so em .gemini' '1' ([string]@($updRep.removedJunctions).Count)
+    Assert-Equal 'junction em .agents preservada para Codex' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.agents\skills\skill-a')))
+
+    # Remover entradas de teste invalid/stale manualmente preservando repo+payload+inherits+customUrl para validar OK
+    $rawSaved = Get-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Raw -Encoding utf8 | ConvertFrom-Json
+    Assert-Equal 'inherits preservado apos update' '1' ([string]@($rawSaved.inherits).Count)
+    Assert-Equal 'customUrl preservado apos update' 'https://example.com/ok' ([string]$rawSaved.customUrl)
+    $cleanEntries = @($rawSaved.entries | Where-Object { $_.path -ne '~/nao-expande' -and $_.path -ne $agStaleSlash })
+    $rawSaved.entries = $cleanEntries
+    ($rawSaved | ConvertTo-Json -Depth 10) | Set-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Encoding utf8
+
+    $agJson2 = & $scriptUnderTest -RepoRoot $agRepo -AsJson | Out-String
+    $agRep2 = $agJson2 | ConvertFrom-Json
+    Assert-Equal 'Antigravity/skill-a OK via manifesto' 'OK' (Get-SkillStatus -Report $agRep2 -Tool 'Antigravity' -Skill 'skill-a')
+    $agSkillA2 = @($agRep2.tools | Where-Object { $_.name -eq 'Antigravity' }).skills | Where-Object { $_.name -eq 'skill-a' }
+    Assert-Equal 'Antigravity/skill-a coverage=manifest' 'manifest' ([string]$agSkillA2.coverage)
+    $agExtNexa = @($agRep2.externalSkills | Where-Object { $_.name -eq 'nexa' }).tools | Where-Object { $_.name -eq 'Antigravity' }
+    Assert-Equal 'Antigravity externa nexa OK via manifesto' 'OK' ([string]$agExtNexa.status)
+    Assert-Equal 'setup skills nao expostas' '0' ([string]@($agRep2.antigravityManifest.exposedSetupSkills).Count)
+
+    # 3) JSONC com comentario deve falhar fechado
+    Set-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Value "// comentario`n{}" -Encoding utf8
+    $agJson3 = & $scriptUnderTest -RepoRoot $agRepo -AsJson | Out-String
+    $agRep3 = $agJson3 | ConvertFrom-Json
+    Assert-Equal 'JSONC com comentario: validJson false' 'False' ([string]$agRep3.antigravityManifest.validJson)
+    Assert-Equal 'JSONC com comentario: hasComments true' 'True' ([string]$agRep3.antigravityManifest.hasComments)
+    Assert-Equal 'JSONC com comentario: REGISTRATION_GAPS' 'REGISTRATION_GAPS' ([string]$agRep3.overall)
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocalAppData
+    foreach ($p in @($agRepo, $agStaleRepo, $agProfile, $agLocal)) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 Write-Output '---'

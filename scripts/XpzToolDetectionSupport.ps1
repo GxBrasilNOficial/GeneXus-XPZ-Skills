@@ -97,15 +97,16 @@ function Get-XpzToolForSkillRel {
     }
 }
 
-# Destino instalado: .agents e lido por Codex, OpenCode e Antigravity (xpz-skills-setup/SKILL.md, matriz de destinos);
-# qualquer uma delas instalada basta. Os demais destinos seguem a ferramenta dona.
+# Destino instalado: .agents e lido por Codex e OpenCode (xpz-skills-setup/SKILL.md, matriz de destinos);
+# Antigravity no Windows ignora Junction em .agents e usa ~/.gemini/config/skills.json.
+# Os demais destinos seguem a ferramenta dona.
 function Test-XpzSkillRelInstalled {
     param(
         [Parameter(Mandatory = $true)][string]$Rel,
         [Parameter(Mandatory = $true)][string]$ProfileRoot
     )
     if ((Split-Path -Parent $Rel) -eq '.agents') {
-        foreach ($tool in @('Codex', 'OpenCode', 'Antigravity')) {
+        foreach ($tool in @('Codex', 'OpenCode')) {
             if (Test-XpzToolInstalled -Tool $tool -ProfileRoot $ProfileRoot) { return $true }
         }
         return $false

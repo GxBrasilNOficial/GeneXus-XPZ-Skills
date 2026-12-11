@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -80,6 +80,8 @@ $ErrorActionPreference = 'Stop'
 
 # Deteccao de ferramenta instalada compartilhada (auditoria e reparo).
 . (Join-Path $PSScriptRoot 'XpzToolDetectionSupport.ps1')
+# Suporte compartilhado do manifesto ~/.gemini/config/skills.json (inclui Test-SamePath).
+. (Join-Path $PSScriptRoot 'XpzAntigravitySkillsManifestSupport.ps1')
 
 function Get-ProfileRoot {
     if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
@@ -93,19 +95,6 @@ function Get-GeneXus4AgentsRoot {
         throw 'BLOCK: LOCALAPPDATA nao definido.'
     }
     return (Join-Path $env:LOCALAPPDATA 'Programs\GeneXus\GeneXus4Agents')
-}
-
-function Test-SamePath {
-    param([string]$A, [string]$B)
-    if ([string]::IsNullOrWhiteSpace($A) -or [string]::IsNullOrWhiteSpace($B)) { return $false }
-    try {
-        $pa = [System.IO.Path]::GetFullPath($A)
-        $pb = [System.IO.Path]::GetFullPath($B)
-        return [string]::Equals($pa, $pb, [System.StringComparison]::OrdinalIgnoreCase)
-    }
-    catch {
-        return $false
-    }
 }
 
 function Get-LinkTargetPath {
@@ -163,12 +152,12 @@ function Get-SkillLinkDestinationRels {
 
     # Mesmo conjunto nas duas estrategias (ver .PARAMETER Strategy). Codex le .agents e .codex.
     # Grok Build le .grok. .cursor e nativo do Cursor (obrigatorio) e recebe o vinculo por ele, nao pelo Grok.
+    # Antigravity no Windows usa ~/.gemini/config/skills.json (nao .gemini\config\skills).
     $rels = [System.Collections.Generic.List[string]]::new()
     [void]$rels.Add('.claude\skills')
     [void]$rels.Add('.agents\skills')
     [void]$rels.Add('.codex\skills')
     [void]$rels.Add('.config\opencode\skills')
-    [void]$rels.Add('.gemini\config\skills')
     [void]$rels.Add('.cursor\skills')
     [void]$rels.Add('.grok\skills')
     [void]$rels.Add('.copilot\skills')
@@ -354,6 +343,94 @@ foreach ($skill in @($Skills)) {
 }
 
 $linkResults = [System.Collections.Generic.List[object]]::new()
+
+# Antigravity no Windows: atualiza ~/.gemini/config/skills.json UMA vez antes de limpar .gemini\config\skills.
+$antigravityInstalled = Test-XpzToolInstalled -Tool 'Antigravity' -ProfileRoot $profileRoot
+$antigravityManifestResult = [ordered]@{
+    installed    = $antigravityInstalled
+    manifestPath = (Get-AntigravitySkillsManifestPath -ProfileRoot $profileRoot)
+    action       = if ($antigravityInstalled) { 'pending' } else { 'skipped-tool-absent' }
+    backupPath   = ''
+    warnings     = @()
+    error        = ''
+}
+
+if ($antigravityInstalled) {
+    $manifestPath = [string]$antigravityManifestResult.manifestPath
+    $manifestOkOrSkipped = $false
+    if ($PSCmdlet.ShouldProcess($manifestPath, ("Registrar payload em {0}" -f $manifestPath))) {
+        try {
+            $saved = Save-AntigravitySkillsManifest `
+                -ProfileRoot $profileRoot `
+                -PayloadSkillsRoot $payloadSkillsRoot `
+                -IncludeGx4aPayload $true
+            $antigravityManifestResult.action = 'updated'
+            $antigravityManifestResult.backupPath = [string]$saved.backupPath
+            $antigravityManifestResult.warnings = @($saved.warnings)
+            $manifestOkOrSkipped = $true
+        }
+        catch {
+            $antigravityManifestResult.action = 'manifest-write-failed'
+            $antigravityManifestResult.error = $_.Exception.Message
+            [void]$linkResults.Add([ordered]@{
+                path = $manifestPath; action = 'manifest-write-failed'; linkType = ''
+                target = $payloadSkillsRoot; error = $_.Exception.Message; skill = 'antigravity-manifest'
+            })
+        }
+    }
+    else {
+        $antigravityManifestResult.action = 'skipped'
+        $manifestOkOrSkipped = $true
+    }
+
+    if ($manifestOkOrSkipped) {
+        $geminiSkillsDir = Join-Path $profileRoot '.gemini\config\skills'
+        if (Test-Path -LiteralPath $geminiSkillsDir -PathType Container) {
+            foreach ($skill in @($Skills)) {
+                $geminiItemPath = Join-Path $geminiSkillsDir $skill
+                if (-not (Test-Path -LiteralPath $geminiItemPath)) { continue }
+                $item = Get-Item -LiteralPath $geminiItemPath -Force
+                $preferred = [string]$preferredBySkill[$skill]
+                $copyDiffs = @()
+                if (-not $item.LinkType) {
+                    if (Test-SamePath -A $item.FullName -B $preferred) {
+                        throw ("BLOCK: recusa apagar a propria fonte preferida: {0}" -f $item.FullName)
+                    }
+                    $copyDiffs = @(Get-DirectoryTreeDifferences -Left $item.FullName -Right $preferred)
+                    $prompt = ("Remover copia opaca em .gemini\\config\\skills (coberta via skills.json) ({0} arquivo(s) diferente(s))" -f $copyDiffs.Count)
+                    if ($PSCmdlet.ShouldProcess($geminiItemPath, $prompt)) {
+                        Remove-Item -LiteralPath $geminiItemPath -Recurse -Force -Confirm:$false
+                        [void]$linkResults.Add([ordered]@{
+                            path = $geminiItemPath; action = 'removed-opaque-copy'; linkType = 'Directory'
+                            target = $preferred; error = ''; differences = @($copyDiffs); skill = $skill
+                        })
+                    }
+                    else {
+                        [void]$linkResults.Add([ordered]@{
+                            path = $geminiItemPath; action = 'skipped'; linkType = ''; target = ''; error = 'ShouldProcess recusou a operacao'
+                            differences = @($copyDiffs); skill = $skill
+                        })
+                    }
+                }
+                elseif ($item.LinkType -eq 'Junction' -or $item.LinkType -eq 'SymbolicLink') {
+                    $curTarget = Get-LinkTargetPath -Item $item
+                    $isBroken = [string]::IsNullOrWhiteSpace($curTarget) -or (-not (Test-Path -LiteralPath $curTarget))
+                    $isStale = (-not $isBroken) -and (-not (Test-SamePath -A $curTarget -B $preferred))
+                    if ($isBroken -or $isStale -or $item.LinkType -eq 'Junction') {
+                        if ($PSCmdlet.ShouldProcess($geminiItemPath, 'Remover vinculo obsoleto/ignorado em .gemini\\config\\skills (coberto via skills.json)')) {
+                            $item.Delete()
+                            [void]$linkResults.Add([ordered]@{
+                                path = $geminiItemPath; action = 'removed-stale-link'; linkType = [string]$item.LinkType
+                                target = $curTarget; error = ''; differences = @(); skill = $skill
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 foreach ($skill in @($Skills)) {
     $preferred = [string]$preferredBySkill[$skill]
     $destRels = Get-SkillLinkDestinationRels -SkillName $skill -StrategyName $Strategy
@@ -396,6 +473,7 @@ $result = [ordered]@{
     gx4aRoot        = $gx4aRoot
     setup           = $setupResult
     skills          = @($Skills)
+    antigravityManifest = $antigravityManifestResult
     links           = @($linkResults)
     failedLinkCount = $failedLinks.Count
     externalOverall = if ($null -ne $audit) { [string]$audit.externalOverall } else { $null }

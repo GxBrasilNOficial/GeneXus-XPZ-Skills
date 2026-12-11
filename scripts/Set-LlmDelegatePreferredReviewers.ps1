@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -90,7 +90,7 @@ function Stop-WithReason {
 $hardVetoPatterns = @('mistral-large-3', 'nemotron-3-ultra')
 $allowedDispatchBackends = @('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity')
 $allowedNativeBackends = @('orchestrator-native')
-$allowedOrchestrators = @('cursor', 'claude-code', 'codex', 'opencode')
+$allowedOrchestrators = @('cursor', 'claude-code', 'codex', 'opencode', 'antigravity')
 $allowedScopes = @('machine', 'orchestrator')
 $allowedInvokeArgs = @('backend', 'model', 'profile', 'localProvider', 'oss', 'timeoutSec')
 $allowedReasoningEffort = @('unset', 'low', 'medium', 'high', 'xhigh')

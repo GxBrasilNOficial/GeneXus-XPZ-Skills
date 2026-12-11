@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -179,7 +179,6 @@ metadata:
                 '.agents\skills',
                 '.codex\skills',
                 '.config\opencode\skills',
-                '.gemini\config\skills',
                 '.cursor\skills',
                 '.grok\skills',
                 '.copilot\skills'
@@ -187,6 +186,7 @@ metadata:
             Assert-LinkToPayload -CaseName ("compacta $rel/$skill") -LinkPath (Join-Path $fakeProfile (Join-Path $rel $skill)) -PayloadPath $payload
         }
     }
+    Assert-Equal 'compacta antigravity manifesto atualizado' 'updated' ([string]$report.antigravityManifest.action)
     Assert-True 'compacta .codex/gam agora e link' (-not [string]::IsNullOrWhiteSpace([string](Get-Item -LiteralPath (Join-Path $fakeProfile '.codex\skills\gam') -Force).LinkType))
 }
 finally {
@@ -532,6 +532,52 @@ finally {
     $env:PATH = $prevOriginalPath
     $env:LOCALAPPDATA = $originalLocal
     foreach ($p in @($prevProfile, $prevLocal)) { Remove-TempDir -Path $p }
+}
+
+# Caso: so Antigravity instalado (nao cria junction em .agents, atualiza skills.json, remove copia opaca em .gemini)
+# e falha fechado em JSONC com comentarios sem apagar copia opaca existente.
+$agOnlyProfile = New-TempDir
+$agOnlyLocal = New-TempDir
+try {
+    $env:USERPROFILE = $agOnlyProfile
+    $env:LOCALAPPDATA = $agOnlyLocal
+    $env:PATH = ($env:SystemRoot + '\System32')
+
+    $agPayload = Join-Path $agOnlyLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+    New-Item -ItemType Directory -Path $agPayload -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $agPayload 'SKILL.md') -Value "# nexa`n" -Encoding utf8
+
+    New-Item -ItemType Directory -Path (Join-Path $agOnlyProfile '.gemini\config') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $agOnlyProfile '.gemini\config\config.json') -Value '{}' -Encoding utf8
+
+    $agOpaque = Join-Path $agOnlyProfile '.gemini\config\skills\nexa'
+    New-Item -ItemType Directory -Path $agOpaque -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $agOpaque 'SKILL.md') -Value "# copia antiga`n" -Encoding utf8
+
+    # Primeiro: JSONC com comentarios deve falhar fechado (exit 2) sem remover a copia opaca
+    Set-Content -LiteralPath (Join-Path $agOnlyProfile '.gemini\config\skills.json') -Value "// comentario`n{}" -Encoding utf8
+    $failJson = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -Confirm:$false -AsJson | Out-String
+    $failExit = $LASTEXITCODE
+    $failRep = $failJson | ConvertFrom-Json
+    Assert-Equal 'JSONC bloqueia com exit 2' '2' ([string]$failExit)
+    Assert-Equal 'JSONC manifest-write-failed' 'manifest-write-failed' ([string]$failRep.antigravityManifest.action)
+    Assert-Equal 'JSONC nao apagou copia opaca' 'True' ([string](Test-Path -LiteralPath (Join-Path $agOpaque 'SKILL.md')))
+
+    # Segundo: manifesto valido com inherits -> atualiza skills.json, remove copia opaca e nao cria .agents
+    Set-Content -LiteralPath (Join-Path $agOnlyProfile '.gemini\config\skills.json') -Value '{"inherits":[{"path":"C:/shared/skills.json"}],"entries":[]}' -Encoding utf8
+    $okJson = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -Confirm:$false -AsJson | Out-String
+    $okExit = $LASTEXITCODE
+    $okRep = $okJson | ConvertFrom-Json
+    Assert-Equal 'so Antigravity: exit 0' '0' ([string]$okExit)
+    Assert-Equal 'so Antigravity: manifesto atualizado' 'updated' ([string]$okRep.antigravityManifest.action)
+    Assert-Equal 'so Antigravity: copia opaca removida' 'False' ([string](Test-Path -LiteralPath $agOpaque))
+    Assert-Equal 'so Antigravity: .agents nao criado' 'False' ([string](Test-Path -LiteralPath (Join-Path $agOnlyProfile '.agents\skills\nexa')))
+}
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:PATH = $originalPath
+    $env:LOCALAPPDATA = $originalLocal
+    foreach ($p in @($agOnlyProfile, $agOnlyLocal)) { Remove-TempDir -Path $p }
 }
 
 Write-Output '---'

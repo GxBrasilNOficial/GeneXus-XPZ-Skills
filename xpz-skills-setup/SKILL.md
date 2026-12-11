@@ -32,16 +32,23 @@ de um novo usuário.
 - Classificar cada skill por ferramenta: **OK**, **coberta por compatibilidade**
   (registrada em diretório que a ferramenta lê por compatibilidade, sem registro
   nativo nela), **ausente**, **órfã** (registrada mas não existe mais no repo),
-  **quebrada** (symlink/junction inválido), e — só para skills externas
-  gerenciadas (todas as skills oficiais do payload do GeneXus for Agents) —
-  **copia_opaca** (pasta real onde deveria haver vínculo) ou **fonte_desatualizada**
+  **quebrada** (symlink/junction inválido), **copia_opaca** (pasta real onde
+  deveria haver vínculo — nas skills oficiais do GeneXus for Agents e em
+  `~/.gemini/config/skills/` no Antigravity) ou **fonte_desatualizada**
   (vínculo válido cujo alvo não é o payload)
 - Apresentar relatório consolidado por ferramenta antes de qualquer ação
 - Oferecer resolver cada gap identificado — nunca agir silenciosamente
 - Aguardar confirmação explícita do usuário antes de criar ou remover qualquer vínculo
-  de skill **e** antes de gravar ou alterar instrucionais globais (passo 9)
-- No Windows, tentar **symlink** como mecanismo preferencial; se falhar por permissão,
-  cair automaticamente para **junction** e informar ao usuário o que foi usado e por quê
+  de skill, gravar `~/.gemini/config/skills.json` **e** antes de gravar ou alterar
+  instrucionais globais (passo 9)
+- No Windows, tentar **symlink** como mecanismo preferencial para os harnesses baseados
+  em vínculo de diretório (Codex, Claude Code, Cursor, OpenCode, Grok, Copilot); se
+  falhar por permissão, cair automaticamente para **junction** e informar ao usuário o
+  que foi usado e por quê. **Exceção Windows para o Antigravity:** o runtime do
+  Antigravity no Windows ignora `Junction` em `~/.gemini/config/skills/` e
+  `~/.agents/skills/`; portanto, no Windows esta skill adota `~/.gemini/config/skills.json`
+  (caminhos absolutos com `/`, sem `~/`, via `scripts/Update-AntigravitySkillsManifest.ps1`)
+  como mecanismo único de entrega para o Antigravity, sem depender de elevação ou `SymbolicLink`
 - Nunca copiar arquivos como alternativa a symlink/junction — cópia gera
   desatualização silenciosa após `git pull` **ou** após atualização do
   GeneXus for Agents; o instalador oficial que copia skills para os diretórios
@@ -61,7 +68,11 @@ de um novo usuário.
   próprios. Esta skill continua dona do registro de skills, dos instrucionais
   globais, das skills oficiais do GeneXus for Agents, do bootstrap git e do MCP interno do Cursor
 - Não alterar configurações gerais das ferramentas fora do âmbito desta skill;
-  **exceção explícita:** instrucionais globais cobertos pelo passo 9 do `WORKFLOW`
+  **exceção explícita:** o manifesto de skills do Antigravity em
+  `~/.gemini/config/skills.json` (somente via `scripts/XpzAntigravitySkillsManifestSupport.ps1` /
+  `scripts/Update-AntigravitySkillsManifest.ps1`, com backup `skills.json.bak-<timestamp>`,
+  fail-closed em JSON inválido/JSONC com comentários e preservação de `inherits`/`entries`),
+  instrucionais globais cobertos pelo passo 9 do `WORKFLOW`
   (incluindo instalação do MCP Cursor via
   `scripts/Install-CursorGlobalInstructionsMcp.ps1`) e o bloco `agent.reviewer-ro` do
   `opencode.jsonc` coberto pelo passo 10 (só pelo instalador, nunca à mão), apenas
@@ -118,7 +129,7 @@ nativo nesta skill para evitar depender de compatibilidade opcional com Claude C
 | Claude Code | `~/.claude/skills/` | — |
 | Cursor | `~/.cursor/skills/` (nativo exigido por esta skill) | `~/.agents/skills/`, `~/.claude/skills/`, `~/.codex/skills/` |
 | OpenCode | `~/.config/opencode/skills/` ou `~/.agents/skills/` | — |
-| Antigravity | `~/.gemini/config/skills/` (global) ou `~/.agents/skills/` (compartilhado) | — |
+| Antigravity | `~/.gemini/config/skills.json` (manifesto global no Windows — caminhos absolutos com `/`, sem `~/`) | — |
 | Grok | `~/.grok/skills/` (nativo exigido por esta skill) | — (não usar `~/.cursor/skills/` como substituto: o Grok pode deixar de ler esse diretório) |
 | Copilot | `~/.copilot/skills/` (nativo exigido por esta skill) | — |
 
@@ -142,7 +153,7 @@ Os diretórios nativos abaixo cobrem as ferramentas instaladas:
 - `~/.codex/skills/` → Codex (nativo via `$CODEX_HOME/skills/` / instalador); Cursor só por compatibilidade
 - `~/.cursor/skills/` → Cursor (**nativo obrigatório** quando o Cursor estiver instalado)
 - `~/.config/opencode/skills/` → OpenCode (nativo)
-- `~/.gemini/config/skills/` → Antigravity (nativo global)
+- `~/.gemini/config/skills.json` → Antigravity (manifesto global no Windows; não usar `Junction` em `~/.gemini/config/skills/`)
 - `~/.grok/skills/` → Grok (nativo; `~/.cursor/skills/` não substitui)
 - `~/.copilot/skills/` → Copilot (nativo)
 
@@ -173,7 +184,7 @@ Um caminho próprio por ferramenta configurada:
 - `~/.claude/skills/` (Claude Code)
 - `~/.cursor/skills/` (Cursor — também obrigatório na compacta)
 - `~/.config/opencode/skills/` (OpenCode)
-- `~/.gemini/config/skills/` (Antigravity)
+- `~/.gemini/config/skills.json` (Antigravity no Windows)
 - `~/.grok/skills/` (Grok)
 - `~/.copilot/skills/` (Copilot)
 
@@ -205,10 +216,17 @@ ambos são âmbitos USER que o Codex indexa em paralelo. Se a skill existir em u
 deles e nenhum vínculo estiver quebrado, declarar **OK** para Codex; só **ausente** quando faltar nos dois (e não
 houver outro vínculo válido sob `$CODEX_HOME` alterado via ambiente).
 Se algum vínculo estiver quebrado, declarar **quebrada** para Codex, mesmo com vínculo válido no outro.
-A mesma regra vale para OpenCode e Antigravity, que também têm dois destinos nativos (o próprio e
+A mesma regra vale para OpenCode, que também tem dois destinos nativos (`.config/opencode/skills/` e
 `~/.agents/skills/`).
+
+Para **Antigravity** no Windows (evidência empírica de 2026-12-09 em Windows 11 / `agy-customizations/docs/json_configs.md`): `Junction` em `~/.gemini/config/skills/` e `~/.agents/skills/` é ignorada pelo runtime, e caminhos `~/` em `skills.json` não expandem no Windows; já `~/.gemini/config/skills.json` com caminhos absolutos usando `/` (`C:/Dev/Knowledge/GeneXus-XPZ-Skills` + `"exclude": ["xpz-skills-setup", "xpz-mcp-integrations-setup"]` e `C:/Users/.../GeneXus4Agents/payload/skills`) carrega todas as skills sem elevação. Portanto, para o Antigravity no Windows:
+- Apenas cobertura válida em `~/.gemini/config/skills.json` conta como **OK** (`coverage="manifest"`, com `linkType=""`).
+- `Junction` isolada em `~/.gemini/config/skills/` sem cobertura no manifesto é classificada como `ausente` com `reason="not-read-by-antigravity"` (e registrada em `antigravityManifest.staleGeminiJunctions`).
+- Pasta real (`Directory`) em `~/.gemini/config/skills/` é classificada como `copia_opaca` (inclusive nas skills internas `xpz-*`, mantendo a regra «nunca copiar»).
+- `~/.agents/skills/` não entra como destino do Antigravity (permanece exclusivo de Codex e OpenCode, onde `Junction` funciona).
+
 Nas skills oficiais do GeneXus for Agents (payload), vale o pior estado entre os destinos nativos: uma
-cópia opaca em um deles continua **gap**, mesmo com vínculo válido no outro.
+cópia opaca em um deles continua **gap**, mesmo com vínculo válido ou manifesto válido no outro.
 
 ## DETECÇÃO DE INSTALAÇÃO
 
@@ -298,7 +316,8 @@ bloqueia até o nome ser válido no payload.
   depois, numa segunda rodada. Não criar vínculo sem o payload.
 - **Destinos (mesmo conjunto para todas as skills GX):** `~/.claude/skills`,
   `~/.agents/skills`, `~/.codex/skills`, `~/.config/opencode/skills`,
-  `~/.gemini/config/skills`, `~/.cursor/skills`, `~/.grok/skills` e `~/.copilot/skills`.
+  `~/.cursor/skills`, `~/.grok/skills` e `~/.copilot/skills` (via symlink/junction),
+  mais `~/.gemini/config/skills.json` para o **Antigravity** no Windows.
   Codex lê `~/.agents/skills` e `~/.codex/skills`. Grok Build lê `~/.grok/skills`. O
   `~/.cursor/skills` é destino do Cursor: não conta como sinal nem como nativo do Grok.
 - **Regra:** cada destino recebe junction ou symlink para o payload, nunca cópia. Cópia
@@ -359,9 +378,15 @@ o wrapper desta skill:
   symlink/junction de cada skill oficial → `GeneXus4Agents\payload\skills\…`
 - Com `-RepairOnly`: só o restore (útil depois de um setup feito fora do wrapper)
 - `-AsJson` para agentes; tenta symlink e cai para junction se a permissão negar
-- Destinos (`Get-SkillLinkDestinationRels`): `.claude/skills`, `.agents/skills`,
-  `.codex/skills`, `.config/opencode/skills`, `.gemini/config/skills`, `.cursor/skills`
-  (nativo do Cursor), `.grok/skills` e `.copilot/skills`, para todas as skills. O
+- **`scripts/Update-AntigravitySkillsManifest.ps1`** (reparo/atualização do
+  manifesto `~/.gemini/config/skills.json` para Antigravity no Windows, com `-WhatIf`,
+  `-IncludeRepo`, `-IncludeGx4aPayload` e `-RemoveStaleGeminiJunctions`, usando
+  `scripts/XpzAntigravitySkillsManifestSupport.ps1`).
+- **Destinos (`Get-SkillLinkDestinationRels`):** `.claude/skills`, `.agents/skills`,
+  `.codex/skills`, `.config/opencode/skills`, `.cursor/skills`
+  (nativo do Cursor), `.grok/skills` e `.copilot/skills`, para todas as skills; o
+  Antigravity no Windows é atualizado uma única vez via `~/.gemini/config/skills.json`
+  (antes de limpar eventual `copia_opaca` ou vínculo obsoleto em `.gemini/config/skills`). O
   `-Strategy` (`compacta`/`expansiva`) foi mantido por compatibilidade e hoje gera o
   mesmo conjunto
 - Destino de ferramenta não instalada não recebe pasta: sai no recibo como `skipped-tool-absent`. «Instalada» é a regra única de `scripts/XpzToolDetectionSupport.ps1`, a mesma da auditoria (ver DETECÇÃO DE INSTALAÇÃO).
@@ -597,7 +622,8 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
    e `### Classificação ao auditar` (Codex indexa `.codex` + `.agents`; OpenCode
    exige nativo; Cursor **OK só** com nativo em `~/.cursor/skills/` — vínculo só em
    `.agents`/`.claude`/`.codex` é compat e **marca `REGISTRATION_GAPS`**; Antigravity
-   lê `.gemini/config` e `.agents`; Grok e Copilot exigem o nativo, `.grok/skills` e `.copilot/skills`).
+   no Windows é auditado via `~/.gemini/config/skills.json` + ausência de `copia_opaca`/quebra
+   em `.gemini/config/skills`; Grok e Copilot exigem o nativo, `.grok/skills` e `.copilot/skills`).
    O inventário de skills XPZ exclui `xpz-skills-setup` e `xpz-mcp-integrations-setup`:
    as duas são operadas somente a partir deste repositório (ver `AGENTS.md`), e seus
    efeitos valem globalmente. `xpz-mcp-integrations-setup` é a skill que gerencia o
@@ -646,17 +672,26 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      (ver detalhe)» (ou equivalente), com o detalhe das externas sempre citando
      `preferredKind`/`preferredVersion` quando `EXTERNAL_SKILLS_OK`.
 5. Para cada gap identificado, oferecer ação de resolução:
-   - **Ausente** → criar symlink (ou junction se symlink falhar por permissão)
+   - **Ausente (demais ferramentas)** → criar symlink (ou junction se symlink falhar por permissão)
      no caminho da estratégia ativa
+   - **Ausente / `not-read-by-antigravity` / manifesto inválido no Antigravity** →
+     atualizar `~/.gemini/config/skills.json` via
+     `scripts/Update-AntigravitySkillsManifest.ps1` (com `-WhatIf` prévio e
+     confirmação explícita; opcionalmente `-RemoveStaleGeminiJunctions` para limpar
+     `Junction`s antigas apenas em `~/.gemini/config/skills/`, nunca em `~/.agents/skills/`)
    - **Coberta por compatibilidade (Cursor)** → **gap**: criar symlink/junction em
      `~/.cursor/skills/<skill>` para o mesmo alvo já usado em `.claude`/`.codex`/
      `.agents` (repo XPZ ou payload Gx4A). Não tratar como opcional “sem cobrar”
    - **Órfã** → remover vínculo do diretório
-   - **Quebrada** → recriar vínculo
+   - **Quebrada** → recriar vínculo (ou remover link quebrado em `.gemini/config/skills` e usar `skills.json`)
    - **`copia_opaca` / `fonte_desatualizada`** (`resolveAction=
-     replace-with-junction-to-preferred`) → remover a pasta real opaca **ou** o
-     junction desatualizado e criar symlink/junction → `preferredPath` (sempre o
-     payload Gx4A).
+     replace-with-junction-to-preferred` ou `update-antigravity-skills-manifest`) →
+     para harnesses com vínculo de diretório, remover a pasta real opaca **ou** o
+     junction desatualizado e criar symlink/junction → `preferredPath` (payload Gx4A);
+     para o Antigravity no Windows, atualizar `~/.gemini/config/skills.json` primeiro e
+     limpar a cópia opaca / vínculo residual em `.gemini/config/skills/` via
+     `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (ou `Update-AntigravitySkillsManifest.ps1`
+     quando o gap externo for apenas de manifesto).
    - **`gx4aPayloadPresent=false`** →
      **não** criar vínculo nem inventar origem. Orientar instalar o GeneXus for Agents
      **sem marcar harnesses**; depois, rodar esta skill de novo para ajustar os vínculos
