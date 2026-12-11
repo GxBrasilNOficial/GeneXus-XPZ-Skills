@@ -1002,36 +1002,6 @@
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "999-ideias-pendentes.md",
-      "unitHash": "6ff07c7e46c5a0d5a7ca9c7dd2ed2f0a01c1f4e4f7b08370360e7a292fa66351",
-      "listedMembers": [
-        "codex",
-        "copilot"
-      ],
-      "verdict": "non-gap",
-      "reason": "Pendência do passo 9 da skill de setup (checagem de instruções globais): cita Copilot e Codex como arquivos de instruções. Não descreve o conjunto canônico de backends de delegação da xpz-llm-delegate.",
-      "triagedAt": "2026-12-03",
-      "triagedBy": "Claude Code, com autorização do usuário",
-      "kind": "closed",
-      "excerpt": "- **Maturidade** — ideia. Dados coletados em 2026-12-03: o changelog do Copilot CLI 1.0.80 cita `AGENTS.md`..."
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "999-ideias-pendentes.md",
-      "unitHash": "856f9a40c4d705453f434bf8ac8b25c4a7989b72d44262d07c79e574bf62ee00",
-      "listedMembers": [
-        "codex",
-        "copilot"
-      ],
-      "verdict": "non-gap",
-      "reason": "Pendência do passo 9 da skill de setup (checagem de instruções globais): cita Copilot e Codex como arquivos de instruções. Não descreve o conjunto canônico de backends de delegação da xpz-llm-delegate.",
-      "triagedAt": "2026-12-03",
-      "triagedBy": "Claude Code, com autorização do usuário",
-      "kind": "closed",
-      "excerpt": "- **Direção.** Copilot: incluir `~/.copilot/AGENTS.md` no contrato de `Test-XpzGlobalInstructions.ps1`..."
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-mcp-integrations-design.md",
       "unitHash": "63d3fc5da7c7a46ae84938c4d916a4fba819ec62874fbdee371e21ce3385de6b",
       "listedMembers": [
@@ -1074,6 +1044,209 @@
       "triagedBy": "Antigravity, com autorização do usuário",
       "kind": "closed",
       "excerpt": "- `scripts/XpzAntigravitySkillsManifestSupport.ps1` (support-library) — ... manifesto `~/.gemini/config/skills.json` do Antigravity no Windows..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "999-ideias-pendentes.md",
+      "unitHash": "f7533e17a4a102b473b09e47da1e78acbe8328f165eb9555e31f88a24478fc25",
+      "listedMembers": [
+        "copilot",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Entrada de backlog específica sobre a checagem de instruções globais de Copilot e Grok; os nomes são o escopo do item, não enumeração do conjunto de backends de delegação. O codex citado é o caminho ~/.codex/AGENTS.md.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "## Incluir Copilot e Grok na checagem de instruções globais (passo 9) — 2026-12-03"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "999-ideias-pendentes.md",
+      "unitHash": "6ff07c7e46c5a0d5a7ca9c7dd2ed2f0a01c1f4e4f7b08370360e7a292fa66351",
+      "listedMembers": [
+        "codex",
+        "copilot",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Entrada de backlog específica sobre a checagem de instruções globais de Copilot e Grok; os nomes são o escopo do item, não enumeração do conjunto de backends de delegação. O codex citado é o caminho ~/.codex/AGENTS.md.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "Dados coletados em 2026-12-03: o changelog do Copilot CLI 1.0.80 cita AGENTS.md ... Grok: nenhum local de instruções globais verificado ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "999-ideias-pendentes.md",
+      "unitHash": "856f9a40c4d705453f434bf8ac8b25c4a7989b72d44262d07c79e574bf62ee00",
+      "listedMembers": [
+        "codex",
+        "copilot",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Entrada de backlog específica sobre a checagem de instruções globais de Copilot e Grok; os nomes são o escopo do item, não enumeração do conjunto de backends de delegação. O codex citado é o caminho ~/.codex/AGENTS.md.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "Copilot: incluir ~/.copilot/AGENTS.md no contrato de Test-XpzGlobalInstructions.ps1 ... Grok: abrir somente quando houver caminho de instruções confirmado ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "0810a6389b1aad87b97e4fdd755c12b6c55e1c3bf39dab272c1c2caf64bc8b04",
+      "listedMembers": [
+        "claude-code",
+        "gemini",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Mapa de prefixos do D2map: os nomes são prefixos de modelos atrás do gateway do Grok, não uma enumeração do conjunto de backends de delegação. O mapa e o drop proposital fazem parte do contrato do backend.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "**Mapa de família do Grok (D2map) e limites da v1.** Get-LlmDelegateTargetFamily resolve grok/<id> pelo prefixo do slug ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "01116e9620dcc87ec3b6f134b2dfc79e0033ac30997e23666ef612f8c1c9e7e4",
+      "listedMembers": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Assinatura do Set-LlmDelegatePreferredReviewers.ps1: -Orchestrator é o harness/orquestrador atual (cursor, claude-code, codex, opencode, antigravity), não o conjunto de backends de delegação. A lista é o contrato do parâmetro.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "Set-LlmDelegatePreferredReviewers.ps1 ... -Orchestrator <cursor|claude-code|codex|opencode|antigravity> ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "a5e2e4dc687be261092503c37c7a3d1f847ece908d5993a55119b214ab3eadc5",
+      "listedMembers": [
+        "grok",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Nota de medição de versões: OpenCode e Grok são exceções datadas à leitura de 2026-10-24, não uma enumeração do conjunto de backends. A nota registra quando cada versão foi revalidada e a limitação da medição da ajuda.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "Todas as versões locais abaixo foram lidas em 2026-10-24 ... exceto OpenCode ... e Grok ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "e608aa20da3ea0ea58874b9f61acf5837bebb8567346c96241d77e37c6b42395",
+      "listedMembers": [
+        "codex",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Forma canônica: Codex é citado pelo contrato de -BlindReview; Grok pela exceção de -Model obrigatório. São fatos específicos de comando, não enumeração do conjunto de backends.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "Síncrono Invoke-*: ... o Invoke-Codex.ps1 também aceita -BlindReview. Exceção: no Invoke-Grok.ps1 o -Model é obrigatório ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "baa15574974bf35dc9c7981eed97c70d5f27aaf51f75b3afebf673bc277e5654",
+      "listedMembers": [
+        "grok",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Guard do self-test de stdin: opencode é o caso stdin-based provado com prompt > 32KB e grok é o caso file-prompt com prova dedicada. São referências a testes específicos, não enumeração do conjunto de backends.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "Guard: Test-LlmDelegateStdinHandlingSelfTest.ps1 ... prova o opencode stdin-based com prompt > 32KB ... O comportamento file-prompt do grok tem prova dedicada ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "167117dc346d4c1b04a58f2598d96473705af2b69abf66a7c4df2e3d91c1ca3c",
+      "listedMembers": [
+        "antigravity",
+        "copilot",
+        "gemini",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Seção da classe de CLIs agênticas externas (Copilot, Gemini, Antigravity, Grok); o recorte exclui Codex/Claude Code/opencode por escopo e deve ser reavaliado quando o conjunto canônico mudar.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "live-contract",
+      "canonicalMembers": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "copilot",
+        "gemini",
+        "grok",
+        "opencode"
+      ],
+      "excerpt": "## LIMITE CONHECIDO — COPILOT CLI, GEMINI CLI, ANTIGRAVITY CLI E GROK CLI TAMBÉM SÃO AGÊNTICOS EXTERNOS"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "dba2a7561334e8fa609d5e17e431a0655740cafff29b5478094c868b8ed1e598",
+      "listedMembers": [
+        "antigravity",
+        "copilot",
+        "gemini",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Seção da classe de CLIs agênticas externas (Copilot, Gemini, Antigravity, Grok); o recorte exclui Codex/Claude Code/opencode por escopo e deve ser reavaliado quando o conjunto canônico mudar.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "live-contract",
+      "canonicalMembers": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "copilot",
+        "gemini",
+        "grok",
+        "opencode"
+      ],
+      "excerpt": "O copilot -p, o gemini -p, o agy -p e o grok são CLIs agênticas ... Copilot casa github-copilot/*; Gemini casa google/*; Antigravity casa antigravity/*; Grok casa grok/* ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "40b5feb3778ebb55759742ba4a2d611a21ae73e6fabcd3c416c078bee661b261",
+      "listedMembers": [
+        "antigravity",
+        "copilot",
+        "gemini",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "Seção da classe de CLIs agênticas externas (Copilot, Gemini, Antigravity, Grok); o recorte exclui Codex/Claude Code/opencode por escopo e deve ser reavaliado quando o conjunto canônico mudar.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "kind": "live-contract",
+      "canonicalMembers": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "copilot",
+        "gemini",
+        "grok",
+        "opencode"
+      ],
+      "excerpt": "O gate de confidencialidade continua obrigatório. Copilot/Gemini seguem o veredito por destino; Antigravity public-review e Grok v1 são adicionalmente público-only ..."
     }
   ]
 }
