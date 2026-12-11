@@ -15,8 +15,10 @@
     Opcionalmente, com -RemoveStaleGeminiJunctions, remove junctions residuais
     apenas em ~/.gemini/config/skills/ (nunca em ~/.agents/skills/), e somente
     quando o nome E o alvo forem skill gerenciada (inventario do RepoRoot e/ou
-    do payload Gx4A com SKILL.md). Junctions de terceiros no mesmo diretorio —
-    inclusive colisao de nome com alvo fora do inventario — sao preservadas.
+    do payload Gx4A com SKILL.md) E o manifesto atual cobrir a skill
+    (Test-AntigravityManifestCoversSkill). Junctions de terceiros no mesmo
+    diretorio — inclusive colisao de nome com alvo fora do inventario — e
+    junctions sem cobertura confirmada no manifesto sao preservadas.
 
 .EXAMPLE
     pwsh -NoProfile -File scripts/Update-AntigravitySkillsManifest.ps1 -IncludeRepo -IncludeGx4aPayload -WhatIf -AsJson
@@ -79,19 +81,26 @@ if ($IncludeRepo -or $IncludeGx4aPayload) {
 
 $removedJunctions = [System.Collections.Generic.List[string]]::new()
 $skippedUnmanagedJunctions = [System.Collections.Generic.List[string]]::new()
+$skippedNotCoveredJunctions = [System.Collections.Generic.List[string]]::new()
 if ($RemoveStaleGeminiJunctions) {
     $managedNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $managedTargets = [System.Collections.Generic.List[string]]::new()
+    $managedTargets = [System.Collections.Generic.List[object]]::new()
     foreach ($root in @($RepoRoot, $payloadRoot)) {
         if ([string]::IsNullOrWhiteSpace($root) -or -not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        $rootFull = [System.IO.Path]::GetFullPath($root)
         foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
             if (Test-Path -LiteralPath (Join-Path $dir.FullName 'SKILL.md') -PathType Leaf) {
                 [void]$managedNames.Add([string]$dir.Name)
-                $managedTargets.Add((ConvertTo-LongPath -Path ([System.IO.Path]::GetFullPath($dir.FullName))))
+                [void]$managedTargets.Add([ordered]@{
+                    name       = [string]$dir.Name
+                    fullPath   = (ConvertTo-LongPath -Path ([System.IO.Path]::GetFullPath($dir.FullName)))
+                    parentDir  = (ConvertTo-LongPath -Path $rootFull)
+                })
             }
         }
     }
 
+    $manifestForCleanup = Read-AntigravitySkillsManifest -ProfileRoot $profileRoot
     $geminiSkillsDir = Join-Path $profileRoot '.gemini\config\skills'
     if (Test-Path -LiteralPath $geminiSkillsDir -PathType Container) {
         foreach ($child in @(Get-ChildItem -LiteralPath $geminiSkillsDir -Force -ErrorAction SilentlyContinue)) {
@@ -108,18 +117,27 @@ if ($RemoveStaleGeminiJunctions) {
                 $targetArr = @($targetRaw)
                 if ($targetArr.Count -gt 0) { $target = [string]$targetArr[0] }
             }
-            $targetManaged = $false
+            $matchedManaged = $null
             if (-not [string]::IsNullOrWhiteSpace($target)) {
                 foreach ($mt in $managedTargets) {
-                    if (Test-SamePath -A $target -B $mt) {
-                        $targetManaged = $true
+                    if (([string]$mt.name -eq [string]$item.Name) -and (Test-SamePath -A $target -B ([string]$mt.fullPath))) {
+                        $matchedManaged = $mt
                         break
                     }
                 }
             }
-            if (-not $targetManaged) {
+            if ($null -eq $matchedManaged) {
                 # Nome gerenciado com alvo de terceiro (ou alvo ilegivel): preservar.
                 [void]$skippedUnmanagedJunctions.Add($item.FullName)
+                continue
+            }
+
+            $cov = Test-AntigravityManifestCoversSkill `
+                -Manifest $manifestForCleanup `
+                -SkillName ([string]$item.Name) `
+                -ExpectedParentDir ([string]$matchedManaged.parentDir)
+            if (-not [bool]$cov.covered) {
+                [void]$skippedNotCoveredJunctions.Add($item.FullName)
                 continue
             }
 
@@ -133,14 +151,15 @@ if ($RemoveStaleGeminiJunctions) {
 }
 
 $out = [ordered]@{
-    manifestPath               = $manifestPath
-    manifestWritten            = $manifestWritten
-    backupPath                 = $backupPath
-    includeRepo                = [bool]$IncludeRepo
-    includeGx4aPayload         = [bool]$IncludeGx4aPayload
-    removedJunctions           = @($removedJunctions)
-    skippedUnmanagedJunctions  = @($skippedUnmanagedJunctions)
-    warnings                   = @($warnings)
+    manifestPath                 = $manifestPath
+    manifestWritten              = $manifestWritten
+    backupPath                   = $backupPath
+    includeRepo                  = [bool]$IncludeRepo
+    includeGx4aPayload           = [bool]$IncludeGx4aPayload
+    removedJunctions             = @($removedJunctions)
+    skippedUnmanagedJunctions    = @($skippedUnmanagedJunctions)
+    skippedNotCoveredJunctions   = @($skippedNotCoveredJunctions)
+    warnings                     = @($warnings)
 }
 
 if ($AsJson) {
@@ -155,5 +174,8 @@ else {
     }
     if ($skippedUnmanagedJunctions.Count -gt 0) {
         Write-Output ("Junctions de terceiros preservadas: {0}" -f ($skippedUnmanagedJunctions -join ', '))
+    }
+    if ($skippedNotCoveredJunctions.Count -gt 0) {
+        Write-Output ("Junctions preservadas sem cobertura no manifesto: {0}" -f ($skippedNotCoveredJunctions -join ', '))
     }
 }

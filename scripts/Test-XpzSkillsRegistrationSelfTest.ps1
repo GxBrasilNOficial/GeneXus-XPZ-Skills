@@ -742,6 +742,21 @@ try {
         Assert-equal 'colisao: skill-a de terceiro consta em skippedUnmanaged' '1' ([string]@($updRepCollision.skippedUnmanagedJunctions | Where-Object { $_ -like '*\skill-a' }).Count)
         Assert-equal 'colisao: nexa gerenciada removida' 'False' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\nexa')))
         Assert-equal 'colisao: third-party por nome distinto ainda existe' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\third-party')))
+
+        # 2c) RemoveStale sem cobertura no manifesto: preserva junction gerenciada por nome+alvo
+        $manifestBeforeUncovered = Get-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Raw -Encoding utf8
+        $collisionSkillAPath = Join-Path $agProfile '.gemini\config\skills\skill-a'
+        if (Test-Path -LiteralPath $collisionSkillAPath) {
+            (Get-Item -LiteralPath $collisionSkillAPath -Force).Delete()
+        }
+        New-Junction -LinkDir (Join-Path $agProfile '.gemini\config\skills') -Name 'skill-a' -Target (Join-Path $agRepo 'skill-a')
+        Set-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Value '{"entries":[]}' -Encoding utf8
+        $updJsonUncovered = & $updateScript -RepoRoot $agRepo -RemoveStaleGeminiJunctions -Confirm:$false -AsJson | Out-String
+        $updRepUncovered = $updJsonUncovered | ConvertFrom-Json
+        Assert-equal 'sem cobertura: nao removeu junction' '0' ([string]@($updRepUncovered.removedJunctions).Count)
+        Assert-equal 'sem cobertura: skill-a preservada' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\skill-a')))
+        Assert-equal 'sem cobertura: skippedNotCovered' '1' ([string]@($updRepUncovered.skippedNotCoveredJunctions).Count)
+        Set-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Value $manifestBeforeUncovered -Encoding utf8
     }
     finally {
         Remove-Item -LiteralPath $agThirdCollision -Recurse -Force -ErrorAction SilentlyContinue

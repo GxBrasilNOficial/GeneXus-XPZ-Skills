@@ -437,16 +437,25 @@ if ($antigravityInstalled) {
                 }
                 elseif ($item.LinkType -eq 'Junction' -or $item.LinkType -eq 'SymbolicLink') {
                     $curTarget = Get-LinkTargetPath -Item $item
-                    $isBroken = [string]::IsNullOrWhiteSpace($curTarget) -or (-not (Test-Path -LiteralPath $curTarget))
-                    $isStale = (-not $isBroken) -and (-not (Test-SamePath -A $curTarget -B $preferred))
-                    if ($isBroken -or $isStale -or $item.LinkType -eq 'Junction') {
-                        if ($PSCmdlet.ShouldProcess($geminiItemPath, 'Remover vinculo obsoleto/ignorado em .gemini\\config\\skills (coberto via skills.json)')) {
-                            $item.Delete()
-                            [void]$linkResults.Add([ordered]@{
-                                path = $geminiItemPath; action = 'removed-stale-link'; linkType = [string]$item.LinkType
-                                target = $curTarget; error = ''; differences = @(); skill = $skill
-                            })
-                        }
+                    $targetManaged = (-not [string]::IsNullOrWhiteSpace($curTarget)) -and (Test-SamePath -A $curTarget -B $preferred)
+                    if (-not $targetManaged) {
+                        # Nome de skill oficial com alvo de terceiro (ou alvo ilegivel): preservar.
+                        [void]$linkResults.Add([ordered]@{
+                            path = $geminiItemPath
+                            action = 'skipped-unmanaged-target'
+                            linkType = [string]$item.LinkType
+                            target = $curTarget
+                            error = 'junction/symlink com alvo fora da fonte preferida; limpeza bloqueada'
+                            differences = @()
+                            skill = $skill
+                        })
+                    }
+                    elseif ($PSCmdlet.ShouldProcess($geminiItemPath, 'Remover vinculo obsoleto/ignorado em .gemini\\config\\skills (coberto via skills.json)')) {
+                        $item.Delete()
+                        [void]$linkResults.Add([ordered]@{
+                            path = $geminiItemPath; action = 'removed-stale-link'; linkType = [string]$item.LinkType
+                            target = $curTarget; error = ''; differences = @(); skill = $skill
+                        })
                     }
                 }
             }

@@ -595,7 +595,41 @@ try {
     Assert-equal 'include_only: manifesto updated' 'updated' ([string]$incRep.antigravityManifest.action)
     Assert-equal 'include_only: copia opaca preservada' 'True' ([string](Test-Path -LiteralPath $agOpaque))
     $skipCov = @($incRep.links | Where-Object { $_.skill -eq 'nexa' -and $_.action -eq 'skipped-not-covered-by-manifest' })
-    Assert-equal 'include_only: action skipped-not-covered-by-manifest' '1' ([string]$skipCov.Count)
+    Assert-Equal 'include_only: action skipped-not-covered-by-manifest' '1' ([string]$skipCov.Count)
+
+    # Quinto: junction com nome oficial e alvo de terceiro deve ser preservada apos cobertura do manifesto
+    $agThird = New-TempDir
+    try {
+        $agThirdSkill = Join-Path $agThird 'nexa'
+        New-Item -ItemType Directory -Path $agThirdSkill -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $agThirdSkill 'SKILL.md') -Value "# nexa terceiro`n" -Encoding utf8
+        if (Test-Path -LiteralPath $agOpaque) { Remove-Item -LiteralPath $agOpaque -Recurse -Force }
+        New-Item -ItemType Junction -Path $agOpaque -Target $agThirdSkill | Out-Null
+        Set-Content -LiteralPath (Join-Path $agOnlyProfile '.gemini\config\skills.json') -Value '{"inherits":[{"path":"C:/shared/skills.json"}],"entries":[]}' -Encoding utf8
+        $thirdJson = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -Confirm:$false -AsJson | Out-String
+        $thirdRep = $thirdJson | ConvertFrom-Json
+        Assert-equal 'colisao wrapper: manifesto updated' 'updated' ([string]$thirdRep.antigravityManifest.action)
+        Assert-equal 'colisao wrapper: junction de terceiro preservada' 'True' ([string](Test-Path -LiteralPath $agOpaque))
+        $skipThird = @($thirdRep.links | Where-Object { $_.skill -eq 'nexa' -and $_.action -eq 'skipped-unmanaged-target' })
+        Assert-equal 'colisao wrapper: action skipped-unmanaged-target' '1' ([string]$skipThird.Count)
+
+        # Sexto: mesmo nome com alvo preferido (payload) continua removivel
+        if (Test-Path -LiteralPath $agOpaque) { (Get-Item -LiteralPath $agOpaque -Force).Delete() }
+        New-Item -ItemType Junction -Path $agOpaque -Target $agPayload | Out-Null
+        $managedJson = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -Confirm:$false -AsJson | Out-String
+        $managedRep = $managedJson | ConvertFrom-Json
+        Assert-equal 'alvo preferido: junction removida' 'False' ([string](Test-Path -LiteralPath $agOpaque))
+        $removedManaged = @($managedRep.links | Where-Object { $_.skill -eq 'nexa' -and $_.action -eq 'removed-stale-link' })
+        Assert-equal 'alvo preferido: action removed-stale-link' '1' ([string]$removedManaged.Count)
+    }
+    finally {
+        Remove-TempDir -Path $agThird
+        if (Test-Path -LiteralPath $agOpaque) {
+            $it = Get-Item -LiteralPath $agOpaque -Force -ErrorAction SilentlyContinue
+            if ($null -ne $it -and $it.LinkType) { $it.Delete() }
+            elseif (Test-Path -LiteralPath $agOpaque) { Remove-Item -LiteralPath $agOpaque -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
 }
 finally {
     $env:USERPROFILE = $originalProfile

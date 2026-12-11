@@ -679,7 +679,7 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      atualizar `~/.gemini/config/skills.json` via
      `scripts/Update-AntigravitySkillsManifest.ps1` (com `-WhatIf` prévio e
      confirmação explícita; opcionalmente `-RemoveStaleGeminiJunctions` para limpar
-     apenas `Junction`s gerenciadas por nome e alvo (inventário do repo/payload) em
+     apenas `Junction`s gerenciadas por nome e alvo com cobertura no manifesto (inventário do repo/payload) em
      `~/.gemini/config/skills/`, nunca em `~/.agents/skills/` nem junctions de terceiros)
    - **Coberta por compatibilidade (Cursor)** → **gap**: criar symlink/junction em
      `~/.cursor/skills/<skill>` para o mesmo alvo já usado em `.claude`/`.codex`/
