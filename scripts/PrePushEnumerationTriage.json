@@ -317,23 +317,6 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "85705d0ca37fc14849ac9e819cb53513680771d513485d53032c42f1107120a0",
-      "listedMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "opencode"
-      ],
-      "verdict": "non-gap",
-      "reason": "A passagem lista comandos de orquestradores, não todos os adapters.",
-      "triagedAt": "2026-12-10",
-      "triagedBy": "Antigravity, com autorização do usuário",
-      "kind": "closed",
-      "excerpt": "- `Set-LlmDelegatePreferredReviewers.ps1 -ReviewersJson <json> -Orchestrator <cursor|claude-code|codex|opencode|antigravity> -Scope <machine|orchestrator> ..."
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "xpz-llm-delegate/SKILL.md",
       "unitHash": "28a953b824b3d6801c3f99f0c797cf7a36c18cdbc315bb147fca8f407c8927f4",
       "listedMembers": [
         "antigravity",
@@ -823,32 +806,6 @@
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "14-revisao-pre-push-reforcada.md",
-      "unitHash": "fc1da539ab560b132508fac92335bf499dfdce72b39aa8c34afa0e2b1145f84a",
-      "listedMembers": [
-        "antigravity",
-        "codex",
-        "copilot",
-        "gemini"
-      ],
-      "verdict": "non-gap",
-      "reason": "Contrato vivo: regra vigente de omissão do semantic-only, que classifica Copilot, Gemini e Antigravity como argv-limited. Reavaliar quando o conjunto de backends ou o teto de transporte mudar.",
-      "triagedAt": "2026-11-16",
-      "triagedBy": "Claude Code, com autorização do usuário",
-      "kind": "live-contract",
-      "canonicalMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "copilot",
-        "gemini",
-        "grok",
-        "opencode"
-      ],
-      "excerpt": "**Omissão de revisor semantic-only.** `dossierReady=false` (sem git/`origin/main`), dossiê acima do teto de transporte **argv-limited** (Copilot, Gemini, Antigravity, ~30000 chars pelo mesmo critério do guard)"
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
       "unitHash": "7c145223f67fcdbb97be2ef4e94eecccc5abae0dd9d0f61a7a0dd9821b43845e",
       "listedMembers": [
@@ -996,81 +953,6 @@
         "opencode"
       ],
       "excerpt": "- Para **revisor pré-push**, a rotina pode precisar de `git` e scripts locais. Definir explicitamente ferramentas/permissões suficientes para leitura e comandos de validação"
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "dc798661315634dd732fac0bac9b2e2735727cee77561e30e9cdaa0f4d35fe4f",
-      "listedMembers": [
-        "antigravity",
-        "copilot",
-        "gemini"
-      ],
-      "verdict": "non-gap",
-      "reason": "Contrato vivo: limite vigente que classifica Copilot, Gemini e Antigravity como agênticos externos. Reavaliar quando a classe de CLIs agênticas mudar.",
-      "triagedAt": "2026-11-16",
-      "triagedBy": "Claude Code, com autorização do usuário",
-      "kind": "live-contract",
-      "canonicalMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "copilot",
-        "gemini",
-        "grok",
-        "opencode"
-      ],
-      "excerpt": "## LIMITE CONHECIDO — COPILOT CLI, GEMINI CLI E ANTIGRAVITY CLI TAMBÉM SÃO AGÊNTICOS EXTERNOS"
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "95bf5c9562ac0a46dc34658f070cb7a0c2044d534d667479d2b246e564945b84",
-      "listedMembers": [
-        "antigravity",
-        "copilot",
-        "gemini"
-      ],
-      "verdict": "non-gap",
-      "reason": "Contrato vivo: classificação vigente de copilot -p, gemini -p e agy -p como CLIs agênticas. Reavaliar quando a classe mudar.",
-      "triagedAt": "2026-11-16",
-      "triagedBy": "Claude Code, com autorização do usuário",
-      "kind": "live-contract",
-      "canonicalMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "copilot",
-        "gemini",
-        "grok",
-        "opencode"
-      ],
-      "excerpt": "O `copilot -p`, o `gemini -p` e o `agy -p` são CLIs agênticas, não backends one-shot puros. Mesmo em consulta curta, podem carregar contexto próprio"
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "29f5d6c8f869580976ec2d5f489fb4fef5d95fb5220972249ce56e9dba558937",
-      "listedMembers": [
-        "antigravity",
-        "copilot",
-        "gemini"
-      ],
-      "verdict": "non-gap",
-      "reason": "Contrato vivo: consequências vigentes no gate de confidencialidade para Copilot, Gemini e Antigravity. Reavaliar quando a classe de CLIs agênticas mudar.",
-      "triagedAt": "2026-11-16",
-      "triagedBy": "Claude Code, com autorização do usuário",
-      "kind": "live-contract",
-      "canonicalMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "copilot",
-        "gemini",
-        "grok",
-        "opencode"
-      ],
-      "excerpt": "- O gate de confidencialidade continua obrigatório. Copilot/Gemini seguem o veredito por destino; Antigravity `public-review` é adicionalmente público-only"
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
