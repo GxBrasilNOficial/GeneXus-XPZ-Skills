@@ -15,6 +15,9 @@
         commandcode/stealth/* e commandcode/<modelo> (2 niveis) nao contam no piso.
       - antigravity/* (2 niveis) -> antigravity/claude-* -> anthropic, antigravity/gpt-* -> openai,
         antigravity/gemini-* ou modelo padrao -> google.
+      - grok/<modelo> (backend CLI Grok) -> tabela por prefixo: grok-* -> xai, composer-* -> anysphere,
+        gpt-* -> openai, claude-* -> anthropic, gemini-* -> google, muse-* -> meta. Slug fora da
+        tabela (inclusive os listados por `grok models` como kimi-*/glm-*/deepseek-*) -> $null/drop.
 
     Para agregadores de 2 niveis sem criador no path (ex.: ollama-cloud/*, opencode-go/*), retorna o prefixo
     do provedor (limite conhecido documentado para preservacao dos semaforos de concorrencia do dispatcher).
@@ -139,6 +142,21 @@ function Get-LlmDelegateTargetFamily {
         if ($modelId -ilike 'claude-*') { return 'anthropic' }
         if ($modelId -ilike 'gpt-*')    { return 'openai' }
         return 'google'
+    }
+
+    # grok/<modelo>: destino do backend CLI Grok. Criador = quem treinou os pesos, nao o gateway.
+    # Slug fora da tabela devolve $null de proposito (drop fail-closed na v1): nunca default
+    # 'google'/'xai'. `grok models` lista kimi-*/glm-*/deepseek-*; eles tambem caem aqui, e o SKILL
+    # documenta esse drop.
+    if ($fam -ieq 'grok') {
+        $modelId = if ($parts.Count -gt 1) { ($parts[1..($parts.Count - 1)] -join '/').Trim() } else { '' }
+        if ($modelId -ilike 'grok-*')     { return 'xai' }
+        if ($modelId -ilike 'composer-*') { return 'anysphere' }
+        if ($modelId -ilike 'gpt-*')      { return 'openai' }
+        if ($modelId -ilike 'claude-*')   { return 'anthropic' }
+        if ($modelId -ilike 'gemini-*')   { return 'google' }
+        if ($modelId -ilike 'muse-*')     { return 'meta' }
+        return $null
     }
 
     if ($fam -ieq 'nvidia') {

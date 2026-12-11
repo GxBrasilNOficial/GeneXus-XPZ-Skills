@@ -290,6 +290,34 @@ $c = 'AGY cwd=' + (Get-Location).Path.Replace('\', '/') + ' model=' + $model + '
 exit 0
 '@ | Set-Content -LiteralPath $fakeAntigravity -Encoding utf8
 
+    # fake-grok: file-prompt (prompt por --prompt-file; argv so com as flags fixas). Responde
+    # --version (>=2.0.15) e --help (contrato de 8 flags) exigidos por Resolve-GrokExe. Loga
+    # cwd/argv/modelo e o tamanho do prompt lido (prova o file-prompt). Envelope JSON type=result.
+    $fakeGrok = Join-Path $tmp 'fake-grok.ps1'
+    @'
+$model = ''
+$promptFile = ''
+for ($i = 0; $i -lt $args.Count; $i++) {
+    if ($args[$i] -eq '--model') { $model = [string]$args[$i + 1] }
+    if ($args[$i] -eq '--prompt-file') { $promptFile = [string]$args[$i + 1] }
+}
+if ($args -contains '--version') { 'grok 2.0.15 (fake)'; exit 0 }
+if ($args -contains '--help') {
+    '--prompt-file --permission-mode --tools --output-format --model --no-subagents --disable-web-search --verbatim'
+    exit 0
+}
+$cwd = (Get-Location).Path.Replace('\', '/')
+$prompt = ''
+if ($promptFile -and (Test-Path -LiteralPath $promptFile -PathType Leaf)) {
+    $prompt = Get-Content -LiteralPath $promptFile -Raw -Encoding utf8
+}
+$line = 'ARGV=' + ($args -join '|') + "`tCWD=$cwd`tMODEL=$model`tPROMPT=$($prompt.Length)"
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'grok.calls.log') -Value $line -Encoding utf8
+$result = 'GROK cwd=' + $cwd + ' model=' + $model + " promptLen=$($prompt.Length) revisão"
+(@{ type = 'result'; subtype = 'success'; is_error = $false; result = $result } | ConvertTo-Json -Compress)
+exit 0
+'@ | Set-Content -LiteralPath $fakeGrok -Encoding utf8
+
     # Mapa de fake-exe (arquivo) — backends ativos (lista canônica em xpz-llm-delegate/SKILL.md)
     $exeMapFile = Join-Path $tmp 'exemap.json'
     ([ordered]@{
@@ -299,6 +327,7 @@ exit 0
         copilot       = $fakeCopilot
         gemini        = $fakeGemini
         antigravity   = $fakeAntigravity
+        grok          = $fakeGrok
     } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $exeMapFile -Encoding utf8
 
     # config opencode sintética (loopback p/ ollama; usada só onde o gate consulta config)
@@ -329,6 +358,11 @@ model = "gpt-5.5"
     @'
 { "schemaVersion": 1, "defaultExternal": "ask", "models": { "antigravity/*": "allow-external" } }
 '@ | Set-Content -LiteralPath $polAntigravity -Encoding utf8
+
+    $polGrok = Join-Path $tmp 'llm-delegation-policy-grok.json'
+    @'
+{ "schemaVersion": 1, "defaultExternal": "ask", "models": { "grok/*": "allow-external" } }
+'@ | Set-Content -LiteralPath $polGrok -Encoding utf8
 
     $polDeny = Join-Path $tmp 'llm-delegation-policy-deny.json'
     @'
@@ -1064,7 +1098,7 @@ $($timeoutAst.Extent.Text)
 
     $mapAdapterScriptKeys = @(Get-AstHashtableKeys $harnessAst 'AdapterScript')
     $canonicalSorted = @($mapAdapterScriptKeys | Sort-Object)
-    Assert-True ($canonicalSorted.Count -eq 6) "AST Guard: esperado exatamente 6 backends canonicos; got $($canonicalSorted.Count)"
+    Assert-True ($canonicalSorted.Count -eq 7) "AST Guard: esperado exatamente 7 backends canonicos; got $($canonicalSorted.Count)"
 
     $authValidateSet = @(Get-AstBackendValidateSet (Join-Path $scriptsDir 'Resolve-LlmDelegateAuthorization.ps1'))
     $authDispatchOnly = @($authValidateSet | Where-Object { $_ -ne 'orchestrator-native' } | Sort-Object)
@@ -1094,6 +1128,7 @@ $($timeoutAst.Extent.Text)
         'copilot'     = 'Copilot'
         'gemini'      = 'Gemini'
         'antigravity' = 'Antigravity'
+        'grok'        = 'Grok'
     }
     $tableKeysSorted = @($localityPascalTable.Keys | Sort-Object)
     Assert-True ($tableKeysSorted.Count -eq $canonicalSorted.Count) "AST Guard: tabela PascalCase de localidade deve conter $($canonicalSorted.Count) entradas; got $($tableKeysSorted.Count)"
@@ -1198,6 +1233,76 @@ $($timeoutAst.Extent.Text)
     Assert-True ($rvAgSensitive.gateVerdict -eq 'allow') 'antigravity kb-sensitive: gate deve continuar dono da confidencialidade e rodar antes da recusa do perfil'
     Assert-True ($rvAgSensitive.state -eq 'unavailable' -and $rvAgSensitive.reason -eq 'refusedSensitivity') 'antigravity kb-sensitive usa unavailable + refusedSensitivity'
     Assert-True (-not $rvAgSensitive.dispatchAttempted -and $agyCallsAfter -eq $agyCallsBefore) 'gate de perfil bloqueia kb-sensitive antes do adapter'
+
+    # =======================================================================================
+    # 8d) DESPACHO REAL de grok: file-prompt, CdCapable=false, D2painel, D2fam+, D6
+    # =======================================================================================
+    $grokCallLog = Join-Path $tmp 'grok.calls.log'
+    $grokCallsBefore = if (Test-Path $grokCallLog) { @(Get-Content $grokCallLog).Count } else { 0 }
+
+    # 8d-1) allow public: despacha via Invoke-Grok (scratch proprio), modelo sem prefixo grok/.
+    $r = Invoke-Harness -Reviewers @(@{
+            backend = 'grok'; targetModelKey = 'grok/grok-4.7'; family = 'xai'
+            invokeArgs = @{ model = 'grok-4.7'; cd = 'C:\should-be-blocked' }
+        }) -Sensitivity 'public' -Extra @{ Cd = $tmp }
+    $rvGk = Get-Reviewer $r.json 0
+    Assert-True ($rvGk.state -eq 'responded') "grok despacho: esperado responded; got $($rvGk.state) reason=$($rvGk.reason)"
+    Assert-True ($rvGk.gateVerdict -eq 'allow') "grok despacho: esperado gate allow; got $($rvGk.gateVerdict)"
+    Assert-True ($rvGk.family -eq 'xai') "grok despacho: familia resolvida deve ser xai; got $($rvGk.family)"
+    Assert-True ($rvGk.effectiveModel -eq 'grok-4.7') "grok despacho: effectiveModel deveria ser grok-4.7; got $($rvGk.effectiveModel)"
+    Assert-True ($rvGk.dispatchAttempted -eq $true) 'grok despacho: dispatchAttempted=true esperado.'
+    $grokLines = @(Get-Content -LiteralPath $grokCallLog -Encoding utf8 -ErrorAction SilentlyContinue | Where-Object { $_ })
+    Assert-True ($grokLines.Count -eq ($grokCallsBefore + 1)) "grok despacho: uma chamada ao fake esperada; antes=$grokCallsBefore agora=$($grokLines.Count)"
+    $grokLast = [string]$grokLines[-1]
+    Assert-True ($grokLast -match 'MODEL=grok-4\.7') "grok despacho: o prefixo grok/ nao deveria chegar ao --model; log='$grokLast'"
+    Assert-True ($grokLast -match 'CWD=.*/xpz-grok-prompt/') "grok despacho: cwd deve ser o scratch do adapter, nao o -Cd do dispatcher; log='$grokLast'"
+    Assert-True ($grokLast -notmatch [regex]::Escape($tmp.Replace('\', '/'))) "grok despacho: -Cd do dispatcher nao deveria vazar para o cwd do adapter; log='$grokLast'"
+    Assert-True ($grokLast -match 'PROMPT=[1-9][0-9]*') "grok despacho: prompt-file deveria chegar preenchido; log='$grokLast'"
+    Assert-True (@($rvGk.securityBlockedArgs) -contains 'cd') 'grok: invokeArgs.cd e chave de contencao recusada (CdCapable=false)'
+    Assert-True ((Get-Content -LiteralPath $rvGk.verdictPath -Raw -Encoding utf8) -match 'GROK cwd=') 'grok despacho: verdict deveria conter a resposta final do envelope JSON'
+
+    # 8d-2) D2painel: auto/default e modelo implicito sao recusados antes do gate.
+    $r = Invoke-Harness -Reviewers @(
+        @{ backend = 'grok'; targetModelKey = 'grok/auto'; invokeArgs = @{ model = 'auto' } },
+        @{ backend = 'grok'; targetModelKey = 'grok/default'; invokeArgs = @{ model = 'grok/default' } },
+        @{ backend = 'grok'; targetModelKey = 'grok/grok-4.7'; invokeArgs = @{} }
+    ) -Sensitivity 'public'
+    $gD2a = Get-Reviewer $r.json 0
+    $gD2b = Get-Reviewer $r.json 1
+    $gD2c = Get-Reviewer $r.json 2
+    Assert-True ($gD2a.state -eq 'error' -and [string]$gD2a.reason -match 'auto/default') "D2painel auto: esperado error citando auto/default; got $($gD2a.state) reason=$($gD2a.reason)"
+    Assert-True ($gD2b.state -eq 'error' -and [string]$gD2b.reason -match 'auto/default') "D2painel grok/default: esperado error citando auto/default; got $($gD2b.state) reason=$($gD2b.reason)"
+    Assert-True ($gD2c.state -eq 'error' -and [string]$gD2c.reason -match 'invokeArgs.model obrigatorio') "D2painel sem modelo: esperado error de modelo obrigatorio; got $($gD2c.state) reason=$($gD2c.reason)"
+    Assert-True (-not $gD2a.dispatchAttempted -and -not $gD2b.dispatchAttempted -and -not $gD2c.dispatchAttempted) 'D2painel: nenhum dos tres deveria despachar'
+
+    # 8d-3) D2fam+: familia explicita divergente do D2map e recusada antes do gate; a resolvida e aceita.
+    $r = Invoke-Harness -Reviewers @(
+        @{ backend = 'grok'; targetModelKey = 'grok/composer-2.5'; family = 'anthropic'; invokeArgs = @{ model = 'composer-2.5' } },
+        @{ backend = 'grok'; targetModelKey = 'grok/grok-4.7'; family = 'xai'; invokeArgs = @{ model = 'grok/grok-4.7' } },
+        @{ backend = 'grok'; targetModelKey = 'grok/kimi-k2'; family = 'moonshot'; invokeArgs = @{ model = 'kimi-k2' } }
+    ) -Sensitivity 'public'
+    $gFa = Get-Reviewer $r.json 0
+    $gFb = Get-Reviewer $r.json 1
+    $gFc = Get-Reviewer $r.json 2
+    Assert-True ($gFa.state -eq 'error' -and $gFa.reason -eq 'family-divergent') "D2fam+ composer/anthropic: esperado error/family-divergent; got $($gFa.state)/$($gFa.reason)"
+    Assert-True ($gFa.family -eq 'anysphere') "D2fam+ composer/anthropic: ledger deve gravar a familia resolvida (anysphere); got $($gFa.family)"
+    Assert-True ($gFa.dispatchAttempted -eq $false -and $gFa.countsForDiversity -eq $false) 'D2fam+: divergente nao despacha nem conta diversidade'
+    Assert-True ($gFb.state -eq 'responded' -and $gFb.family -eq 'xai') "D2fam+ xai/xai: esperado responded/xai; got $($gFb.state)/$($gFb.family)"
+    Assert-True ($gFc.state -eq 'error' -and $gFc.reason -eq 'family-divergent') "D2fam+ modelo fora do mapa: esperado family-divergent; got $($gFc.state)/$($gFc.reason)"
+    Assert-True ($null -eq $gFc.family) "D2fam+ modelo fora do mapa: familia resolvida deve ser nula; got '$($gFc.family)'"
+
+    # 8d-4) D6: kb-sensitive com politica allow preserva allow do gate e recusa no pre-despacho.
+    $grokCallsBeforeD6 = if (Test-Path $grokCallLog) { @(Get-Content $grokCallLog).Count } else { 0 }
+    $r = Invoke-Harness -Reviewers @(@{
+            backend = 'grok'; targetModelKey = 'grok/grok-4.7'
+            invokeArgs = @{ model = 'grok-4.7' }
+        }) -Sensitivity 'kb-sensitive' -Extra @{ PolicyPath = $polGrok }
+    $rvGkSens = Get-Reviewer $r.json 0
+    $grokCallsAfterD6 = if (Test-Path $grokCallLog) { @(Get-Content $grokCallLog).Count } else { 0 }
+    Assert-True ($rvGkSens.gateVerdict -eq 'allow') 'grok kb-sensitive: gate deve rodar antes da postura public-only'
+    Assert-True ($rvGkSens.state -eq 'unavailable' -and $rvGkSens.reason -eq 'refusedSensitivity') "D6 grok: esperado unavailable/refusedSensitivity; got $($rvGkSens.state)/$($rvGkSens.reason)"
+    Assert-True ($rvGkSens.preDispatchBlocked -eq $true) 'D6 grok: preDispatchBlocked=true esperado.'
+    Assert-True (-not $rvGkSens.dispatchAttempted -and $grokCallsAfterD6 -eq $grokCallsBeforeD6) 'D6 grok: adapter nao deveria ser invocado em kb-sensitive'
 
     # Adapter tipado Reason=quota + dispatcher state=quota => reason limpo (sem adapterReason=processFailure).
     # ManuscriptText sem espacos: Start-Process -ArgumentList do harness fragmenta valores com espaco.

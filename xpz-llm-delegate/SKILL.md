@@ -1,6 +1,6 @@
 ---
 name: xpz-llm-delegate
-description: Permite ao agente principal delegar tarefas menores, pedir segunda opinião ou conduzir revisão por pares/peer review de plano/design por painel multi-modelo via opencode, Codex, Claude Code (Opus 4.8), GitHub Copilot CLI, Gemini CLI ou Antigravity CLI; ao receber "revisão por pares", carregar esta skill, perguntar revisores preferidos se não houver lista resolvida (cascata preferred-reviewers.<orquestrador>.json → machine), não presumir assinatura externa e nunca rotular parecer solo como revisão por pares; acionamento sempre humano
+description: Permite ao agente principal delegar tarefas menores, pedir segunda opinião ou conduzir revisão por pares/peer review de plano/design por painel multi-modelo via opencode, Codex, Claude Code (Opus 4.8), GitHub Copilot CLI, Gemini CLI, Antigravity CLI ou Grok CLI; ao receber "revisão por pares", carregar esta skill, perguntar revisores preferidos se não houver lista resolvida (cascata preferred-reviewers.<orquestrador>.json → machine), não presumir assinatura externa e nunca rotular parecer solo como revisão por pares; acionamento sempre humano
 ---
 
 # xpz-llm-delegate
@@ -14,12 +14,12 @@ sugestão.
 Os motores de delegação (backends) ativos são: o **opencode** (backend #1, agêntico), o
 **Codex** (backend #2, `codex exec`, usando o default da própria ferramenta quando `-Model` é omitido), o **Claude Code**
 (backend #3, `claude -p` com Opus 4.8 por padrão no adapter; o gate não herda esse default), o **GitHub Copilot CLI**
-(backend #4, `copilot -p`), o **Gemini CLI** (backend #5, `gemini -p`) e o **Antigravity CLI**
-(backend #6, `agy -p`). A skill é **backend-agnóstica**:
+(backend #4, `copilot -p`), o **Gemini CLI** (backend #5, `gemini -p`), o **Antigravity CLI**
+(backend #6, `agy -p`) e o **Grok CLI** (backend #7, `grok`, transporte file-prompt). A skill é **backend-agnóstica**:
 o núcleo (classificação de localidade, política de confidencialidade por KB, validação de
 saída) é o mesmo para todos; cada backend só contribui seu **adapter de invocação** e seu
 **resolvedor de localidade**. O backend é distinguido pelo script que se chama
-(`Invoke-Codex`, `Invoke-OpenCode`, `Invoke-ClaudeCode`, `Invoke-Copilot`, `Invoke-Gemini` ou `Invoke-Antigravity`) e pelo parâmetro `-Backend`
+(`Invoke-Codex`, `Invoke-OpenCode`, `Invoke-ClaudeCode`, `Invoke-Copilot`, `Invoke-Gemini`, `Invoke-Antigravity` ou `Invoke-Grok`) e pelo parâmetro `-Backend`
 do gate — **nunca** pela chave de modelo na política (ver `## ANATOMIA`).
 
 > <!-- backend-parity: ignore --> **Nota de separação conceitual**: O registro do Antigravity como ferramenta de agente gerenciada pela skill `xpz-skills-setup` trata da detecção de instalação, do manifesto de skills (`~/.gemini/config/skills.json` no Windows; `~/.gemini/config/skills/`) e instrucionais globais do Antigravity. Não se confunde com os backends `gemini -p` (backend #5) e Antigravity CLI `agy -p` (backend #6) desta skill, que atuam como adapters de delegação a LLM de forma isolada.
@@ -52,7 +52,7 @@ Regra prática para o agente consumidor:
 2. Resolver a lista de revisores preferidos rodando `Resolve-LlmDelegatePreferredReviewers.ps1` com `-Orchestrator` do harness atual (`cursor|claude-code|codex|opencode|antigravity`). A curadoria vive **fora do repositório** em `%LOCALAPPDATA%\xpz-llm-delegate\`: cascata `preferred-reviewers.<orchestrator>.json` (schema 3) → fallback `preferred-reviewers.json` (machine, schema 3). Ficheiro efetivo ilegível ou `schemaVersion` ≠ 3 → fail-closed (exit 2), **sem** cair no nível seguinte. **Não** procurar esses paths no repo (`Glob`/`find`/`ls`/`Grep`) — a busca no repositório sempre dá vazio; a **única** fonte de verdade é o envelope do resolvedor (`hasPreferences`, `preferenceSource`, `effectivePreferredPath`). O mesmo vale para o `capabilities.json` (mesmo diretório machine-level).
 3. Se não houver lista (`hasPreferences=false`), perguntar ao usuário quais ferramentas/modelos ele tem disponíveis ou
    prefere, usando nomes reconhecíveis: `Claude Code`, `opencode/Ollama Cloud`, `Codex`,
-   `Copilot`, `Gemini`, `Antigravity CLI`, ou subagente nativo da ferramenta atual. A pergunta deve calibrar
+   `Copilot`, `Gemini`, `Antigravity CLI`, `Grok CLI`, ou subagente nativo da ferramenta atual. A pergunta deve calibrar
    preferência humana, não enumerar tudo que está instalado como menu prescritivo. Backend
    detectado sem preferência registrada deve aparecer como "detectado; confirme se quer usar",
    nunca como recomendação implícita. Não sugerir "caminho mais simples" com serviço externo
@@ -146,14 +146,16 @@ Codex passar: brecha silenciosa no eixo que o gate existe para proteger. Pelo me
 Claude Code com Opus 4.8 casa `anthropic/claude-opus-4-8`, nunca `claude-code/*`.
 GitHub Copilot CLI casa `github-copilot/<modelo>` (ex.: `github-copilot/auto`),
 nunca `openai/*`, porque o destino operacional é o serviço Copilot. Gemini CLI casa
-`google/<modelo>` (ex.: `google/gemini-3-flash-preview`). Antigravity CLI casa `antigravity/<modelo>` (ex.: `antigravity/gemini-3.6-flash-high`).
+`google/<modelo>` (ex.: `google/gemini-3-flash-preview`). Antigravity CLI casa `antigravity/<modelo>` (ex.: `antigravity/gemini-3.6-flash-high`). Grok CLI casa
+`grok/<modelo>` (ex.: `grok/grok-4.7`); não existe prefixo `cursor/` nem `xai/` na política, e o
+`grok/` é retirado antes do `--model` no adapter (destino ≠ argv).
 
 Mapa de responsabilidade por componente (em `scripts/`, na raiz):
 
 | Componente | Governa | Não faz |
 |---|---|---|
 | `Invoke-*` / `Start-*Job` (adapter) | **como** o prompt é enviado (mecânica do motor) | não decide destino nem confidencialidade |
-| `Resolve-OpenCodeModelLocality` / `Resolve-CodexModelLocality` / `Resolve-ClaudeCodeModelLocality` / `Resolve-CopilotModelLocality` / `Resolve-GeminiModelLocality` / `Resolve-AntigravityModelLocality` | traduz a invocação → **`provider/modelo` de destino** (`canonicalModel`) + local/external | não lê o payload |
+| `Resolve-OpenCodeModelLocality` / `Resolve-CodexModelLocality` / `Resolve-ClaudeCodeModelLocality` / `Resolve-CopilotModelLocality` / `Resolve-GeminiModelLocality` / `Resolve-AntigravityModelLocality` / `Resolve-GrokModelLocality` | traduz a invocação → **`provider/modelo` de destino** (`canonicalModel`) + local/external | não lê o payload |
 | `Resolve-LlmDelegateAuthorization` (gate) | veredito allow/ask/deny por destino + sensibilidade + política | não envia nada; seleciona o resolvedor por `-Backend` |
 | `llm-delegation-policy.json` (política por-KB; nome legado `opencode-delegation-policy.json` ainda aceito) | autorização durável por **chave de destino** | não conhece o adapter |
 
@@ -174,6 +176,7 @@ default no gate, passe `-Model opus` ou `claude-opus-4-8`.
 No Copilot CLI, o destino é sempre externo e normalizado para `github-copilot/<modelo>`.
 No Gemini CLI, o destino é sempre externo e normalizado para `google/<modelo>`.
 No Antigravity CLI, o destino é sempre externo e normalizado para `antigravity/<modelo>`.
+No Grok CLI, o destino é sempre externo e normalizado para `grok/<modelo>` (gateway: login cursor.com **ou** `XAI_API_KEY`). A política v1 é **tudo-ou-nada** em `grok/*`: autorizar libera de uma vez todos os criadores que o mapa do D2map reconhece; não há chaves finas `grok/<criador>` nesta versão.
 Já a pergunta *"este payload é sensível?"* **não** é determinística — ancora no
 **contexto/origem**, não em varrer o texto. Não há selo técnico: o que segura é gatilho
 humano + gate + contrato.
@@ -193,8 +196,9 @@ Scripts do gate (em `scripts/`, na raiz do repositório):
 - `Resolve-CopilotModelLocality.ps1 [-Model <m>]` → JSON `{ locality, canonicalModel, reason }`. Backend Copilot; `canonicalModel` casa `github-copilot/<modelo>`.
 - `Resolve-GeminiModelLocality.ps1 [-Model <m>]` → JSON `{ locality, canonicalModel, reason }`. Backend Gemini; `canonicalModel` casa `google/<modelo>`.
 - `Resolve-AntigravityModelLocality.ps1 [-Model <m>]` → JSON `{ locality, canonicalModel, reason }`. Backend Antigravity; `canonicalModel` casa `antigravity/<modelo>`.
+- `Resolve-GrokModelLocality.ps1 -Model <m>` → JSON `{ locality, canonicalModel, reason }`. Backend Grok; `-Model` é obrigatório, `grok/<id>` é preservado em `canonicalModel`, `locality` é sempre `external`; `auto`, `default` e vazio são recusados fail-closed (o default implícito do CLI furaria a política).
 - `Resolve-OrchestratorNativeModelLocality.ps1 [-Model <m>]` → JSON `{ locality, canonicalModel, reason }`. Backend `orchestrator-native` (subagente nativo); shape idêntico ao Antigravity; **nunca** `local`.
-- `Resolve-LlmDelegateAuthorization.ps1 [-Model <m>] -PayloadSensitivity <kb-sensitive|public> [-Backend <opencode|codex|claude-code|copilot|gemini|antigravity|orchestrator-native>] [-Oss] [-LocalProvider <p>] [-Profile <id>] [-ConfigPath <opencode.json|config.toml>] [-PolicyPath <json>] [-ParallelKbRoot <dir>]` → JSON `{ verdict: allow|ask|deny, targetModelKey, policyNameStatus, ... }`. Núcleo backend-agnóstico; seleciona o resolvedor por `-Backend` e casa a política pela chave de destino. `-ConfigPath` é repassado ao resolvedor de localidade (config do backend: `opencode.json` no opencode, `config.toml` no codex). Com `-ParallelKbRoot` (e sem `-PolicyPath`), descobre a política pelo nome canônico com fallback ao legado e reporta `policyNameStatus`; `-PolicyPath` explícito prevalece.
+- `Resolve-LlmDelegateAuthorization.ps1 [-Model <m>] -PayloadSensitivity <kb-sensitive|public> [-Backend <opencode|codex|claude-code|copilot|gemini|antigravity|grok|orchestrator-native>] [-Oss] [-LocalProvider <p>] [-Profile <id>] [-ConfigPath <opencode.json|config.toml>] [-PolicyPath <json>] [-ParallelKbRoot <dir>]` → JSON `{ verdict: allow|ask|deny, targetModelKey, policyNameStatus, ... }`. Núcleo backend-agnóstico; seleciona o resolvedor por `-Backend` e casa a política pela chave de destino. `-ConfigPath` é repassado ao resolvedor de localidade (config do backend: `opencode.json` no opencode, `config.toml` no codex). Com `-ParallelKbRoot` (e sem `-PolicyPath`), descobre a política pelo nome canônico com fallback ao legado e reporta `policyNameStatus`; `-PolicyPath` explícito prevalece.
 
 Lógica do gate:
 
@@ -242,10 +246,11 @@ O Claude Code com Opus 4.8 casa `anthropic/claude-opus-4-8` / `anthropic/*`; nã
 prefixo `claude-code/` na política.
 O Copilot CLI casa `github-copilot/auto` / `github-copilot/*`; não existe prefixo
 `copilot/` na política. O Gemini CLI casa `google/gemini-3-flash-preview` / `google/*`;
-não existe prefixo `gemini/` na política. O Antigravity CLI é o único backend em que
-a chave de política usa o prefixo do adapter: casa `antigravity/<modelo>` /
-`antigravity/*` — **não** `google/*`, mesmo quando o modelo subjacente for Gemini;
-não existe prefixo `agy/` na política.
+não existe prefixo `gemini/` na política. Antigravity CLI e Grok CLI são os backends em que
+a chave de política usa o prefixo do adapter: Antigravity casa `antigravity/<modelo>` /
+`antigravity/*` — **não** `google/*`, mesmo quando o modelo subjacente for Gemini — e Grok casa
+`grok/<modelo>` / `grok/*` — **não** `cursor/*` nem `xai/*`, mesmo quando o modelo subjacente for
+de outro criador; não existem prefixos `agy/`, `cursor/` ou `xai/` na política.
 
 ## O QUE NÃO DELEGAR
 
@@ -275,14 +280,15 @@ Use esta skill para:
   dele a uma sugestão
 - Pedir segunda opinião de um modelo distinto (ex.: diversidade de modelo na revisão pré-push)
 - Conduzir uma **revisão por pares** de um plano/design — montar um painel multi-modelo e ofertar a composição conforme os modelos/backends disponíveis na máquina (gatilhos: "revisão por pares", "peer review", "painel de modelos", "validar plano multi-modelo"); ver [`15-revisao-por-pares.md`](../15-revisao-por-pares.md)
-- Calibrar e usar a **lista de revisores preferidos** (cascata orchestrator→machine via `Resolve-LlmDelegatePreferredReviewers.ps1`) que alimenta a oferta de painel sem re-sondar; no 1º uso de revisão por pares sem lista, perguntar ao usuário quais ferramentas/modelos ele tem disponíveis ou prefere, em linguagem de ferramenta (`Claude Code`, `opencode/Ollama Cloud`, `Codex`, `Copilot`, `Gemini`, `Antigravity`, subagente nativo), antes de oferecer painel — ver `Set-`/`Resolve-LlmDelegatePreferredReviewers.ps1`
+- Calibrar e usar a **lista de revisores preferidos** (cascata orchestrator→machine via `Resolve-LlmDelegatePreferredReviewers.ps1`) que alimenta a oferta de painel sem re-sondar; no 1º uso de revisão por pares sem lista, perguntar ao usuário quais ferramentas/modelos ele tem disponíveis ou prefere, em linguagem de ferramenta (`Claude Code`, `opencode/Ollama Cloud`, `Codex`, `Copilot`, `Gemini`, `Antigravity`, `Grok`, subagente nativo), antes de oferecer painel — ver `Set-`/`Resolve-LlmDelegatePreferredReviewers.ps1`
 - Disparar uma tarefa longa sem bloquear (job assíncrono com janela de acompanhamento)
 - Delegar a um sub-agente Codex (`codex exec`) — síncrono ou assíncrono
 - Delegar a um sub-agente Claude Code (`claude -p`, Opus 4.8) — síncrono ou assíncrono
 - Delegar consulta curta ao GitHub Copilot CLI (`copilot -p`) — síncrono
 - Delegar consulta curta ao Gemini CLI (`gemini -p`) — síncrono
 - Delegar consulta curta ao Antigravity CLI (`agy -p`) — síncrono
-- Classificar se um modelo do opencode, Codex, Claude Code, Copilot, Gemini ou Antigravity é local ou externo
+- Delegar consulta curta ao Grok CLI (`--prompt-file`) — síncrono
+- Classificar se um modelo do opencode, Codex, Claude Code, Copilot, Gemini, Antigravity ou Grok é local ou externo
 - Decidir, via gate, se um payload pode ser enviado a um modelo (allow/ask/deny), em qualquer backend
 
 Do NOT use esta skill para:
@@ -413,6 +419,12 @@ inválido, autenticação com exit 0/≠0, `status != SUCCESS`, cota tipada (`In
 
 Em falha, o mesmo envelope traz `status="ERROR"`, `response=""` e `error` com o motivo — e o processo sai com **exit code ≠ 0**. O caminho de erro observado passa por `Resolve-AntigravityPublicReviewFailureReason` sobre o raw (com `Normalize-AntigravityErrorField` quando há `.error`); o extrator `Get-AntigravityErrorMessage` só entra no Detail do ramo sem classificação (`processFailure`). O guard de `status != SUCCESS` no adapter é **defesa em profundidade** para um exit 0 com status de erro, não o fluxo observado. Campos além de `status`/`response`/`error` não são consumidos pelo adapter.
 
+Backend Grok CLI (`grok`, externo xAI via login cursor.com **ou** `XAI_API_KEY`; transporte **file-prompt**):
+- `Invoke-Grok.ps1 [-Message <prompt> | -MessagePath <arquivo>] -Model <m> [-RoundId <id>] [-PromptIndex <0-99>] [-GrokExe <path>] [-TimeoutSec <1-3600>]` — síncrono (prompt → texto). **`-Model` é obrigatório e sem default** (exceção deliberada aos pares Copilot/Gemini/Claude/Antigravity): o default implícito do CLI (`default`, medido no 2.0.15) furaria a política; `auto`, `default` e vazio são recusados fail-closed. Se o chamador passar `grok/<id>`, o prefixo é retirado antes de `--model` (destino ≠ argv), como o Antigravity faz com `antigravity/*`. Transporte **file-prompt**: o prompt é gravado em UTF-8 sem BOM e passado por `--prompt-file` nativo, **nunca** rejogado no argv; `-MessagePath` muda só a origem do texto e **não** tem teto de 30000 chars (não é argument-based). O stdin do CLI é fechado no runner com `$null | & ...` (anti-hang headless). Argv fixo de contenção: `--permission-mode plan`, `--tools Read,Grep,Glob`, `--no-subagents`, `--disable-web-search`, `--verbatim` e `--output-format json`; o adapter **não** expõe `-PermissionMode`, `-Tools`, `-Cd`, `-ScratchPath`/`-ReceiptPath`/`-SimulateCleanupFailure` — `cd`, `tools`, `permissionmode`, `mode`, `yolo`, `bypass`, `message`, `messagepath` e `grokexe` são chaves de contenção no painel. Cwd = scratch próprio `%TEMP%\xpz-grok-prompt\<RoundId>\<NN>\` (mesmo diretório do prompt-file), limpo em `finally`; `-Cd` é hard-blocked (`CdCapable=false`). Descoberta fail-closed prefere o `agent-host.exe` real ao shim do Cursor, que escreve ruído `.promote-lock` no stderr com exit 0. `--sandbox` fica **residual** na v1 (Windows sem isolamento de SO confiável); `--trust` **não** existe no help medido 2.0.15 e não é documentado como flag do adapter. Keyring/sessão global **não** são isolados (como Antigravity). Falha tipada `quota`/`unauthenticated` no texto do `BLOCK` via support; JSON inválido, `type=error`, `is_error=true` ou exit ≠ 0 sem resposta nunca viram parecer.
+- `GrokCliSupport.ps1` (dot-source) — descoberta fail-closed do `grok` (prefere `%USERPROFILE%\.grok\bin\agent-host.exe` ao shim `.ps1`/`.cmd`), validação de versão mínima (`2.0.15`) e contrato de 8 flags no `--help` (`--prompt-file`, `--permission-mode`, `--tools`, `--output-format`, `--model`, `--no-subagents`, `--disable-web-search`, `--verbatim`), além de `Get-GrokErrorMessage`/`Get-GrokErrorReason` (descarta ruído de `.promote-lock`; auth tem precedência sobre cota na classificação). Não decide confidencialidade. Validação: `Test-GrokCliSupportSelfTest.ps1`.
+
+**Mapa de família do Grok (D2map) e limites da v1.** `Get-LlmDelegateTargetFamily` resolve `grok/<id>` pelo prefixo do slug: `grok-*` → `xai`, `composer-*` → `anysphere`, `gpt-*` → `openai`, `claude-*` → `anthropic`, `gemini-*` → `google`, `muse-*` → `meta`; qualquer outro prefixo (`kimi-*`, `glm-*`, `deepseek-*`, desconhecido) devolve `$null` de propósito e o painel **descarta** a voz — não há default `google`. `openai/*` **não** cobre `grok/gpt-*`: o destino é o gateway do `grok`, não a OpenAI. O adapter não tem `.git`/git-capable na v1, e o modo cego delegado é **indisponível** para ele.
+
 <!-- backend-parity: ignore -->
 Latência por provedor: modelos externos OAuth (`openai/*`, Codex externo; `anthropic/*`,
 Opus 4.8 do Claude Code; `github-copilot/*`; `google/*`) podem passar de 180s — ajustar `-TimeoutSec`; `ollama-cloud/*` e
@@ -436,11 +448,11 @@ decisão humana explícita. Não transformar esse caso em laço de redisparo nem
 recibo. Escopo: falha sem texto em lote concorrente — não `gateDeny`/`gateAsk`/timeout legítimo.
 
 Núcleo backend-agnóstico:
-- `Resolve-OpenCodeModelLocality.ps1`, `Resolve-CodexModelLocality.ps1`, `Resolve-ClaudeCodeModelLocality.ps1`, `Resolve-CopilotModelLocality.ps1`, `Resolve-GeminiModelLocality.ps1`, `Resolve-AntigravityModelLocality.ps1`, `Resolve-LlmDelegationPolicyPath.ps1` (resolve o caminho do arquivo de política: nome canônico `llm-delegation-policy.json` com fallback ao legado `opencode-delegation-policy.json`; `status` `new|legacy|both|none`) e `Resolve-LlmDelegateAuthorization.ps1` (ver `## ANATOMIA` e `## CONFIDENCIALIDADE`).
+- `Resolve-OpenCodeModelLocality.ps1`, `Resolve-CodexModelLocality.ps1`, `Resolve-ClaudeCodeModelLocality.ps1`, `Resolve-CopilotModelLocality.ps1`, `Resolve-GeminiModelLocality.ps1`, `Resolve-AntigravityModelLocality.ps1`, `Resolve-GrokModelLocality.ps1`, `Resolve-LlmDelegationPolicyPath.ps1` (resolve o caminho do arquivo de política: nome canônico `llm-delegation-policy.json` com fallback ao legado `opencode-delegation-policy.json`; `status` `new|legacy|both|none`) e `Resolve-LlmDelegateAuthorization.ps1` (ver `## ANATOMIA` e `## CONFIDENCIALIDADE`).
 
 Sondagem de capacidade (para a oferta de revisão por pares — ver [`15-revisao-por-pares.md`](../15-revisao-por-pares.md)):
-- `Build-LlmDelegateCapabilityManifest.ps1 [-OutputPath <json>] [-SnapshotPath <json>] [-OpenCodeConfigPath <opencode.json|jsonc>] [-CodexConfigPath <config.toml>] [-ClaudeSettingsPath <settings.json>] [-ClaudeStatsCachePath <stats.json>] [-AntigravityExe <path>]` — sonda os backends instalados e enumera capacidade **sem fabricar provider**: opencode lê JSON/JSONC; Codex usa `config.toml`/resolvedor e deixa provider `unknown` quando a fonte não prova o destino; Claude Code combina settings configurado (`sourceKind=configured`, `sourceConfidence=strong`) com cache histórico (`historical`, `weak`, `availableInManifest=false`, `enumeration=settings-or-historical`); Antigravity CLI sonda modelos via `agy models` (`enumeration=cli`, `sourceConfidence=strong`) — **a única sondagem que executa um CLI e espera resposta de rede**, por isso com **teto de tempo de 20s** (`Start-Process` + `WaitForExit` + `Kill`): estouro ou erro degrada esse backend para `enumeration=none-native` sem travar o manifesto nem os demais (`-AntigravityProbeTimeoutSec` é TEST-ONLY, para o self-test provar o corte sem esperar o teto real); Copilot/Gemini seguem como capacidade sem enumeração nativa forte (`enumeration=none-native`). Grava manifesto sanitizado machine-level (default `%LOCALAPPDATA%\xpz-llm-delegate\capabilities.json`) com `backend`, `targetModelKey`, `canonicalModel`, `provider`, `family`, `sourceKind`, `sourceConfidence`, `availableInManifest`, `locality`, `reasonCode`, `hardVeto` e `diagnostics` — **nunca** token, chave, baseURL, header, path de config, prompt ou política. É **dica de oferta**: o gate (`Resolve-LlmDelegateAuthorization.ps1`) **não** o consome — reavalia destino e sensibilidade sempre. Self-test `Test-LlmDelegateCapabilityManifestSelfTest.ps1`.
-- `Set-LlmDelegatePreferredReviewers.ps1 -ReviewersJson <json> -Orchestrator <cursor|claude-code|codex|opencode|antigravity> -Scope <machine|orchestrator> [-PreferredRoot <dir>] [-OutputPath <json>] [-Preview] [-Overwrite]` — persiste curadoria **schema 3** em cascata (`preferred-reviewers.<orchestrator>.json` ou `preferred-reviewers.json` machine) ou desvio `-OutputPath`. Titulares `delegation-cli` (6 backends CLI) ou `orchestrator-native-subagent` (`backend=orchestrator-native`; nativo proíbe `fallbackChain[]`); `rank`, `reasoningEffort`, `invokeArgs` obrigatório; `harnessModelId` obrigatório no nativo; titular nativo exige `-Scope orchestrator` (`native-machine-scope-forbidden`, exit 3) e chave cujo harness bata com o `-Orchestrator` da gravação (`native-harness-orchestrator-mismatch`, exit 3; verificável **só** quando a chave carrega o harness — `cursor/*`, `cursor-*` — logo enforcing parcial declarado no `15`) — `harnessModelId` é um id **dentro** de um harness, então curadoria machine seria resolvida por outro orquestrador como se fosse o nativo dele, virando voz fantasma que ainda somaria família no piso; chave de harness Cursor nas duas grafias (`cursor/<modelo>` e `cursor-<modelo>`, reconhecidas pelo predicado compartilhado `Test-LlmDelegateCursorHarnessKey` em `LlmDelegateTargetFamilySupport.ps1`) só é aceita como titular **nativo** e com Criador conhecido (`cursor/grok-*` → `xai`, `cursor/composer-*` → `anysphere`) — como alvo CLI ou elo de `fallbackChain[]` é bloqueada (`native-cursor-prefix`, exit 3), porque nenhum backend CLI despacha para modelo que só existe dentro do Cursor; o `Resolve-` aplica **o mesmo** contrato na leitura, então arquivo editado à mão não contorna a regra; sanitização `invokeArgs` (`backend`/`model`/`profile`/`oss`/`localProvider`/`timeoutSec`; opencode=`model`=chave completa; demais CLI=último segmento); **nunca** token/baseURL/header/path. Backend desconhecido → throw tipado (`reason` nu), sem `skipped[]`. `-Preview` valida sem gravar; `-Overwrite` sobre destino schema 3 válido. **Escopo operacional:** editar a lista «deste harness» → `-Scope orchestrator` quando o `Resolve-` já usa / existe ficheiro do orquestrador; `-Scope machine` só com pedido explícito «lista da máquina». Recibo do `Set-` inclui `siblingOrchestrator*` / `siblingMachine*` / `harnessResolveReadsThisPath` / `resolveWouldPreferAfterWrite` e `diagnostics` `machine-write-shadowed-by-orchestrator-file` quando a gravação machine fica sombreada.
+- `Build-LlmDelegateCapabilityManifest.ps1 [-OutputPath <json>] [-SnapshotPath <json>] [-OpenCodeConfigPath <opencode.json|jsonc>] [-CodexConfigPath <config.toml>] [-ClaudeSettingsPath <settings.json>] [-ClaudeStatsCachePath <stats.json>] [-AntigravityExe <path>]` — sonda os backends instalados e enumera capacidade **sem fabricar provider**: opencode lê JSON/JSONC; Codex usa `config.toml`/resolvedor e deixa provider `unknown` quando a fonte não prova o destino; Claude Code combina settings configurado (`sourceKind=configured`, `sourceConfidence=strong`) com cache histórico (`historical`, `weak`, `availableInManifest=false`, `enumeration=settings-or-historical`); Antigravity CLI sonda modelos via `agy models` (`enumeration=cli`, `sourceConfidence=strong`) — **a única sondagem que executa um CLI e espera resposta de rede**, por isso com **teto de tempo de 20s** (`Start-Process` + `WaitForExit` + `Kill`): estouro ou erro degrada esse backend para `enumeration=none-native` sem travar o manifesto nem os demais (`-AntigravityProbeTimeoutSec` é TEST-ONLY, para o self-test provar o corte sem esperar o teto real); Copilot/Gemini/Grok seguem como capacidade sem enumeração nativa forte (`enumeration=none-native`). Grava manifesto sanitizado machine-level (default `%LOCALAPPDATA%\xpz-llm-delegate\capabilities.json`) com `backend`, `targetModelKey`, `canonicalModel`, `provider`, `family`, `sourceKind`, `sourceConfidence`, `availableInManifest`, `locality`, `reasonCode`, `hardVeto` e `diagnostics` — **nunca** token, chave, baseURL, header, path de config, prompt ou política. É **dica de oferta**: o gate (`Resolve-LlmDelegateAuthorization.ps1`) **não** o consome — reavalia destino e sensibilidade sempre. Self-test `Test-LlmDelegateCapabilityManifestSelfTest.ps1`.
+- `Set-LlmDelegatePreferredReviewers.ps1 -ReviewersJson <json> -Orchestrator <cursor|claude-code|codex|opencode|antigravity> -Scope <machine|orchestrator> [-PreferredRoot <dir>] [-OutputPath <json>] [-Preview] [-Overwrite]` — persiste curadoria **schema 3** em cascata (`preferred-reviewers.<orchestrator>.json` ou `preferred-reviewers.json` machine) ou desvio `-OutputPath`. Titulares `delegation-cli` (7 backends CLI) ou `orchestrator-native-subagent` (`backend=orchestrator-native`; nativo proíbe `fallbackChain[]`); `rank`, `reasoningEffort`, `invokeArgs` obrigatório; `harnessModelId` obrigatório no nativo; titular nativo exige `-Scope orchestrator` (`native-machine-scope-forbidden`, exit 3) e chave cujo harness bata com o `-Orchestrator` da gravação (`native-harness-orchestrator-mismatch`, exit 3; verificável **só** quando a chave carrega o harness — `cursor/*`, `cursor-*` — logo enforcing parcial declarado no `15`) — `harnessModelId` é um id **dentro** de um harness, então curadoria machine seria resolvida por outro orquestrador como se fosse o nativo dele, virando voz fantasma que ainda somaria família no piso; chave de harness Cursor nas duas grafias (`cursor/<modelo>` e `cursor-<modelo>`, reconhecidas pelo predicado compartilhado `Test-LlmDelegateCursorHarnessKey` em `LlmDelegateTargetFamilySupport.ps1`) só é aceita como titular **nativo** e com Criador conhecido (`cursor/grok-*` → `xai`, `cursor/composer-*` → `anysphere`) — como alvo CLI ou elo de `fallbackChain[]` é bloqueada (`native-cursor-prefix`, exit 3), porque nenhum backend CLI despacha para modelo que só existe dentro do Cursor; o `Resolve-` aplica **o mesmo** contrato na leitura, então arquivo editado à mão não contorna a regra; sanitização `invokeArgs` (`backend`/`model`/`profile`/`oss`/`localProvider`/`timeoutSec`; opencode=`model`=chave completa; demais CLI=último segmento); **nunca** token/baseURL/header/path. Backend desconhecido → throw tipado (`reason` nu), sem `skipped[]`. `-Preview` valida sem gravar; `-Overwrite` sobre destino schema 3 válido. **Escopo operacional:** editar a lista «deste harness» → `-Scope orchestrator` quando o `Resolve-` já usa / existe ficheiro do orquestrador; `-Scope machine` só com pedido explícito «lista da máquina». Recibo do `Set-` inclui `siblingOrchestrator*` / `siblingMachine*` / `harnessResolveReadsThisPath` / `resolveWouldPreferAfterWrite` e `diagnostics` `machine-write-shadowed-by-orchestrator-file` quando a gravação machine fica sombreada.
 - `Resolve-LlmDelegatePreferredReviewers.ps1 -Orchestrator <cursor|claude-code|codex|opencode|antigravity> [-PreferredRoot <dir>] [-PreferredPath <json>] [-CapabilitiesPath <json>]` — cascata orchestrator→machine **schema 3 only** (exit 2 se ilegível/schema≠3); envelope com `preferenceSource`, `effectivePreferredPath`, `type`, `harnessModelId`, `reasoningEffort`, e metadados `cascadeOrchestratorPath` / `cascadeMachinePath` / `cascadeOrchestratorExists` / `cascadeMachineExists` (para escolher o `-Scope` certo antes de editar); recusa fail-closed (`native-cursor-prefix`, exit 3) chave de harness Cursor fora do titular nativo com Criador conhecido, pelo mesmo predicado compartilhado que o `Set-` usa — a curadoria não vira contrato mais frouxo por ter sido editada à mão; titular nativo lido de arquivo **machine** (gravado antes do gate `native-machine-scope-forbidden`) não bloqueia a leitura, mas recebe `diagnostics` avisando que nativo pertence ao harness que o executa — confirmar que o orquestrador atual o oferece antes de contá-lo no piso; cruza com `capabilities.json` (best-effort). Sem ficheiro efetivo → `hasPreferences=false`. **Invariante: preferência ≠ autorização**. Self-test `Test-LlmDelegatePreferredReviewersSelfTest.ps1`.
 - <!-- backend-parity: ignore --> `Resolve-LlmDelegatePanelDiversity.ps1 -CandidatesJson <json> [-Floor <n>] [-AuthorFamily <fam>]` — avalia (consultivo) o **piso de diversidade** do painel (≥2 Criadores de Modelo distintos, onde a família reflete o Criador do Modelo resolvido via `Get-LlmDelegateTargetFamily`, ex.: `google` para `antigravity/gemini-*`, `anthropic` para `antigravity/claude-*`, `openai` para `openai/*`, `minimaxai` para `nvidia/minimaxai/*`, `z-ai` para `nvidia/z-ai/*` com normalização canônica, `deepseek`/`meta` para `commandcode/deepseek/*`/`commandcode/meta/*` (mesma normalização; `commandcode/stealth/*` e `commandcode/<modelo>` de 2 níveis não contam), e, para slugs nativos Cursor, `xai` em `cursor-grok-*` / `cursor/grok-*` e `anysphere` em `cursor-composer-*` / `cursor/composer-*` — Criador é quem treinou os pesos, então Composer e Grok somam duas famílias) a partir dos candidatos + vereditos do gate ou estados pós-despacho. Ignora candidatos com `countsForDiversity=false` (ex.: `skippedAfterSuccess`, `skippedByPolicy`, `notAttempted`). **Só** criadores em `Test-LlmDelegateFamilyKnown` (lista versionada em `LlmDelegateTargetFamilySupport.ps1`) contam no piso; criador fora da lista cai em `droppedUnknownFamilies` / `unknownFamiliesPresent=true` e não abre o piso até a lista ser ampliada. `hasFallbackEvidence` exige **despacho efetivo** no elo de cadeia (`dispatchAttempted=true` ou `attempts≥1`) — skip auditável **sem** despacho **não** basta para `insufficientDiversityAfterFallback` (fica `insufficientDiversity`). Com evidência de fallback despachado e famílias respondidas abaixo do piso → `insufficientDiversityAfterFallback`. **Não** decide autorização (o gate é soberano). Self-test `Test-LlmDelegatePanelDiversitySelfTest.ps1`.
 - `Resolve-LlmDelegatePeerReviewCloseout.ps1 -HadPreferredReviewers <true|false> -ManualReviewerSelection <true|false> [-PreferredReviewersOfferState not_made|offered|accepted|declined|deferred|not_applicable] [-SelectedReviewersJson <json>] [-PreferredReviewerStatesJson <json>] [-PreferredReviewersSnapshotJson <json>] [-DiversityState <state>] [-RoundId <id>] [-VNextState notProduced|pendingResubmission|resubmitted|resubmissionDeclinedByHuman] [-ResubmissionDeclinedBy <quem>] [-ResubmissionDeclineReason <motivo>]` — verifica o **fechamento** da revisão por pares: se não havia lista preferida resolvida e houve escolha manual de revisores, bloqueia o recibo final enquanto a oferta de salvar essa seleção não tiver sido feita; se havia lista preferida, `-SelectedReviewersJson` é obrigatório e `-PreferredReviewersSnapshotJson` deve trazer o envelope schema 3 do `Resolve-` do início da rodada; se a seleção manual informou `SelectedReviewersJson`, essa lista também vira contrato de completude. Em ambos os casos, expande titulares + `fallbackChain[]` e bloqueia estado ausente, duplicado ou sem correspondente (identidade por `backend`/`targetModelKey`/`attemptRole`/`fallbackOf`), estado incompleto (`gateAllow`, `dispatched`, `enqueued`) e `notAttempted` como estado primário silencioso. Estados finais de fallback incluem `quota`, `skippedAfterSuccess`, `skippedByPolicy` e `notAttempted`; skips precisam ter `countsForDiversity=false`. `-DiversityState insufficientDiversityAfterFallback` bloqueia o fechamento. **Eixo de estado da vN+1 (Achado A):** `pendingResubmission` bloqueia; `resubmissionDeclinedByHuman` bloqueia sem quem/motivo/`RoundId`; `resubmitted`/`notProduced` são neutros. O recibo ecoa `preferenceSource`, `effectivePreferredPath`, `effortApplied` (o valor registrado pelo harness de painel na linha de estado prevalece; sem ele, pedido ≠ `unset` segue `unsupported`), `attemptRole`, `fallbackOf`, `countsForDiversity`, `expectedPreferredReviewerStates`, `preferredReviewerStates` e `vNextState`. Self-test `Test-LlmDelegatePeerReviewCloseoutSelfTest.ps1`.
@@ -451,7 +463,7 @@ Harness de disparo do painel (orquestração mecânica — ver `### Harness de d
 
 `-ManuscriptText` é reservado para payload curto. Para dossiê/manuscrito grande, use `-ManuscriptPath` para evitar o limite de linha de comando do Windows; origem ausente, origem ambígua e inline grande retornam JSON estruturado (`manuscript-source-missing`, `manuscript-source-ambiguous`, `manuscript-text-too-large`).
 
-**Três artefatos distintos** (não confundir): **política por-KB** (`llm-delegation-policy.json`, autorização durável, raiz da pasta paralela) ≠ **capacidade** (`capabilities.json`, probe do instalado, machine-level) ≠ **preferência** (cascata `preferred-reviewers.<orchestrator>.json` → `preferred-reviewers.json` machine, curadoria do usuário, machine-level). A curadoria **schema v3** traz titulares `delegation-cli` e/ou `orchestrator-native-subagent` ordenados por `rank`; CLI pode ter `fallbackChain[]` por titular (nativo proíbe cadeia); fallback é substituto auditável, não autorização, não pool opcional e não reduz o piso de diversidade. A curadoria é **ofertada, nunca gravada automaticamente**, em quatro momentos: (a) no 1º uso de revisão por pares sem lista — pergunta *just-in-time* antes de oferecer painel e, depois que o usuário escolher revisores para a rodada, oferta separada para salvar essa seleção; (b) opt-in na `xpz-skills-setup` (setup de máquina); (c) recalibração sob demanda ou por defasagem (`updatedAt`); (d) quando uma seleção manual recorrente divergir da lista existente e o usuário pedir ou confirmar recalibração. Sem lista, o agente não deve presumir assinatura de Gemini/Copilot/Codex cloud nem conta em `Antigravity` ou ignorar `Claude Code`/`opencode`; pergunta ao usuário quais revisores estão disponíveis/preferidos e então roda o gate por destino.
+**Três artefatos distintos** (não confundir): **política por-KB** (`llm-delegation-policy.json`, autorização durável, raiz da pasta paralela) ≠ **capacidade** (`capabilities.json`, probe do instalado, machine-level) ≠ **preferência** (cascata `preferred-reviewers.<orchestrator>.json` → `preferred-reviewers.json` machine, curadoria do usuário, machine-level). A curadoria **schema v3** traz titulares `delegation-cli` e/ou `orchestrator-native-subagent` ordenados por `rank`; CLI pode ter `fallbackChain[]` por titular (nativo proíbe cadeia); fallback é substituto auditável, não autorização, não pool opcional e não reduz o piso de diversidade. A curadoria é **ofertada, nunca gravada automaticamente**, em quatro momentos: (a) no 1º uso de revisão por pares sem lista — pergunta *just-in-time* antes de oferecer painel e, depois que o usuário escolher revisores para a rodada, oferta separada para salvar essa seleção; (b) opt-in na `xpz-skills-setup` (setup de máquina); (c) recalibração sob demanda ou por defasagem (`updatedAt`); (d) quando uma seleção manual recorrente divergir da lista existente e o usuário pedir ou confirmar recalibração. Sem lista, o agente não deve presumir assinatura de Gemini/Copilot/Codex cloud nem conta em `Antigravity`/`Grok` ou ignorar `Claude Code`/`opencode`; pergunta ao usuário quais revisores estão disponíveis/preferidos e então roda o gate por destino.
 
 **Quatro eixos na seleção de revisores** (não confundir):
 
@@ -537,7 +549,7 @@ recibo). Preferência continua subordinada à política de papel e
 ao gate.
 
 Sem `preferred-reviewers.json`, o agente não deve recomendar composição padrão com Gemini,
-Copilot, Codex cloud, Antigravity ou qualquer externo só porque o backend foi detectado ou o gate devolveu
+Copilot, Codex cloud, Antigravity, Grok ou qualquer externo só porque o backend foi detectado ou o gate devolveu
 `allow`/`ask`. A pergunta correta é de calibração: quais ferramentas o usuário tem e quer usar.
 Quando houver contexto conversacional explícito (por exemplo, o usuário já disse que tem
 `Claude Code` e `opencode/Ollama Cloud`, ou que não tem Gemini), esse contexto prevalece sobre
@@ -552,7 +564,7 @@ ao usuário deve seguir este formato enxuto antes de qualquer envio:
 2. Declarar a classe do payload (`public` ou `kb-sensitive`).
 3. Perguntar: "Quais ferramentas/modelos você tem e quer usar como revisores?"
 4. Citar exemplos de ferramentas em linguagem humana (`Claude Code`, `opencode/Ollama Cloud`,
-   `Codex`, `Copilot`, `Gemini`, `Antigravity`, subagente nativo), mas **filtrar** qualquer ferramenta que o
+   `Codex`, `Copilot`, `Gemini`, `Antigravity`, `Grok`, subagente nativo), mas **filtrar** qualquer ferramenta que o
    usuário já tenha descartado na conversa corrente.
 5. Declarar que inventário detectado e veredito de autorização são diagnóstico, não preferência:
    o gate será rodado por destino depois da escolha.
@@ -630,7 +642,7 @@ parecer recorrente ou se ele confirmar explicitamente.
 
 O modo normal é o padrão e aceita o contexto próprio de cada harness sem exigir prova de ausência de memória. O agente pode oferecer o modo cego quando útil; sua ativação exige pedido ou concordância explícita do usuário. Sem escolha, segue em modo normal, sem pergunta obrigatória. Esta é a matriz normativa única para filtrar titulares e fallbacks antes da composição do painel e antes de pedir autorização para envio. As colunas de papel no painel, transporte do prompt e modo cego são eixos separados.
 
-Todas as versões locais abaixo foram lidas em 2026-10-24 com `--version` e ajuda do CLI, exceto OpenCode, revalidado em 2026-11-19. A medição da ajuda identifica opções observadas, mas não prova isolamento geral de memória/histórico.
+Todas as versões locais abaixo foram lidas em 2026-10-24 com `--version` e ajuda do CLI, exceto OpenCode, revalidado em 2026-11-19, e Grok, revalidado em 2026-12-11. A medição da ajuda identifica opções observadas, mas não prova isolamento geral de memória/histórico.
 
 | Backend | Papel no painel | Transporte do prompt | Despacho normal | Modo cego delegado nesta entrega | CLI local medido |
 |---|---|---|---|---|---|
@@ -640,8 +652,9 @@ Todas as versões locais abaixo foram lidas em 2026-10-24 com `--version` e ajud
 | GitHub Copilot CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `1.0.86`; `--enable-memory` não comprova isolamento por chamada |
 | Gemini CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `0.54.0`; ajuda mostra retomada/arquivo de sessão, sem rota cega documentada |
 | Antigravity CLI | semantic-only (`public-review`) | argv (limite ~30000 caracteres) | disponível somente para `public` | indisponível | `1.3.2`; modo somente leitura/scratch não comprova isolamento de memória |
+| Grok CLI | semantic-only (v1) | file-prompt (`--prompt-file`; sem teto argv) | disponível somente para `public` | indisponível | `2.0.15`; `--permission-mode plan` + `--tools Read,Grep,Glob`/scratch não comprovam isolamento de memória; `--sandbox` residual |
 
-`stdin`/`argv` descreve o transporte do adapter. `git-capable`/`semantic-only` descreve a execução que o revisor faz no painel pré-push. Uma sessão nova, modo `plan`, sandbox somente leitura, scratch ou flag de não persistência não equivalem por si sós a modo cego. Uma chamada delegada nova não recebe automaticamente o transcript do orquestrador nem pareceres anteriores; cada CLI ainda pode ter instruções ou memória próprias.
+`stdin`/`argv`/`file-prompt` descreve o transporte do adapter. `git-capable`/`semantic-only` descreve a execução que o revisor faz no painel pré-push. Uma sessão nova, modo `plan`, sandbox somente leitura, scratch ou flag de não persistência não equivalem por si sós a modo cego. Uma chamada delegada nova não recebe automaticamente o transcript do orquestrador nem pareceres anteriores; cada CLI ainda pode ter instruções ou memória próprias.
 
 ### Harness de disparo do painel (`Invoke-LlmDelegatePanelDispatch.ps1`)
 
@@ -671,13 +684,13 @@ Cada registro inclui `blindReviewRequested` (booleano) e `blindReviewReceiptVeri
 
 O fallback filho recebe o switch por um único token `-BlindReview`; registros de fallback explícito, falha sintética do dispatcher filho e fallbacks pulados preservam `blindReviewRequested`, sem converter recibo desconhecido para `false`. O resumo continua com `SchemaVersion=3`; os dois campos são aditivos.
 
-- **Modelo efetivo:** opencode = `invokeArgs.model` ou o `targetModelKey` de **entrada** (o resolvedor opencode exige `-Model`; o gate recebe o mesmo valor); codex = `invokeArgs.model` ou, se ausente, gate **sem** `-Model` → último segmento do `targetModelKey` retornado; claude-code/copilot/gemini/antigravity = `invokeArgs.model` **obrigatório** (ausente → `state=error` fail-closed). `targetModelKey` nulo onde exigido (opencode/codex) → `state=error`. Antigravity é adicionalmente fixado em `public-review`; depois do gate, um `allow` para `kb-sensitive` termina antes do adapter em `unavailable` + `refusedSensitivity`.
-- **Esforço de raciocínio:** o campo top-level `reasoningEffort` do revisor (`unset|low|medium|high|xhigh`, o mesmo do schema 3 da lista preferida) é repassado ao CLI só onde ele expõe o parâmetro: claude-code → `--effort`; codex → `-c model_reasoning_effort=<nível>` (sobrepõe o `config.toml`); opencode → `--model provider/model#variant`, **só** quando o catálogo do opencode declara essa variante para o modelo (`Get-OpenCodeModelVariantNames`); nunca `--variant`. Cada registro traz `effortRequested`, `effortApplied` (`unset`, `applied`, `unsupported` — copilot/gemini/antigravity ou catálogo ilegível —, `notDeclaredByModel` ou `notDispatched` — pedido que não chegou ao adapter) e `effortDetail`. Valor fora do enum → `state=error` fail-closed, sem despacho. Subagente nativo não tem parâmetro de esforço (fora do harness). Medido em 2026-09-28: os modelos `commandcode/*` e `opencode/big-pickle` declaram `variants` vazio, logo `notDeclaredByModel`.
+- **Modelo efetivo:** opencode = `invokeArgs.model` ou o `targetModelKey` de **entrada** (o resolvedor opencode exige `-Model`; o gate recebe o mesmo valor); codex = `invokeArgs.model` ou, se ausente, gate **sem** `-Model` → último segmento do `targetModelKey` retornado; claude-code/copilot/gemini/antigravity/grok = `invokeArgs.model` **obrigatório** (ausente → `state=error` fail-closed). `targetModelKey` nulo onde exigido (opencode/codex) → `state=error`. Antigravity é adicionalmente fixado em `public-review`; o grok recusa `auto`/`default`/vazio **antes do gate** (`D2painel`) e retira o prefixo `grok/` antes do `--model`. Em Antigravity e grok, depois do gate, um `allow` para `kb-sensitive` termina antes do adapter em `unavailable` + `refusedSensitivity`. **Assimetria D2fam+ (só grok):** `family` explícita divergente da resolvida pelo D2map é recusada **antes do gate**, no titular e no fallback, com `state=error`, `reason=family-divergent`, `attempts=0`, `dispatchAttempted=false`, `countsForDiversity=false`; `resolved=$null` + qualquer família explícita conta como divergente, e o ledger grava a resolvida/`$null`, não a explícita rejeitada. O contrato `family` dos outros backends não muda.
+- **Esforço de raciocínio:** o campo top-level `reasoningEffort` do revisor (`unset|low|medium|high|xhigh`, o mesmo do schema 3 da lista preferida) é repassado ao CLI só onde ele expõe o parâmetro: claude-code → `--effort`; codex → `-c model_reasoning_effort=<nível>` (sobrepõe o `config.toml`); opencode → `--model provider/model#variant`, **só** quando o catálogo do opencode declara essa variante para o modelo (`Get-OpenCodeModelVariantNames`); nunca `--variant`. Cada registro traz `effortRequested`, `effortApplied` (`unset`, `applied`, `unsupported` — copilot/gemini/antigravity/grok ou catálogo ilegível —, `notDeclaredByModel` ou `notDispatched` — pedido que não chegou ao adapter) e `effortDetail`. Valor fora do enum → `state=error` fail-closed, sem despacho. Subagente nativo não tem parâmetro de esforço (fora do harness). Medido em 2026-09-28: os modelos `commandcode/*` e `opencode/big-pickle` declaram `variants` vazio, logo `notDeclaredByModel`.
 - **`responded` é MECÂNICO** (texto não-vazio), **não** «parecer válido»: o harness não inspeciona o conteúdo. A reclassificação `responded`→`noResponse` (revisor off-task **ou on-task raquítico**) é **post-hoc do orquestrador** antes do closeout (`15-revisao-por-pares.md`, `## Recibo e livro-razão`) — um off-task **ou parecer raquítico** não soma para o piso.
-- **Contenção = trava fail-closed PER-BACKEND (Posição B, decisão de segurança):** as chaves de contenção do backend que as aceita — claude-code `{permissionMode,tools,maxTurns}` (`maxTurns` é **chave morta** desde 2026-07-25), opencode `{agent}`, gemini `{approvalMode != plan}`, antigravity `{mode,agent,approvalMode,profile,cd,scratchPath,simulateCleanupFailure,receiptPath,antigravityExe,message,messagePath}` — são **recusadas** (`securityBlockedArgs`) e **não** repassadas ao adapter. O mesmo vale, no Claude Code de painel, para chaves internas do adapter assíncrono. O dispatcher injeta por conta própria `Profile=public-review` e `ReceiptPath`; o chamador não pode sobrescrever postura, cwd, seams de teste, executável ou prompt. O despacho segue com os **defaults do adapter** (não «sandbox garantido»): no Claude Code isso é `plan` + `Bash,Read,Glob,Grep` — Bash≠sandbox RO; allowlist de forma da máquina/projeto pode permitir mutação. **No opencode**, o default continua least-privilege (`reviewer-ro`); como o painel bloqueia `{agent}`, o revisor opencode **sempre** cai no `reviewer-ro`. `approvalMode=plan` (gemini) → `droppedArgs` silencioso; codex/copilot não têm parâmetro de contenção. Governança de `$ContentionKeys`: o conjunto deriva da inspeção de `--help` da versão instalada e de aliases/equivalências de flags; qualquer evolução exige mapeamento explícito no topo do dispatcher e cobertura no self-test.
+- **Contenção = trava fail-closed PER-BACKEND (Posição B, decisão de segurança):** as chaves de contenção do backend que as aceita — claude-code `{permissionMode,tools,maxTurns}` (`maxTurns` é **chave morta** desde 2026-07-25), opencode `{agent}`, gemini `{approvalMode != plan}`, antigravity `{mode,agent,approvalMode,profile,cd,scratchPath,simulateCleanupFailure,receiptPath,antigravityExe,message,messagePath}`, grok `{cd,tools,permissionmode,mode,yolo,bypass,message,messagepath,grokexe}` — são **recusadas** (`securityBlockedArgs`) e **não** repassadas ao adapter. O mesmo vale, no Claude Code de painel, para chaves internas do adapter assíncrono. O dispatcher injeta por conta própria `Profile=public-review` e `ReceiptPath`; o chamador não pode sobrescrever postura, cwd, seams de teste, executável ou prompt. No grok, o único override de executável é o `-GrokExe` do teste/`BackendExeMap` do dispatcher — **nunca** `invokeArgs.grokexe`. O despacho segue com os **defaults do adapter** (não «sandbox garantido»): no Claude Code isso é `plan` + `Bash,Read,Glob,Grep` — Bash≠sandbox RO; allowlist de forma da máquina/projeto pode permitir mutação. **No opencode**, o default continua least-privilege (`reviewer-ro`); como o painel bloqueia `{agent}`, o revisor opencode **sempre** cai no `reviewer-ro`. `approvalMode=plan` (gemini) → `droppedArgs` silencioso; codex/copilot não têm parâmetro de contenção. Governança de `$ContentionKeys`: o conjunto deriva da inspeção de `--help` da versão instalada e de aliases/equivalências de flags; qualquer evolução exige mapeamento explícito no topo do dispatcher e cobertura no self-test.
 - **Claude Code no painel:** o backend não usa o adapter síncrono; usa `Invoke-ClaudeCodeAsync.ps1`, que lê `stream-json`, grava sidecar técnico atômico (`claude-code-async-sidecar`, `SchemaVersion=1`) e só envia ao stdout o texto final aceito quando `resultAccepted=true`. O aceite exige texto não vazio e evento terminal `type=result`, `subtype=success`, `is_error=false`; texto parcial seguido de timeout, encerramento sem terminal válido ou falha de limpeza sensível vira `failureAfterText`/erro, sem stdout aceito. O dispatcher valida o sidecar antes de projetar estados: `completed+true→responded`, `completed+false→error`, `timeout→timeout`, `quota→quota`, `unavailable→unavailable`, `internalError→error`; `cancelled` é inesperado e vira `error`. `panel-summary.json` é `SchemaVersion=3` em sucesso e falhas estruturadas, enquanto `manifest.json` e o preparador mantêm seus schemas próprios. Em `kb-sensitive`, texto bruto parcial não persiste; hashes de stream/stderr são omitidos e o único texto bruto aceito é o `.verdict.txt`.
 - **Registro do ledger / defesa de leak nativo:** cada registro de revisor no `panel-summary` / ledger traz `ledgerIndex`, `entryIndex`, `suppressedFallbackChain` e `dispatchChannel` (canal de despacho efetivo). O harness **não** injeta subagente nativo; se `backend=orchestrator-native` vazar no `ReviewersJson` do dispatcher, o registro fecha fail-closed com `state=error`, `reason=orchestrator-native-leaked-to-dispatch` e, se houver cadeia, `fallbackSuppressedReason=primary-native-leaked` (sem despachar adapter CLI). O spawn nativo continua sendo do **orquestrador**, fora deste harness.
-- **Fontes de `unavailable`:** opencode em `kb-sensitive` → `unavailable`; no Antigravity `public-review`, somente um `allow` do gate para `kb-sensitive` é convertido antes do adapter em `unavailable` + `refusedSensitivity` (`ask`/`deny` permanecem estados do gate). `cliMissing`, `inputTooLarge` e `unsafeWorkspace` do perfil Antigravity também projetam `unavailable`; `unauthenticated`, `invalidOutput`, `processFailure` e limpeza `failed` projetam `error`; timeout mantém `timeout`. **Precedência:** a classificação de estado por sentinela específica (cota/timeout) **vence** a `reason` genérica do recibo quando divergem. Com o adapter Antigravity `public-review` tipando cota (`Reason=quota`), state e reason alinham e o campo fica limpo (`quota`). Quando ainda divergem (ex.: residual de timeout do adapter vs `state=quota` do dispatcher pelo texto do BLOCK — o dispatcher é mais permissivo, `quota` sem `\b`), a composição `quota; adapterReason=...` preserva as duas leituras. `cleanupIncomplete` pode ficar como diagnóstico num `responded` quando a limpeza é apenas `degraded`. No Claude Code, a recusa heurística `workspace-not-trusted` projeta `unavailable`. O adapter opencode não tem `-Cd`; codex/claude-code/gemini/copilot recebem `-Cd` por precedência. Antigravity deixou de receber `-Cd`: o perfil cria scratch próprio e registra `cliVersion`, keyring não isolado e limpeza no recibo.
+- **Fontes de `unavailable`:** opencode em `kb-sensitive` → `unavailable`; no Antigravity `public-review` e no grok v1, somente um `allow` do gate para `kb-sensitive` é convertido antes do adapter em `unavailable` + `refusedSensitivity` (`ask`/`deny` permanecem estados do gate). `cliMissing`, `inputTooLarge` e `unsafeWorkspace` do perfil Antigravity também projetam `unavailable`; `unauthenticated`, `invalidOutput`, `processFailure` e limpeza `failed` projetam `error`; timeout mantém `timeout`. **Precedência:** a classificação de estado por sentinela específica (cota/timeout) **vence** a `reason` genérica do recibo quando divergem. Com o adapter Antigravity `public-review` tipando cota (`Reason=quota`), state e reason alinham e o campo fica limpo (`quota`). Quando ainda divergem (ex.: residual de timeout do adapter vs `state=quota` do dispatcher pelo texto do BLOCK — o dispatcher é mais permissivo, `quota` sem `\b`), a composição `quota; adapterReason=...` preserva as duas leituras. `cleanupIncomplete` pode ficar como diagnóstico num `responded` quando a limpeza é apenas `degraded`. No Claude Code, a recusa heurística `workspace-not-trusted` projeta `unavailable`. O adapter opencode não tem `-Cd`; codex/claude-code/gemini/copilot recebem `-Cd` por precedência. Antigravity deixou de receber `-Cd`: o perfil cria scratch próprio e registra `cliVersion`, keyring não isolado e limpeza no recibo. O grok também não recebe `-Cd`: cria scratch próprio, limpa o prompt-file em `finally` e não isola keyring/sessão global.
 - **Fallback de curadoria v2:** depois da rodada dos titulares, o harness ativa `fallbackChain` em ordem para falha técnica/indisponibilidade emitida pelo dispatcher (`quota`, `timeout`, `error`, `unavailable`). Sinais explícitos de falta de saldo/cota/limite (`402`, `429`, `Payment Required`, `insufficient coding plan balance`, `quota`, `rate limit`, `resource_exhausted`, `credits`/`balance`/`saldo` + `exhausted`, `too many requests`, `weekly usage limit`, `limite de uso`, `sem quota`, `saldo insuficiente`) viram `quota`; **`exhausted` sozinho não conta** — erro genérico de rede ou contexto (`retries exhausted`, `connection pool exhausted`, `context window exhausted`) é `error`, para não mandar o operador esperar reset de ciclo por falha que não é de cota (caso negativo travado em `Test-InvokeLlmDelegatePanelDispatchSelfTest.ps1`); a recusa canônica `workspace-not-trusted` vira `unavailable`. No Claude Code, o circuito durável de cota bloqueia antes de spawn/prompt por chave-base (não por `rateLimitType`) e varre variantes da chave; `state-json-invalid` é evidência por variante e não é apagado automaticamente. Bloqueio pré-spawn/prompt suprime fallback automático sem regra explícita (`fallbackSuppressedReason=pre-dispatch-block-not-fallback-safe`). Sucesso do titular gera `skippedAfterSuccess`; `gateAsk`, `gateDeny` e bloqueio de validação pré-despacho geram `skippedByPolicy`. Fallback respondido herda a regra de parecer utilizável do orquestrador e pode contar diversidade; skips e `notAttempted` sempre têm `countsForDiversity=false`. `noResponse` fica reservado à reclassificação pós-hoc do orquestrador quando houve texto sem parecer utilizável; não é gatilho primário do dispatcher.
 - **Recibo humano de `quota`:** o estado `quota` é **categoria operacional**, não diagnóstico de
   periodicidade. No recibo final, escrever "bateu limite de uso" ou "retornou limite de uso" e
@@ -707,16 +720,16 @@ A allowlist do harness (Claude Code, Codex, OpenCode, Cursor) casa comandos **at
 
 **Síncrono vs assíncrono (parâmetros próprios do adapter):**
 
-- Síncrono `Invoke-*`: `-MessagePath <arquivo> [-Model <m>] [-TimeoutSec <s>]`; o `Invoke-Codex.ps1` também aceita `-BlindReview`.
-- Assíncrono `Start-*Job` (os existentes: opencode, Codex, Claude Code — Gemini/Copilot/Antigravity **não** têm job): `-MessagePath <arquivo> [-Model <m>] [-NoWatcher] [-TempDir <dir>] [-KeepDays <n>]` — `-TimeoutSec` **não** se aplica aos jobs. Só o **opencode** tem timeout de observador opt-in: `-WatchTimeoutSec` (default 0) em `Start-OpenCodeJob`/`Watch-OpenCodeJob`; Codex e Claude Code **não** têm esse parâmetro. A regra `-MessagePath`/atômico vale igual para os dois.
+- Síncrono `Invoke-*`: `-MessagePath <arquivo> [-Model <m>] [-TimeoutSec <s>]`; o `Invoke-Codex.ps1` também aceita `-BlindReview`. **Exceção:** no `Invoke-Grok.ps1` o `-Model` é **obrigatório** (sem default) e o prefixo `grok/` é retirado antes do `--model`; nos demais adapters `[-Model <m>]` é opcional.
+- Assíncrono `Start-*Job` (os existentes: opencode, Codex, Claude Code — Gemini/Copilot/Antigravity/Grok **não** têm job): `-MessagePath <arquivo> [-Model <m>] [-NoWatcher] [-TempDir <dir>] [-KeepDays <n>]` — `-TimeoutSec` **não** se aplica aos jobs. Só o **opencode** tem timeout de observador opt-in: `-WatchTimeoutSec` (default 0) em `Start-OpenCodeJob`/`Watch-OpenCodeJob`; Codex e Claude Code **não** têm esse parâmetro. A regra `-MessagePath`/atômico vale igual para os dois.
 
 **Arquivo de `-MessagePath`:** preferir caminho **sem espaços**, sob o `Temp` do usuário (`%LOCALAPPDATA%\Temp`, já allowlistado para escrita) — fecha o ciclo escrita+leitura sem prompt; se o caminho exigir aspas, um **único** par e nada de prompt inline.
 
 **Modo normal e modo cego opcional:** a rotina e o painel usam o modo normal por padrão. O pedido simples `execute a rotina pre push, sem push` continua restrito ao harness atual e não autoriza chamar este adapter como revisor adicional. A chamada cega Codex pode ser oferecida quando útil; após pedido ou concordância explícita, use `-BlindReview` e payload `public`; no painel, o dispatcher propaga o switch e valida o recibo, e o processo filho não dispara outro `-BlindReview`. Pela forma Bash canônica, com `cwd` na raiz do repositório: `pwsh -NoProfile -File scripts/Invoke-Codex.ps1 -MessagePath <arquivo> -BlindReview -RetentionMode public`. O adapter recusa `-BlindReview` com `-RetentionMode kb-sensitive` antes de ler o prompt. O recibo comprova os controles solicitados ao CLI, não ausência de memória do próprio ambiente nem contexto visto pelo orquestrador. Em modo normal não declarar cegueira verificada/não verificada nem bloquear aptidão por falta desse recibo.
 
-**`-Cd` (quando o adapter suportar):** Codex, Claude Code, Copilot e Gemini aceitam `-Cd`; **opencode NÃO tem** `-Cd`. Antigravity `public-review` preserva o parâmetro apenas para recusá-lo: sempre cria scratch próprio, e o dispatcher não passa cwd. Quando suportado, omitir `-Cd` se o `cwd` já é a raiz; preferir `workdir` da ferramenta; **nunca** `-Cd` como segundo segmento entre aspas (caso real de 2026-06-21 abaixo).
+**`-Cd` (quando o adapter suportar):** Codex, Claude Code, Copilot e Gemini aceitam `-Cd`; **opencode NÃO tem** `-Cd`. Antigravity `public-review` preserva o parâmetro apenas para recusá-lo: sempre cria scratch próprio, e o dispatcher não passa cwd. O grok v1 **não expõe** `-Cd` (hard-blocked no dispatcher) e cria scratch próprio. Quando suportado, omitir `-Cd` se o `cwd` já é a raiz; preferir `workdir` da ferramenta; **nunca** `-Cd` como segundo segmento entre aspas (caso real de 2026-06-21 abaixo).
 
-**Ressalva ~32KB (cross-reference):** `-MessagePath` elimina a substituição de comando inline (`(Get-Content)` / `"$(cat ...)"`) **no chamador** em **todos** os adapters; mas só os **stdin-based** (Codex, opencode, Claude Code) também movem o prompt para **fora** do `argv` (escapam do teto). Nos **argument-based** (Gemini/Copilot/Antigravity) o adapter lê o arquivo e repassa o prompt no `argv` interno — o teto ~32KB permanece, com o guard fail-closed de 30000 chars ativo. `-MessagePath` não levanta o teto nesses três. Ver a seção de limite no `SKILL.md` para detalhe.
+**Ressalva ~32KB (cross-reference):** `-MessagePath` elimina a substituição de comando inline (`(Get-Content)` / `"$(cat ...)"`) **no chamador** em **todos** os adapters; mas só os **stdin-based** (Codex, opencode, Claude Code) e o **file-prompt** (Grok) movem o prompt para **fora** do `argv` (escapam do teto). Nos **argument-based** (Gemini/Copilot/Antigravity) o adapter lê o arquivo e repassa o prompt no `argv` interno — o teto ~32KB permanece, com o guard fail-closed de 30000 chars ativo. `-MessagePath` não levanta o teto nesses três. Ver a seção de limite no `SKILL.md` para detalhe.
 
 **O caso real que motivou o item:** em 2026-06-21, `Invoke-Codex.ps1` foi chamado como:
 ```powershell
@@ -740,7 +753,7 @@ auditáveis, como "o XML observado tem `AUTONUMBER=True`", "há N usos encontrad
 do plano é que a descrição curta deva comunicar X". O revisor recebe o manuscrito para confirmar
 ou refutar, não para ratificar conclusão já embalada como verdade.
 
-**Blinde o papel do revisor.** O prompt vai a backends **agênticos** (opencode, Codex, Claude Code, Copilot, Gemini, Antigravity)
+**Blinde o papel do revisor.** O prompt vai a backends **agênticos** (opencode, Codex, Claude Code, Copilot, Gemini, Antigravity, Grok)
 que podem ler o manuscrito como ordem para **executar** o plano ou **conduzir eles mesmos** uma
 revisão por pares — risco agudo quando o manuscrito é autorreferente (a própria metodologia).
 Instrua de forma imperativa que o destinatário é **um revisor**: deve **emitir o próprio parecer**
@@ -762,7 +775,7 @@ registra-se como `noResponse`, nunca `responded`.
 3a. Em **revisão por pares**, antes de escolher backends, resolver a lista preferida com `Resolve-LlmDelegatePreferredReviewers.ps1 -Orchestrator <harness>`.
     Se não houver lista (`hasPreferences=false`), perguntar ao usuário quais ferramentas/modelos
     ele tem disponíveis ou prefere (`Claude Code`, `opencode/Ollama Cloud`, `Codex`, `Copilot`,
-    `Gemini`, `Antigravity`, subagente nativo). A pergunta é de preferência e assinatura/login, não de
+    `Gemini`, `Antigravity`, `Grok`, subagente nativo). A pergunta é de preferência e assinatura/login, não de
     inventário: não substituir por enumeração técnica de providers nem por menu de tudo que está
     instalado. Backend detectado sem preferência deve ser apresentado como "detectado; confirme se
     quer usar"; não sugerir composição padrão com externo sem preferência confirmada. Seguir o
@@ -785,7 +798,7 @@ registra-se como `noResponse`, nunca `responded`.
     A transição só acontece por **nova invocação** do closeout com o novo `-VNextState`; o `vNextState`
     entra no recibo mínimo (ver [`15-revisao-por-pares.md`](../15-revisao-por-pares.md)).
 4. Escolher o backend e o modelo. Rodar `Resolve-LlmDelegateAuthorization.ps1` com modelo +
-   sensibilidade + `-Backend opencode|codex|claude-code|copilot|gemini|antigravity|orchestrator-native` (em pasta paralela, passar
+   sensibilidade + `-Backend opencode|codex|claude-code|copilot|gemini|antigravity|grok|orchestrator-native` (em pasta paralela, passar
    `-ParallelKbRoot <raiz>` para descobrir a política pelo nome canônico com fallback ao legado, ou
    `-PolicyPath` para um caminho explícito; com `policyNameStatus` `legacy`/`both`, avisar o usuário
    que o nome legado está em uso e oferecer renomear).
@@ -797,7 +810,8 @@ registra-se como `noResponse`, nunca `responded`.
 5. Invocar o adapter do backend escolhido: opencode (`Invoke-OpenCode.ps1` / `Start-OpenCodeJob.ps1`),
    codex (`Invoke-Codex.ps1` / `Start-CodexJob.ps1`), Claude Code (`Invoke-ClaudeCode.ps1`,
    `Invoke-ClaudeCodeAsync.ps1` no painel, ou `Start-ClaudeCodeJob.ps1`), Copilot
-   (`Invoke-Copilot.ps1`), Gemini (`Invoke-Gemini.ps1`) ou Antigravity (`Invoke-Antigravity.ps1`) —
+   (`Invoke-Copilot.ps1`), Gemini (`Invoke-Gemini.ps1`), Antigravity (`Invoke-Antigravity.ps1`) ou
+   Grok (`Invoke-Grok.ps1`) —
    síncrono (curto), adapter tipado do painel quando aplicável, ou assíncrono longo quando o
    backend tiver job.
 6. **Validar a saída** com o agente forte antes de usá-la. Não confiar em timestamps/fatos
@@ -881,7 +895,8 @@ continua de pé; o que caducou foi a formulação absoluta «nenhum tem sinal de
 **varredura confirmatória** (inspeção
 **estática do código-fonte** dos adapters em 2026-06-20 — contrato de extração, **não** teste de
 truncamento ao vivo) mostrou: **Codex** (`output-last-message`, arquivo dedicado), **Claude Code**
-(stdout final), **Gemini** (`$json.response`) e **Antigravity** (`$json.response`) entregam a **mensagem final canônica** por **campo
+(stdout final), **Gemini** (`$json.response`), **Antigravity** (`$json.response`) e **Grok**
+(`$json.result`) entregam a **mensagem final canônica** por **campo
 terminal nomeado**; **Copilot** isola a final por **last-wins de stream** (último `assistant.message`
 vence) + `result.exitCode`, mecanismo **diferente** mas com a mesma proteção prática. Critério
 positivo: o adapter entrega a mensagem final canônica, **não** o stream/preâmbulo. **Resultado:**
@@ -892,11 +907,11 @@ truncamento nos adapters stdin/JSONL), o **risco residual do last-wins do Copilo
 reescrever a resposta e a "última" `assistant.message` não for a final canônica) e um **plano de
 teste empírico** ficam registrados em `999-ideias-pendentes.md` como frente futura.
 
-## LIMITE CONHECIDO — ANTI-HANG DE STDIN HEADLESS (DOIS REGIMES)
+## LIMITE CONHECIDO — ANTI-HANG DE STDIN HEADLESS (TRÊS REGIMES)
 
 Chamado de uma **shell headless sem TTY** (a ferramenta Bash/PowerShell de um agente), um CLI
 agêntico **trava** lendo o stdin herdado (um pipe aberto que nunca dá EOF): medido — o opencode
-pendurava por minutos. Todos os adapters dão **EOF** ao CLI, por um de dois regimes:
+pendurava por minutos. Todos os adapters dão **EOF** ao CLI, por um de três regimes:
 
 - **stdin-based** (`Invoke-OpenCode`/`Start-OpenCodeJob`, `Invoke-Codex`/`Start-CodexJob`,
   `Invoke-ClaudeCode`/`Start-ClaudeCodeJob`): entregam o prompt **por stdin** via
@@ -908,6 +923,9 @@ pendurava por minutos. Todos os adapters dão **EOF** ao CLI, por um de dois reg
   **fecham o stdin** no runner com `$null | & ([string]$req.exe) @args` (`$null` = EOF puro, sem
   bytes, **não** `'' |`, que mandaria uma linha vazia antes do EOF). O runner é invocado por
   `pwsh -File` (que **não** lê stdin); migrar para `pwsh -Command` reintroduziria o hang.
+- **file-prompt** (`Invoke-Grok`): grava o prompt em arquivo UTF-8 sem BOM e o entrega por
+  `--prompt-file` nativo; o prompt fica **fora do argv** e **não** é rejogado no stdin, então não
+  há teto ~32KB. O runner ainda **fecha** o stdin com `$null | & ...` para não herdar pipe sem EOF.
 
 - **Ressalva de evolução**: para os **argument-based**, se o CLI ganhar um modo `--stdin`/pipe de
   entrada, o stdin fechado quebraria **silenciosamente**; os self-tests de contrato de flags
@@ -915,12 +933,15 @@ pendurava por minutos. Todos os adapters dão **EOF** ao CLI, por um de dois reg
   revisar quando ocorrer. Para os **stdin-based**, a dependência inversa: se o CLI deixar de aceitar
   o prompt por stdin (ex.: voltar a exigir o posicional), o adapter precisaria retornar ao argv —
   vigiar no upgrade do opencode (a forma `run` sem posicional + stdin está fixada no comentário do
-  adapter).
+  adapter). Para o **file-prompt**, se o CLI parar de anunciar `--prompt-file`, o contrato de
+  descoberta do `GrokCliSupport.ps1` falha antes da chamada (a flag está nas 8 exigidas).
 - **Guard**: `scripts/Test-LlmDelegateStdinHandlingSelfTest.ps1` (sentinela `OK: Test-LlmDelegateStdinHandlingSelfTest.ps1`)
   prova o EOF (fake-exe que bloqueia em stdin aberto e sai 7 ao receber EOF), trava a regressão
   estaticamente (stdin-based usam `-RedirectStandardInput` e **não** fecham com `$null | &`;
-  argument-based fecham com `$null | &`) e prova o opencode stdin-based com prompt > 32KB via
-  fake-exe injetado (`-OpenCodeExe`).
+  argument-based fecham com `$null | &`; file-prompt usa `--prompt-file` e também fecha o stdin,
+  sem rejogar o prompt no argv/stdin) e prova o opencode stdin-based com prompt > 32KB via
+  fake-exe injetado (`-OpenCodeExe`). O comportamento file-prompt do grok tem prova dedicada em
+  `Test-GrokInvokeSelfTest.ps1` (fake-exe, sem rede).
 - **Sondas `--version`/`--help`** dos `*CliSupport`: medidas em headless (não leem stdin, **não
   penduram**), portanto **não** alteradas.
 
@@ -957,6 +978,9 @@ is redirected`. Pela ferramenta Bash (stdout = pipe) funcionava.
   não pelo argv — sem o limite. Use `-MessagePath <arquivo>` (ou `-Message`): além de evitar o limite,
   dispensa `"$(cat ...)"`/`(Get-Content)` na linha de comando do chamador (sem substituição de comando
   = sem prompt de autorização desnecessário no harness).
+- **file-prompt** (`Invoke-Grok`): o prompt vai num **arquivo** entregue por `--prompt-file`, fora do
+  argv e fora do stdin — sem o teto ~32KB e **sem** o guard de 30000 chars dos argument-based. O
+  conteúdo é gravado em UTF-8 sem BOM no scratch do adapter e apagado em `finally`.
 
 ## LIMITE CONHECIDO — COTA/LIMITE DE USO DO PROVIDER (HTTP 429) PARECE TIMEOUT
 
@@ -968,7 +992,7 @@ gravado **apenas no log próprio** do opencode (`~/.local/share/opencode/log/<ts
 - **`Invoke-OpenCode.ps1` diagnostica isso:** nos caminhos terminais (timeout, exit≠0, erro de stream, veredito esgotado), `Resolve-OpenCodeProviderLimitHit` (em `OpenCodeStreamSupport.ps1`; o wrapper `Get-OpenCodeUsageLimitError` lê só o log) classifica **limite de uso** vs **limite de taxa** a partir do stream, stderr e log na janela T0 (UTC). A evidência de cota pode estar **só no log**. O throw usa `Format-OpenCodeLimitBlock` (texto fixo com `limite de uso` ou `rate limit` / `too many requests`). Resposta `ok` **não** eleva rejeição se restar 429 no log. `-Raw` não classifica limite em exit≠0 / stream / veredito esgotado; no **timeout** classifica igual ao caminho sem `-Raw`. Self-test `Test-OpenCodeUsageLimitDetectionSelfTest.ps1` (token `OK: Test-OpenCodeUsageLimitDetectionSelfTest.ps1`). Guard dos terminais síncronos: `Test-OpenCodeInvokeLimitSelfTest.ps1` (token `OK: Test-OpenCodeInvokeLimitSelfTest.ps1`).
 - **Jobs com watcher** (`Watch-OpenCodeJob.ps1`, inclusive anexado depois de `-NoWatcher`): a mesma classificação promove `result.json` v2 com `limite-uso` / `limite-taxa` (reasons `provider-usage-limit` / `provider-rate-limit`) ou timeout do observador (`opencode-watch-timeout`, `-WatchTimeoutSec` default 0). `-NoWatcher` sozinho **não** detecta nem promove result. `-WatchTimeoutSec > 0` é incompatível com `-NoWatcher`. Anexação manual: passar `-ExpectedStartTimeUtc` (ISO-Z do StartTime do runner) para o kill por identidade; o `Start-OpenCodeJob` já injeta esse valor. Exit **20** = este run promoveu result; **21** = recusa de clobber (`result.json` já existia); aceite feliz continua `watcherExitCode=0`. Guard: `Test-OpenCodeWatchJobLimitSelfTest.ps1` (token `OK: Test-OpenCodeWatchJobLimitSelfTest.ps1`; cobre clobber/timeout não verificável, `limite-uso` via stderr do job e kill com identidade verificada).
 - **Painel síncrono:** rate e usage no throw do Invoke continuam caindo no circuito `quota` do dispatcher (`$quotaFailurePattern` **intocado**). Jobs **não** passam por esse circuito.
-- <!-- backend-parity: ignore --> **Não adianta redisparar nem aumentar o timeout** no caso de **uso/cota** — só reseta no ciclo de uso (semanal no ollama-cloud) ou com upgrade/extra usage. Limite de **taxa** é fenômeno curto (não re-tentar imediatamente). Fatias já entregues além do opencode: Claude Code, Codex e **Antigravity `public-review`** (Reason tipado `quota`/`unauthenticated` no adapter). Restam `Invoke-Gemini` e `Invoke-Copilot` — `999-ideias-pendentes.md`.
+- <!-- backend-parity: ignore --> **Não adianta redisparar nem aumentar o timeout** no caso de **uso/cota** — só reseta no ciclo de uso (semanal no ollama-cloud) ou com upgrade/extra usage. Limite de **taxa** é fenômeno curto (não re-tentar imediatamente). Fatias já entregues além do opencode: Claude Code, Codex e **Antigravity `public-review`** (Reason tipado `quota`/`unauthenticated` no adapter); o **Grok** classifica `quota`/`unauthenticated` no support e preserva o marcador no texto do `BLOCK`, sem estado estruturado. Restam `Invoke-Gemini` e `Invoke-Copilot` — `999-ideias-pendentes.md`.
 
 ## OPENCODE — REVISOR LEAST-PRIVILEGE "SEM EXECUÇÃO/ESCRITA" (ATIVO)
 
@@ -1157,14 +1181,15 @@ payload para Anthropic (`anthropic/claude-opus-4-8`) e, portanto, é externo. Co
 - Os adapters `Invoke-ClaudeCode.ps1`, `Invoke-ClaudeCodeAsync.ps1` e `Start-ClaudeCodeJob.ps1` bloqueiam
   `PermissionMode=bypassPermissions`; esse modo não faz parte da delegação XPZ.
 
-## LIMITE CONHECIDO — COPILOT CLI, GEMINI CLI E ANTIGRAVITY CLI TAMBÉM SÃO AGÊNTICOS EXTERNOS
+## LIMITE CONHECIDO — COPILOT CLI, GEMINI CLI, ANTIGRAVITY CLI E GROK CLI TAMBÉM SÃO AGÊNTICOS EXTERNOS
 
-O `copilot -p`, o `gemini -p` e o `agy -p` são CLIs agênticas, não backends one-shot puros. Mesmo em
+O `copilot -p`, o `gemini -p`, o `agy -p` e o `grok` são CLIs agênticas, não backends one-shot puros. Mesmo em
 consulta curta, podem carregar contexto próprio e são serviços externos: Copilot casa
-`github-copilot/*`; Gemini casa `google/*`; Antigravity casa `antigravity/*`. Consequências:
+`github-copilot/*`; Gemini casa `google/*`; Antigravity casa `antigravity/*`; Grok casa
+`grok/*` (gateway login cursor.com ou `XAI_API_KEY`). Consequências:
 
 - O gate de confidencialidade continua obrigatório. Copilot/Gemini seguem o veredito por destino;
-  Antigravity `public-review` é adicionalmente público-only e recusa `kb-sensitive` antes do adapter.
+  Antigravity `public-review` e Grok v1 são adicionalmente público-only e recusam `kb-sensitive` antes do adapter.
 - Para Copilot, o adapter usa `--no-custom-instructions`, `--disable-builtin-mcps` e
   `--available-tools=`; o teste local comprovou resposta com `tools_updated` sem ferramentas
   executadas e `filesModified=[]`.
@@ -1175,7 +1200,12 @@ consulta curta, podem carregar contexto próprio e são serviços externos: Copi
   redirecionado não isola o keyring global nem constitui sandbox; `kb-sensitive` é recusado no
   dispatcher antes do adapter. Os self-tests usam fake-exe; o smoke real promovido em `agy 1.1.19`
   respondeu em scratch limpo, que foi removido sem descendentes vivos.
-- Nenhum dos três substitui o backend one-shot futuro (`llm`/`mods`/equivalente) para o caso
+- Para Grok, o adapter usa `--permission-mode plan`, `--tools Read,Grep,Glob`, `--no-subagents`,
+  `--disable-web-search` e `--verbatim`; o prompt vai por `--prompt-file` (fora do argv) e o stdin
+  é fechado. É sempre público/semantic-only na v1, sem `-Cd`, com scratch próprio; `kb-sensitive` é
+  recusado no dispatcher antes do adapter. `--sandbox` fica residual e o keyring/sessão global não
+  são isolados.
+- Nenhum dos quatro substitui o backend one-shot futuro (`llm`/`mods`/equivalente) para o caso
   em que é essencial enviar só o prompt sem camada agêntica.
 
 ## LIMITE CONHECIDO — `opencode run` FALHA EM CWD DE GIT WORKTREE (WINDOWS)
@@ -1196,6 +1226,7 @@ direto falha igual) e estado travado (reiniciar a máquina **não** resolve; tro
 worktree, e o harness fixa o cwd no worktree. Logo, despachar revisores **opencode** do cwd do
 worktree **falha em silêncio**. Codex/Claude Code/Copilot/Gemini têm `-Cd` próprio e não dependem
 disto; Antigravity `public-review` também não depende, mas por criar scratch próprio e recusar `-Cd`;
+o grok v1 também cria scratch próprio e não recebe `-Cd`;
 o opencode **não** tem `-Cd` (a contenção é pelo diretório resolvido pelo `run`, que o adapter fixa
 no filho — diretório real e `PWD` — igual ao diretório atual do adapter).
 
@@ -1243,12 +1274,12 @@ nota de 2026-11-14 no D4.
 ## BACKENDS
 
 Ativos: **opencode** (#1), **Codex** (#2), **Claude Code** (#3), **GitHub Copilot CLI** (#4),
-**Gemini CLI** (#5) e **Antigravity CLI** (#6). Esta lista é o **inventário do produto** (adapter + chave de destino), não a disponibilidade nesta instalação: quem entra no painel segue a curadoria `preferred-reviewers*.json`, o gate e o `15` (não presumir assinatura). Fato só desta máquina (ex.: backlog operacional do Gemini CLI #5) vive no `998`; **não** é gap de pré-push a skill/`14` não ecoarem «indisponível nesta máquina» enquanto o adapter permanece no inventário. O Codex exerceu o ponto de
+**Gemini CLI** (#5), **Antigravity CLI** (#6) e **Grok CLI** (#7). Esta lista é o **inventário do produto** (adapter + chave de destino), não a disponibilidade nesta instalação: quem entra no painel segue a curadoria `preferred-reviewers*.json`, o gate e o `15` (não presumir assinatura). Fato só desta máquina (ex.: backlog operacional do Gemini CLI #5) vive no `998`; **não** é gap de pré-push a skill/`14` não ecoarem «indisponível nesta máquina» enquanto o adapter permanece no inventário. O Codex exerceu o ponto de
 extensão do núcleo: o gate ganhou `-Backend` e passou a casar a política pelo `canonicalModel`
 do resolvedor (chave de destino), sem renomear `LlmDelegate` nem tocar o resolvedor do
 opencode. O Claude Code reaproveita o mesmo eixo: adapter próprio, resolvedor próprio e chave
-de destino `anthropic/*`. Copilot, Gemini e Antigravity seguem a mesma regra, com chave de destino
-`github-copilot/*`, `google/*` e `antigravity/*`, respectivamente.
+de destino `anthropic/*`. Copilot, Gemini, Antigravity e Grok seguem a mesma regra, com chave de destino
+`github-copilot/*`, `google/*`, `antigravity/*` e `grok/*`, respectivamente.
 
 Futuros (ex.: CLIs one-shot tipo `llm`/`mods`, mais seguras para segunda opinião pois não varrem
 o filesystem) entram do mesmo jeito: um adapter de invocação + um resolvedor de localidade

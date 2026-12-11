@@ -68,6 +68,9 @@ function Get-BackendRegex {
         'copilot'     { return [regex]::new('(?i)\b(?:github[\s\-_]+)?copilot(?:[\s\-_]+cli)?\b') }
         'gemini'      { return [regex]::new('(?i)\bgemini(?:[\s\-_]+cli)?\b') }
         'antigravity' { return [regex]::new('(?i)\b(?:antigravity(?:[\s\-_]+(?:cli|2\.0))?|agy)\b') }
+        # grok CLI: exclui os slugs de harness Cursor (cursor/grok-*, cursor-grok-*), que sao
+        # modelos nativos do Cursor e nao o backend CLI grok. Lookbehinds de tamanho fixo (.NET).
+        'grok'        { return [regex]::new('(?i)(?<!cursor/)(?<!cursor-)\bgrok(?:[\s\-_]+cli)?\b') }
         default       { return [regex]::new("(?i)\b$([regex]::Escape($Backend))\b") }
     }
 }

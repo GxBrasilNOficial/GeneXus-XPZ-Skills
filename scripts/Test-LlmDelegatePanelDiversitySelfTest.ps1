@@ -201,4 +201,29 @@ $r34 = Invoke-Diversity '[{"targetModelKey":"commandcode/gpt-6-sol","verdict":"a
 Assert-True ($r34.state -eq 'insufficientDiversity') "Caso 34: commandcode de 2 niveis nao deveria abrir diversidade; veio '$($r34.state)'."
 Assert-True (-not (@($r34.distinctFamiliesAllow) -contains 'commandcode')) 'Caso 34: commandcode nao deve contar como criador conhecido.'
 
+# (35) grok/gpt-* colapsa em openai: o backend grok nao cria diversidade contra openai direto
+$r35 = Invoke-Diversity '[{"targetModelKey":"grok/gpt-5.6","verdict":"allow"},{"targetModelKey":"openai/gpt-5.6","verdict":"allow"}]'
+Assert-True ($r35.state -eq 'insufficientDiversity') "Caso 35: grok/gpt-* e openai compartilham criador openai; veio '$($r35.state)'."
+Assert-True (@($r35.distinctFamiliesAllow).Count -eq 1) "Caso 35: esperado um unico criador; veio '$(@($r35.distinctFamiliesAllow) -join ',')'."
+
+# (36) grok/grok-* (xai) + grok/composer-* (anysphere) = 2 criadores distintos
+$r36 = Invoke-Diversity '[{"targetModelKey":"grok/grok-4.7","verdict":"allow"},{"targetModelKey":"grok/composer-2.5","verdict":"allow"}]'
+Assert-True ($r36.state -eq 'panelReady') "Caso 36: grok-* + composer-* deveriam formar panelReady; veio '$($r36.state)'."
+Assert-True (@($r36.distinctFamiliesAllow) -contains 'xai') "Caso 36: distinctFamiliesAllow deveria conter 'xai'."
+Assert-True (@($r36.distinctFamiliesAllow) -contains 'anysphere') "Caso 36: distinctFamiliesAllow deveria conter 'anysphere'."
+
+# (37) grok/claude-* + grok/gemini-* + grok/muse-* resolvem anthropic/google/meta
+$r37 = Invoke-Diversity '[{"targetModelKey":"grok/claude-sonnet-4-6","verdict":"allow"},{"targetModelKey":"grok/gemini-3-flash","verdict":"allow"},{"targetModelKey":"grok/muse-spark-1.3","verdict":"allow"}]'
+Assert-True ($r37.state -eq 'panelReady') "Caso 37: claude/gemini/muse deveriam formar panelReady; veio '$($r37.state)'."
+Assert-True (@($r37.distinctFamiliesAllow).Count -eq 3) "Caso 37: esperado anthropic+google+meta; veio '$(@($r37.distinctFamiliesAllow) -join ',')'."
+Assert-True (@($r37.distinctFamiliesAllow) -contains 'anthropic') "Caso 37: distinctFamiliesAllow deveria conter 'anthropic'."
+Assert-True (@($r37.distinctFamiliesAllow) -contains 'google') "Caso 37: distinctFamiliesAllow deveria conter 'google'."
+Assert-True (@($r37.distinctFamiliesAllow) -contains 'meta') "Caso 37: distinctFamiliesAllow deveria conter 'meta'."
+
+# (38) slug listado por `grok models` fora do D2map (kimi-*) dropa, nao vira familia
+$r38 = Invoke-Diversity '[{"targetModelKey":"grok/kimi-k2","verdict":"allow"},{"targetModelKey":"openai/gpt-5.6","verdict":"allow"}]'
+Assert-True ($r38.state -eq 'insufficientDiversity') "Caso 38: grok/kimi-* nao deveria abrir diversidade; veio '$($r38.state)'."
+Assert-True ($r38.unknownFamiliesPresent -eq $true) 'Caso 38: grok/kimi-* deveria sinalizar familia desconhecida.'
+Assert-True (-not (@($r38.distinctFamiliesAllow) -contains 'grok')) 'Caso 38: o prefixo grok nunca conta como criador.'
+
 Write-Host "OK: Test-LlmDelegatePanelDiversitySelfTest.ps1"

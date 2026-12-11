@@ -91,6 +91,12 @@ try {
         "baseURL": "https://$secretHost/v1",
         "token": "$secretToken"
       }
+    },
+    {
+      "backend": "grok",
+      "targetModelKey": "grok/grok-4.7",
+      "rank": 3,
+      "invokeArgs": { "backend": "grok" }
     }
   ]
 }
@@ -104,7 +110,7 @@ try {
     }
     Assert-True ($setA.code -eq 0) "(A) Set deveria exit 0; veio $($setA.code)."
     Assert-True (Test-Path -LiteralPath $prefPath -PathType Leaf) '(A) preferred-reviewers.json nao foi gravado.'
-    Assert-True ($setA.json.written -eq 2) "(A) Deveria gravar 2 revisores; gravou $($setA.json.written)."
+    Assert-True ($setA.json.written -eq 3) "(A) Deveria gravar 3 revisores; gravou $($setA.json.written)."
     Assert-True ($setA.json.schemaVersion -eq 3) '(A) schemaVersion do report deveria ser 3.'
 
     $prefText = [System.IO.File]::ReadAllText($prefPath)
@@ -130,6 +136,12 @@ try {
     Assert-True ($null -ne $cx) '(A) Revisor codex ausente.'
     Assert-True ($cx.invokeArgs.backend -eq 'codex') '(A) invokeArgs.backend codex ausente.'
     Assert-True ($cx.invokeArgs.model -eq 'gpt-5.5') "(A) model codex deveria ser nome nu; veio '$($cx.invokeArgs.model)'."
+
+    $gk = @($pref.reviewers | Where-Object { $_.targetModelKey -eq 'grok/grok-4.7' })[0]
+    Assert-True ($null -ne $gk) '(A) Revisor grok ausente.'
+    Assert-True ($gk.type -eq 'delegation-cli') '(A) type CLI do grok deveria ser delegation-cli.'
+    Assert-True ($gk.invokeArgs.backend -eq 'grok') '(A) invokeArgs.backend grok ausente.'
+    Assert-True ($gk.invokeArgs.model -eq 'grok-4.7') "(A) model grok deveria ser o ultimo segmento; veio '$($gk.invokeArgs.model)'."
 
     foreach ($forbidden in @($secretToken, $secretHost, 'baseURL', 'token')) {
         Assert-True (-not ($prefText -like "*$forbidden*")) "(A) preferred-reviewers.json vazou conteudo sensivel: '$forbidden'."

@@ -44,6 +44,8 @@ $pol = Join-Path $tmp 'opencode-delegation-policy.json'
             "google/*": "allow-external",
             "antigravity/gemini-deny-test": "deny-external",
             "antigravity/*": "allow-external",
+            "grok/grok-deny-test": "deny-external",
+            "grok/*": "allow-external",
             "remote-x/*": "deny-external"
   }
 }
@@ -121,6 +123,10 @@ try {
     Assert-Verdict -Model 'gemini-deny-test'        -Backend antigravity -Sensitivity 'kb-sensitive' -Expected 'deny'  -WithPolicy -Note 'Antigravity respeita deny-external exato'
     Assert-Verdict -Model 'gemini-3.6-flash-high' -Backend antigravity -Sensitivity 'kb-sensitive' -Expected 'allow' -WithPolicy -Note 'Antigravity casa antigravity/*'
     Assert-Verdict -Model 'gemini-3.6-flash-high' -Backend antigravity -Sensitivity 'kb-sensitive' -Expected 'ask'   -Note 'Antigravity externo sem politica -> ask'
+    Assert-Verdict -Model 'grok-4.7'                -Backend grok -Sensitivity 'public'       -Expected 'allow' -WithPolicy -Note 'Grok publico -> allow'
+    Assert-Verdict -Model 'grok/grok-4.7'           -Backend grok -Sensitivity 'kb-sensitive' -Expected 'allow' -WithPolicy -Note 'Grok casa grok/* pela chave de destino (prefixo preservado)'
+    Assert-Verdict -Model 'grok/grok-deny-test'     -Backend grok -Sensitivity 'kb-sensitive' -Expected 'deny'  -WithPolicy -Note 'Grok respeita deny-external exato'
+    Assert-Verdict -Model 'grok-4.7'                -Backend grok -Sensitivity 'kb-sensitive' -Expected 'ask'   -Note 'Grok externo sem politica -> ask'
 
     # B2: descoberta do arquivo de politica por -ParallelKbRoot, com fallback de nome.
     # $tmp ja contem o nome legado (opencode-delegation-policy.json).

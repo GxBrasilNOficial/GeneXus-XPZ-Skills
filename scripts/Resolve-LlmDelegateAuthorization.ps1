@@ -10,7 +10,7 @@
     selecionado por -Backend: opencode -> Resolve-OpenCodeModelLocality.ps1; codex ->
     Resolve-CodexModelLocality.ps1; claude-code -> Resolve-ClaudeCodeModelLocality.ps1;
     copilot -> Resolve-CopilotModelLocality.ps1; gemini -> Resolve-GeminiModelLocality.ps1;
-    antigravity -> Resolve-AntigravityModelLocality.ps1
+    antigravity -> Resolve-AntigravityModelLocality.ps1; grok -> Resolve-GrokModelLocality.ps1
     (mesma pasta). A chave que casa na politica e o
     provider/modelo de DESTINO (canonicalModel do resolvedor), nao o backend/adapter: dois
     backends que enviam para o mesmo provider casam a mesma regra (ex: 'openai/*').
@@ -49,9 +49,11 @@
     'unknown' e o gate trata como externo (fail-safe -> ask para payload sensivel). Nos
     backends copilot, gemini e antigravity, o nome do modelo; quando omitido, o resolvedor aplica o
     default do resolvedor (auto no copilot - o proprio CLI escolhe o modelo -, gemini-3-flash-preview
-    no gemini, gemini-3.6-flash-high no antigravity).
+    no gemini, gemini-3.6-flash-high no antigravity). No backend grok, o nome do modelo (ou
+    grok/<modelo>); obrigatorio: auto/default/vazio sao recusados e a localidade e sempre external.
 .PARAMETER Backend
-    Backend de delegacao: 'opencode' (default), 'codex', 'claude-code', 'copilot', 'gemini' ou 'antigravity'.
+    Backend de delegacao: 'opencode' (default), 'codex', 'claude-code', 'copilot', 'gemini',
+    'antigravity' ou 'grok'.
     Seleciona o resolvedor de localidade.
 .PARAMETER Oss
     (codex) Invocacao OSS local (--oss); implica modelo local. Repassado ao resolvedor codex.
@@ -83,7 +85,7 @@
 param(
     [Parameter(Position = 0)] [string] $Model,
     [Parameter(Mandatory)] [ValidateSet('kb-sensitive', 'public')] [string] $PayloadSensitivity,
-    [ValidateSet('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity', 'orchestrator-native')] [string] $Backend = 'opencode',
+    [ValidateSet('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity', 'grok', 'orchestrator-native')] [string] $Backend = 'opencode',
     [switch] $Oss,
     [ValidateSet('ollama', 'lmstudio')] [string] $LocalProvider,
     [string] $Profile,
@@ -150,6 +152,7 @@ $resolverName = switch ($Backend) {
     'copilot'              { 'Resolve-CopilotModelLocality.ps1' }
     'gemini'               { 'Resolve-GeminiModelLocality.ps1' }
     'antigravity'          { 'Resolve-AntigravityModelLocality.ps1' }
+    'grok'                 { 'Resolve-GrokModelLocality.ps1' }
     'orchestrator-native'  { 'Resolve-OrchestratorNativeModelLocality.ps1' }
     default                { 'Resolve-OpenCodeModelLocality.ps1' }
 }

@@ -270,6 +270,22 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-codex-reader.ps1" %*
     Assert-True ($codexSeen -eq $codexExpectedLen) `
         "O -MessagePath deveria chegar ao `$Message e por stdin ao Codex: esperado $codexExpectedLen chars, o fake leu $codexSeen do stdin."
 
+    # --- (F) Guard estatico: Invoke-Grok entrega o prompt por ARQUIVO (--prompt-file) ---
+    # Terceiro regime, file-prompt: o prompt sai do argv (sem teto ~32KB) e nao e rejogado no
+    # stdin (o CLI le o --prompt-file); ainda assim o stdin e FECHADO com "$null | & ..." para
+    # nao travar em shell headless. A prova comportamental do mecanismo esta em
+    # Test-GrokInvokeSelfTest.ps1 (argv fixo, prompt-file UTF-8 sem BOM, limpeza do scratch);
+    # aqui o guard cobre apenas o contrato de stdin/argv que este self-test protege.
+    $grokPath = Join-Path $scriptsDir 'Invoke-Grok.ps1'
+    Assert-True (Test-Path -LiteralPath $grokPath -PathType Leaf) 'Adapter file-prompt ausente: Invoke-Grok.ps1'
+    $grokText = [System.IO.File]::ReadAllText($grokPath)
+    Assert-True ($grokText -match '--prompt-file') `
+        "Adapter file-prompt 'Invoke-Grok.ps1' deveria passar o prompt por '--prompt-file'."
+    Assert-True ($grokText -match '\$null\s*\|\s*&\s*\(\[string\]\$req\.exe\)') `
+        "Adapter file-prompt 'Invoke-Grok.ps1' deveria fechar o stdin do CLI com '`$null | & ([string]`$req.exe)' (anti-hang headless)."
+    Assert-True (-not ($grokText -match '\$req\.(?:message|prompt)\b')) `
+        "Adapter file-prompt 'Invoke-Grok.ps1' NAO pode rejogar o prompt no argv/stdin: apenas `$req.promptFile."
+
     Write-Output 'OK: Test-LlmDelegateStdinHandlingSelfTest.ps1'
 }
 finally {

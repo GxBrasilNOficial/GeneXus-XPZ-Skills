@@ -114,13 +114,13 @@ exit /b 1
     Assert-True (-not [string]::IsNullOrWhiteSpace([string]$manifest.generatedAt)) 'generatedAt ausente.'
     Assert-True ($null -eq $manifest.lastHealthCheck) 'lastHealthCheck deveria ser null (saude e volatil).'
     $backendNames = @($manifest.backends | ForEach-Object { $_.backend })
-    foreach ($expected in @('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity')) {
+    foreach ($expected in @('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity', 'grok')) {
         Assert-True ($backendNames -contains $expected) "Backend ausente do manifesto: $expected"
     }
     foreach ($b in $manifest.backends) {
         Assert-True ($b.installed -is [bool]) "Campo 'installed' do backend '$($b.backend)' deveria ser booleano."
     }
-    foreach ($noneNative in @('copilot', 'gemini')) {
+    foreach ($noneNative in @('copilot', 'gemini', 'grok')) {
         $b = $manifest.backends | Where-Object { $_.backend -eq $noneNative }
         Assert-True ($b.enumeration -eq 'none-native') "Backend '$noneNative' deveria ter enumeration=none-native."
         Assert-True (@($b.models).Count -eq 0) "Backend '$noneNative' deveria ter models=[] (sem enumeracao nativa)."

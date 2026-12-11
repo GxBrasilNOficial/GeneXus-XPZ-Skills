@@ -368,6 +368,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ]
     },
@@ -392,6 +393,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ]
     },
@@ -814,6 +816,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- `scripts/Build-PrePushReviewDossier.ps1` (motor) — monta o dossiê do modo assistido por dossiê da pré-push reforçada (revisor semantic-only): Seção A (git bruto) + Seção B (container do `-AsJson` do orquestrador mecânico"
@@ -839,6 +842,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "**Omissão de revisor semantic-only.** `dossierReady=false` (sem git/`origin/main`), dossiê acima do teto de transporte **argv-limited** (Copilot, Gemini, Antigravity, ~30000 chars pelo mesmo critério do guard)"
@@ -863,6 +867,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- **stdin-based** (`Invoke-OpenCode`/`Start-OpenCodeJob`, `Invoke-Codex`/`Start-CodexJob`, `Invoke-ClaudeCode`/`Start-ClaudeCodeJob`): entregam o prompt **por stdin** via `Start-Process -RedirectStandardInput`"
@@ -887,6 +892,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- **argument-based** (`Invoke-Gemini`, `Invoke-Copilot`, `Invoke-Antigravity`): passam o prompt como **argumento** e **fecham o stdin** no runner"
@@ -911,6 +917,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- **Workaround** para os adapters **argument-based** (`Invoke-Gemini`, `Invoke-Copilot`, `Invoke-Antigravity`): invocá-los pela ferramenta **Bash** (ou shell com stdout em **pipe**)"
@@ -935,6 +942,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- **argument-based** (`Invoke-Gemini`, `Invoke-Copilot`, `Invoke-Antigravity`): o prompt vai no **argv** via runner → o teto ~32KB **persiste**"
@@ -959,6 +967,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- **stdin-based** (opencode, Codex, ClaudeCode — síncronos e jobs): o prompt vai por **stdin/arquivo**, não pelo argv - sem o limite"
@@ -983,6 +992,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- Para **revisor pré-push**, a rotina pode precisar de `git` e scripts locais. Definir explicitamente ferramentas/permissões suficientes para leitura e comandos de validação"
@@ -1007,6 +1017,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "## LIMITE CONHECIDO — COPILOT CLI, GEMINI CLI E ANTIGRAVITY CLI TAMBÉM SÃO AGÊNTICOS EXTERNOS"
@@ -1031,6 +1042,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "O `copilot -p`, o `gemini -p` e o `agy -p` são CLIs agênticas, não backends one-shot puros. Mesmo em consulta curta, podem carregar contexto próprio"
@@ -1055,6 +1067,7 @@
         "codex",
         "copilot",
         "gemini",
+        "grok",
         "opencode"
       ],
       "excerpt": "- O gate de confidencialidade continua obrigatório. Copilot/Gemini seguem o veredito por destino; Antigravity `public-review` é adicionalmente público-only"

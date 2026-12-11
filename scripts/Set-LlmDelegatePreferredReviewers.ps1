@@ -5,7 +5,7 @@
     Grava a lista CURADA de revisores preferidos (schema 3), por escopo machine ou orchestrator.
 .DESCRIPTION
     Parte do mecanismo da skill xpz-llm-delegate; metodologia em 15-revisao-por-pares.md.
-    Preferencia != autorizacao. Schema 3: delegation-cli (6 backends CLI) e
+    Preferencia != autorizacao. Schema 3: delegation-cli (7 backends CLI) e
     orchestrator-native-subagent (backend orchestrator-native). Cascata de path via
     -PreferredRoot/-Orchestrator/-Scope, ou desvio -OutputPath (mutuamente exclusivo).
     -Orchestrator/-Scope/-ReviewersJson obrigatorios no corpo. stdout=JSON; stderr=diagnostico.
@@ -88,7 +88,7 @@ function Stop-WithReason {
 }
 
 $hardVetoPatterns = @('mistral-large-3', 'nemotron-3-ultra')
-$allowedDispatchBackends = @('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity')
+$allowedDispatchBackends = @('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity', 'grok')
 $allowedNativeBackends = @('orchestrator-native')
 $allowedOrchestrators = @('cursor', 'claude-code', 'codex', 'opencode', 'antigravity')
 $allowedScopes = @('machine', 'orchestrator')

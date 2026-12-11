@@ -23,14 +23,14 @@
       - gate Resolve-LlmDelegateAuthorization.ps1 (NAO autoriza): allow->fila de despacho,
         ask/deny->gateAsk/gateDeny, throw->error;
       - Antigravity public-review com gate allow em kb-sensitive -> unavailable/refusedSensitivity
-        antes do adapter; ask/deny permanecem estados do gate;
+        antes do adapter; grok v1 segue a mesma postura (public-only); ask/deny permanecem estados do gate;
       - classifica invokeArgs por allowlist PER-BACKEND; contencao (permissionMode/tools/maxTurns,
         agent, approvalMode!=plan) e chaves internas do adapter sao RECUSADAS (securityBlockedArgs)
         e NAO repassadas ao adapter:
         o despacho segue com os defaults do adapter (Posicao B; no Claude Code, Bash sob plan
         nao e sandbox — allowlist de forma pode permitir mutacao);
       - resolve -Cd (precedencia + fail-closed; opencode nunca recebe -Cd; Antigravity
-        public-review cria scratch proprio e recusa cwd herdado).
+        public-review e grok criam scratch proprio e recusam cwd herdado).
 
     Despacho CONCORRENTE: ForEach-Object -Parallel -ThrottleLimit 8 + SemaphoreSlim($OllamaConcurrency)
     via $using: SO para family 'ollama-cloud' (validado empirico PS 7.6.2). Captura antes do Dispose.
@@ -58,7 +58,7 @@
     -> familia resolvida via Get-LlmDelegateTargetFamily -> $null (despachavel, mas nao conta no piso).
     Modelo efetivo: opencode = invokeArgs.model ou o targetModelKey de ENTRADA (o resolvedor opencode
     exige -Model; o gate recebe o mesmo valor); codex = invokeArgs.model ou, se ausente, gate SEM -Model
-    -> ultimo segmento do targetModelKey retornado; claude-code/copilot/gemini/antigravity = invokeArgs.model
+    -> ultimo segmento do targetModelKey retornado; claude-code/copilot/gemini/antigravity/grok = invokeArgs.model
     OBRIGATORIO (ausente -> state=error fail-closed). targetModelKey nulo no opencode/codex onde exigido
     -> state=error fail-closed.
 .PARAMETER PayloadSensitivity
@@ -72,7 +72,7 @@
 .PARAMETER Cd
     Diretorio de trabalho explicito para os adapters que aceitam -Cd (codex/claude-code/gemini/copilot).
     Precedencia: explicito -> $ParallelKbRoot em kb-sensitive -> cwd em public. opencode NUNCA recebe
-    -Cd; Antigravity public-review cria scratch proprio e nao recebe a raiz do repositorio.
+    -Cd; Antigravity public-review e grok criam scratch proprio e nao recebem a raiz do repositorio.
 .PARAMETER ParallelKbRoot
     Raiz da pasta paralela de KB; repassada ao gate (descoberta de politica) e usada como -Cd em kb-sensitive.
 .PARAMETER PolicyPath
@@ -132,6 +132,7 @@ $AdapterScript = @{
     'copilot'     = 'Invoke-Copilot.ps1'
     'gemini'      = 'Invoke-Gemini.ps1'
     'antigravity' = 'Invoke-Antigravity.ps1'
+    'grok'        = 'Invoke-Grok.ps1'
 }
 $ExeParam = @{
     'opencode'    = 'OpenCodeExe'
@@ -140,6 +141,7 @@ $ExeParam = @{
     'copilot'     = 'CopilotExe'
     'gemini'      = 'GeminiExe'
     'antigravity' = 'AntigravityExe'
+    'grok'        = 'GrokExe'
 }
 # Chaves de contencao/internas recusadas (securityBlockedArgs) por backend. gemini.approvalMode e condicional.
 $ContentionKeys = @{
@@ -154,6 +156,11 @@ $ContentionKeys = @{
         'mode', 'agent', 'approvalmode', 'profile', 'cd', 'scratchpath', 'simulatecleanupfailure', 'receiptpath',
         'antigravityexe', 'message', 'messagepath'
     )
+    # grok v1: argv fixo de contencao; qualquer knob equivalente em invokeArgs e recusado.
+    'grok'        = @(
+        'cd', 'tools', 'permissionmode', 'mode', 'yolo', 'bypass',
+        'message', 'messagepath', 'grokexe'
+    )
     'codex'       = @()
     'copilot'     = @()
 }
@@ -165,6 +172,7 @@ $AdapterDefaultTimeoutSec = @{
     'copilot'     = 1200
     'gemini'      = 1200
     'antigravity' = 1200
+    'grok'        = 1200
 }
 $AdapterCdCapable = @{
     'opencode'    = $false # contrato: opencode nunca recebe -Cd
@@ -173,6 +181,7 @@ $AdapterCdCapable = @{
     'copilot'     = $true
     'gemini'      = $true
     'antigravity' = $false # public-review cria scratch proprio; nunca herda cwd do dispatcher
+    'grok'        = $false # adapter cria scratch proprio; -Cd hard-blocked na v1
 }
 
 function Get-Prop {
@@ -286,6 +295,27 @@ function Get-FallbackItems {
     $fallbackItems = Get-Prop $Reviewer 'fallbackChain'
     if ($null -eq $fallbackItems) { return @() }
     return @($fallbackItems)
+}
+
+# D2fam+ (somente backend grok): resolve a familia que o D2map daria ao DESTINO efetivo, para
+# comparar com a familia explicita antes do gate. A chave de destino e grok/<modelo>: quando
+# invokeArgs.model vem nu, ela e reconstruida; quando o targetModelKey declara o destino, ele
+# prevalece. Destino irresolvivel -> $null (qualquer familia explicita diverge).
+function Get-GrokResolvedFamilyForReviewer {
+    param($Reviewer, [string]$InputKey)
+    $modelRaw = [string](Get-Prop (Get-Prop $Reviewer 'invokeArgs') 'model')
+    $key = $null
+    if (-not [string]::IsNullOrWhiteSpace($modelRaw)) {
+        $id = $modelRaw.Trim()
+        if ($id -ilike 'grok/*') { $id = ($id -split '/', 2)[1].Trim() }
+        if (-not [string]::IsNullOrWhiteSpace($id)) { $key = "grok/$id" }
+    } elseif (-not [string]::IsNullOrWhiteSpace($InputKey) -and $InputKey -ilike 'grok/*') {
+        $key = $InputKey.Trim()
+    } elseif (-not [string]::IsNullOrWhiteSpace($InputKey)) {
+        $key = "grok/$($InputKey.Trim())"
+    }
+    if (-not $key) { return $null }
+    return Get-LlmDelegateTargetFamily -TargetModelKey $key
 }
 
 function Add-SkippedFallbackRecords {
@@ -1004,15 +1034,48 @@ for ($i = 0; $i -lt $reviewers.Count; $i++) {
         if ($invModel) { $gateModel = $invModel }   # senao omite -Model
     }
     else {
-        # claude-code / copilot / gemini / antigravity -> invokeArgs.model OBRIGATORIO
+        # claude-code / copilot / gemini / antigravity / grok -> invokeArgs.model OBRIGATORIO
         if (-not $invModel) {
             $rec.state = 'error'
             $rec.reason = "invokeArgs.model obrigatorio para backend ${backend}: o default do adapter e implicito e pode divergir da chave resolvida pelo gate; exigir model torna o destino declarado e auditavel"
             if (-not $rec.family -and $inputKey) { $rec.family = Get-LlmDelegateTargetFamily -TargetModelKey $inputKey }
             $records.Add($rec); continue
         }
+        # D2painel: o grok CLI tem default implicito (`default`, medido no 2.0.15) que furaria a
+        # chave declarada; o destino do painel precisa de modelo explicito e nao-default.
+        if ($backend -eq 'grok') {
+            $invModelId = $invModel.Trim()
+            if ($invModelId -ilike 'grok/*') { $invModelId = ($invModelId -split '/', 2)[1].Trim() }
+            if ($invModelId -ieq 'auto' -or $invModelId -ieq 'default') {
+                $rec.state = 'error'
+                $rec.reason = "invokeArgs.model '$invModel' recusado para backend grok: auto/default caem no modelo implicito do CLI e nao declaram destino auditavel"
+                $records.Add($rec); continue
+            }
+        }
         $effectiveModel = $invModel
         $gateModel = $invModel
+    }
+
+    # D2fam+ (somente grok): familia explicita divergente do D2map e recusada ANTES do gate; o
+    # ledger registra a familia resolvida (ou $null), nunca a explicita rejeitada. Demais
+    # backends mantem o contrato de family inalterado.
+    if ($backend -eq 'grok') {
+        $resolvedGrokFamily = Get-GrokResolvedFamilyForReviewer -Reviewer $r -InputKey $inputKey
+        if ($familyExplicit) {
+            $explicitNorm = $familyExplicit.Trim()
+            $divergent = $null -eq $resolvedGrokFamily -or
+                -not $explicitNorm.Equals([string]$resolvedGrokFamily, [System.StringComparison]::OrdinalIgnoreCase)
+            if ($divergent) {
+                $rec.state = 'error'
+                $rec.reason = 'family-divergent'
+                $rec.attempts = 0
+                $rec.dispatchAttempted = $false
+                $rec.countsForDiversity = $false
+                $rec.family = $resolvedGrokFamily
+                $records.Add($rec); continue
+            }
+        }
+        $rec.family = $resolvedGrokFamily
     }
 
     # --- Gate (sem autorizar) ---
@@ -1083,15 +1146,16 @@ for ($i = 0; $i -lt $reviewers.Count; $i++) {
         $records.Add($rec); continue
     }
 
-    # Antigravity public-review e exclusivamente publico. O gate continua dono da confidencialidade
-    # e sempre roda primeiro: ask/deny preservam seus estados normativos. Se uma politica duravel
-    # permitir kb-sensitive, a postura fixa recusa o despacho antes do adapter e registra a
-    # divergencia como unavailable + refusedSensitivity; o adapter nao classifica o payload.
-    if ($backend -eq 'antigravity' -and $PayloadSensitivity -eq 'kb-sensitive') {
+    # Antigravity public-review e o backend grok (v1) sao exclusivamente publicos. O gate continua
+    # dono da confidencialidade e sempre roda primeiro: ask/deny preservam seus estados normativos.
+    # Se uma politica duravel permitir kb-sensitive, a postura fixa recusa o despacho antes do
+    # adapter e registra a divergencia como unavailable + refusedSensitivity; o adapter nao
+    # classifica o payload.
+    if ($backend -in @('antigravity', 'grok') -and $PayloadSensitivity -eq 'kb-sensitive') {
         $rec.state = 'unavailable'
         $rec.reason = 'refusedSensitivity'
         $rec.preDispatchBlocked = $true
-        $rec.publicReviewProfile = 'public-review'
+        if ($backend -eq 'antigravity') { $rec.publicReviewProfile = 'public-review' }
         $records.Add($rec); continue
     }
 

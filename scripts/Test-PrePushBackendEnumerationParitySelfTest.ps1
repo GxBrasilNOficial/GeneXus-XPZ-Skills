@@ -286,6 +286,35 @@ Os backends suportados sao opencode, codex, claude-code, copilot, gemini e antig
         throw "Cenario 9: finding deveria indicar future-llm como ausente; got $($result9.findings[0].message)"
     }
 
+    # -----------------------------------------------------------------------------------
+    # Cenario 16: o backend CLI grok nao casa os slugs de harness Cursor
+    # (cursor-grok-* / cursor/grok-*), que sao modelos nativos do Cursor.
+    # -----------------------------------------------------------------------------------
+    $grokDispatcher = @'
+$AdapterScript = @{
+    'opencode' = 'Invoke-OpenCode.ps1'
+    'codex'    = 'Invoke-Codex.ps1'
+    'grok'     = 'Invoke-Grok.ps1'
+}
+'@
+    Write-TempFile -RelativePath 'scripts/Invoke-LlmDelegatePanelDispatch.ps1' -Content $grokDispatcher
+    Write-TempFile -RelativePath 'root-current.md' -Content ''
+    Write-TempFile -RelativePath 'xpz-llm-delegate/fixtures/current.md' -Content ''
+    $cursorSlugs = "# Slugs Cursor`n`nO painel comparou cursor-grok-4.6-medium e cursor/grok-4 contra opencode."
+    Write-TempFile -RelativePath 'doc-test.md' -Content $cursorSlugs
+    $grokResult = Invoke-BackendGate
+    if ($null -eq $grokResult -or [int]$grokResult.candidateCount -ne 0) {
+        throw "Cenario 16: cursor-grok/cursor/grok nao deveriam casar o backend CLI grok; candidateCount=$($grokResult.candidateCount)"
+    }
+    if ((@($grokResult.canonicalBackends | Sort-Object) -join ',') -ne 'codex,grok,opencode') {
+        throw "Cenario 16: extracao do dispatcher com grok falhou; obtido $(@($grokResult.canonicalBackends | Sort-Object) -join ',')"
+    }
+    Write-TempFile -RelativePath 'doc-test.md' -Content 'Os backends suportados sao opencode, codex e grok.'
+    $grokComplete = Invoke-BackendGate
+    if ([int]$grokComplete.candidateCount -ne 0) {
+        throw "Cenario 16: enumeracao completa com grok nao deveria gerar finding; candidateCount=$($grokComplete.candidateCount)"
+    }
+
     Write-Output 'OK: Test-PrePushBackendEnumerationParitySelfTest.ps1'
     exit 0
 } finally {

@@ -1,0 +1,210 @@
+#requires -Version 7.4
+
+<#
+.SYNOPSIS
+    Chama o Grok CLI (sincrono) e devolve a resposta final em texto.
+.DESCRIPTION
+    Backend grok da skill xpz-llm-delegate. Transporte file-prompt: o prompt e escrito num
+    arquivo UTF-8 sem BOM e passado por `--prompt-file` (nativo), NUNCA rejogado no argv. Por
+    isso este adapter nao tem o teto ~32KB dos adapters argument-based.
+
+    Perfil semantic-only (v1): argv fixo de contencao `--permission-mode plan`,
+    `--tools Read,Grep,Glob`, `--no-subagents`, `--disable-web-search`, `--verbatim`. O
+    adapter NAO expoe -PermissionMode, -Tools, -Cd, -ScratchPath, -ReceiptPath nem
+    -SimulateCleanupFailure. `--sandbox` fica residual na v1 (ver SKILL).
+
+    Cwd do processo: scratch `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>\`, o mesmo
+    diretorio do prompt-file; limpeza em `finally`.
+
+    -Model e OBRIGATORIO e sem default (excecao deliberada frente a Copilot/Gemini/Claude/
+    Antigravity): o default implicito do CLI e `default`, que o dispatcher recusa. Se o
+    chamador passar `grok/<id>`, o prefixo e removido antes de `--model`.
+
+    CONFidencialidade: este script NAO decide se o payload pode ir ao provedor. Antes de
+    enviar payload sensivel, passe por Resolve-LlmDelegateAuthorization.ps1 -Backend grok.
+    A v1 do painel so aceita payload public.
+.PARAMETER Message
+    Prompt inline. Exclusivo com -MessagePath.
+.PARAMETER MessagePath
+    Arquivo de onde ler o prompt (UTF-8). Exclusivo com -Message. O conteudo e normalizado
+    para UTF-8 sem BOM no prompt-file do scratch.
+.PARAMETER Model
+    Modelo efetivo. Obrigatorio. Aceita `grok/<id>` (o prefixo e removido) ou `<id>`.
+    `auto`, `default` e vazio sao recusados fail-closed.
+.PARAMETER RoundId
+    Identificador da rodada usado no scratch. Opcional; ausente -> guid. Seguro apenas
+    letras, numeros, ponto, hifen e underscore.
+.PARAMETER PromptIndex
+    Indice do revisor no painel, vira `<NN>` no scratch. Default 1.
+.PARAMETER GrokExe
+    SOMENTE TESTE: forca o caminho do executavel grok. Nunca via invokeArgs do painel.
+.PARAMETER TimeoutSec
+    Tempo maximo de espera. Default 1200 (mesmo default do painel).
+#>
+[CmdletBinding(DefaultParameterSetName = 'Inline')]
+param(
+    [Parameter(Mandatory, Position = 0, ParameterSetName = 'Inline')] [string] $Message,
+    [Parameter(Mandatory, ParameterSetName = 'FromFile')] [string] $MessagePath,
+    [Parameter(Mandatory)] [string] $Model,
+    [string] $RoundId,
+    [ValidateRange(0, 99)] [int] $PromptIndex = 1,
+    [string] $GrokExe,
+    [ValidateRange(1, 3600)] [int] $TimeoutSec = 1200
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
+
+. (Join-Path $PSScriptRoot 'GrokCliSupport.ps1')
+
+# Modelo: obrigatorio, sem default, e o prefixo de destino grok/ nao chega ao CLI.
+$modelId = $Model.Trim()
+if ($modelId -ilike 'grok/*') { $modelId = ($modelId -split '/', 2)[1].Trim() }
+if ([string]::IsNullOrWhiteSpace($modelId)) {
+    throw 'BLOCK: -Model vazio; o backend grok exige modelo explicito (sem default).'
+}
+if ($modelId -ieq 'auto' -or $modelId -ieq 'default') {
+    throw "BLOCK: modelo '$modelId' recusado; o default implicito do Grok CLI nao e aceito (D2painel)."
+}
+
+# Prompt: inline ou arquivo (UTF-8). A leitura normaliza BOM antes de gravar o prompt-file.
+if ($PSCmdlet.ParameterSetName -eq 'FromFile') {
+    if (-not (Test-Path -LiteralPath $MessagePath -PathType Leaf)) {
+        throw "BLOCK: -MessagePath nao encontrado: $MessagePath"
+    }
+    $Message = Get-Content -LiteralPath $MessagePath -Raw -Encoding utf8
+}
+if ($null -eq $Message) { $Message = '' }
+
+# RoundId entra em path: mesmo fail-closed do dispatcher.
+if ([string]::IsNullOrWhiteSpace($RoundId)) {
+    $RoundId = [guid]::NewGuid().ToString('N')
+}
+if ($RoundId -match '[^A-Za-z0-9._-]' -or $RoundId -match '\.\.' -or $RoundId -match '[/\\]') {
+    throw "BLOCK: RoundId inseguro: '$RoundId'. Use apenas letras, numeros, ponto, hifen e underscore."
+}
+
+$exe = Resolve-GrokExe -Override $GrokExe
+
+$scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'xpz-grok-prompt'
+$roundDir = Join-Path $scratchRoot $RoundId
+$scratch = Join-Path $roundDir ('{0:D2}' -f $PromptIndex)
+[void][System.IO.Directory]::CreateDirectory($scratch)
+
+$promptFile = Join-Path $scratch 'prompt.md'
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+[System.IO.File]::WriteAllText($promptFile, $Message, $utf8NoBom)
+
+# Artefatos do runner ficam FORA do cwd do agente (na pasta da rodada), para o scratch conter
+# apenas o prompt-file que o `--prompt-file` le.
+$out = Join-Path $roundDir ('{0:D2}.stdout.txt' -f $PromptIndex)
+$err = Join-Path $roundDir ('{0:D2}.stderr.txt' -f $PromptIndex)
+$req = Join-Path $roundDir ('{0:D2}.request.json' -f $PromptIndex)
+$runner = Join-Path $roundDir ('{0:D2}.runner.ps1' -f $PromptIndex)
+
+$request = [ordered]@{
+    exe        = $exe
+    promptFile = $promptFile
+    model      = $modelId
+    stdoutPath = $out
+    stderrPath = $err
+}
+$request | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $req -Encoding utf8
+
+@'
+param([Parameter(Mandatory)][string]$RequestPath)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$req = Get-Content -LiteralPath $RequestPath -Raw -Encoding utf8 | ConvertFrom-Json
+$gkArgs = @(
+    '--prompt-file', [string]$req.promptFile,
+    '--permission-mode', 'plan',
+    '--tools', 'Read,Grep,Glob',
+    '--no-subagents',
+    '--disable-web-search',
+    '--verbatim',
+    '--output-format', 'json',
+    '--model', [string]$req.model
+)
+# stdin fechado ($null = EOF puro, sem bytes) para o grok nao travar lendo o stdin herdado de
+# uma shell headless sem TTY. Depende deste runner ser 'pwsh -File' (nao -Command).
+$null | & ([string]$req.exe) @gkArgs 1> ([string]$req.stdoutPath) 2> ([string]$req.stderrPath)
+exit $LASTEXITCODE
+'@ | Set-Content -LiteralPath $runner -Encoding utf8
+
+try {
+    $p = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', $runner, '-RequestPath', $req) `
+        -WorkingDirectory $scratch -NoNewWindow -PassThru
+    if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+        try { $p.Kill($true) } catch { try { $p.Kill() } catch { } }
+        throw "BLOCK: Grok CLI excedeu ${TimeoutSec}s e foi encerrado."
+    }
+
+    $stdoutText = Get-Content -LiteralPath $out -Raw -Encoding utf8 -ErrorAction SilentlyContinue
+    $stderrText = Get-Content -LiteralPath $err -Raw -Encoding utf8 -ErrorAction SilentlyContinue
+    if ($null -eq $stdoutText) { $stdoutText = '' }
+    if ($null -eq $stderrText) { $stderrText = '' }
+
+    $json = $null
+    $parseError = $null
+    if (-not [string]::IsNullOrWhiteSpace($stdoutText)) {
+        try { $json = $stdoutText | ConvertFrom-Json } catch { $parseError = $_.Exception.Message }
+    }
+
+    $jsonMessage = $null
+    $jsonType = $null
+    $jsonIsError = $false
+    if ($null -ne $json) {
+        if ($json.PSObject.Properties['message']) { $jsonMessage = [string]$json.message }
+        if ($json.PSObject.Properties['type']) { $jsonType = [string]$json.type }
+        if ($json.PSObject.Properties['is_error']) { $jsonIsError = [bool]$json.is_error }
+    }
+
+    # Sucesso: exit 0 + envelope type=result com texto final e sem is_error.
+    if ($p.ExitCode -eq 0 -and $null -ne $json -and -not $jsonIsError -and $jsonType -ne 'error') {
+        $final = $null
+        if ($json.PSObject.Properties['result']) { $final = [string]$json.result }
+        elseif ($json.PSObject.Properties['text']) { $final = [string]$json.text }
+        if (-not [string]::IsNullOrWhiteSpace($final)) {
+            return $final.TrimEnd("`r", "`n")
+        }
+    }
+
+    # Falha tipada do envelope (medido: modelo invalido sai exit 1 com {"type":"error","message"}).
+    if ($jsonType -eq 'error' -or $jsonIsError) {
+        if ([string]::IsNullOrWhiteSpace($jsonMessage)) {
+            $jsonMessage = Get-GrokErrorMessage -StdoutText $stdoutText -StderrText $stderrText
+        }
+        if ([string]::IsNullOrWhiteSpace($jsonMessage)) { $jsonMessage = 'erro sem mensagem no envelope JSON' }
+        throw "BLOCK: Grok CLI retornou erro: $jsonMessage"
+    }
+
+    $errMsg = Get-GrokErrorMessage -StdoutText $stdoutText -StderrText $stderrText
+    $reason = Get-GrokErrorReason -StdoutText $stdoutText -StderrText $stderrText
+    $reasonTag = if ($reason) { " [$reason]" } else { '' }
+
+    if ($parseError -and $p.ExitCode -eq 0) {
+        if ($errMsg) { throw "BLOCK: Grok CLI retornou erro$reasonTag`: $errMsg" }
+        $amostra = ([string]$stdoutText).Trim()
+        if ($amostra.Length -gt 400) { $amostra = $amostra.Substring(0, 400) + '...' }
+        throw "BLOCK: Grok CLI retornou JSON invalido: $parseError`nstdout:`n$amostra"
+    }
+    if ($errMsg) { throw "BLOCK: Grok CLI retornou erro$reasonTag`: $errMsg" }
+    if ($p.ExitCode -ne 0) {
+        throw "BLOCK: Grok CLI saiu com codigo $($p.ExitCode) sem resposta.`nstderr:`n$($stderrText.Trim())"
+    }
+    throw 'BLOCK: Grok CLI nao produziu resultado no envelope JSON.'
+}
+finally {
+    Remove-Item -LiteralPath $out, $err, $req, $runner -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    # Remove a pasta da rodada apenas se vazia (RoundId compartilhado com outros indices).
+    try {
+        if ((Test-Path -LiteralPath $roundDir -PathType Container) -and
+            @(Get-ChildItem -LiteralPath $roundDir -Force).Count -eq 0) {
+            Remove-Item -LiteralPath $roundDir -Force -ErrorAction SilentlyContinue
+        }
+    } catch { }
+}

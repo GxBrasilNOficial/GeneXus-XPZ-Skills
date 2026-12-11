@@ -411,6 +411,7 @@ function Test-AntigravityPresent {
 foreach ($b in @(
         @{ name = 'copilot'; cmd = 'copilot' }
         @{ name = 'gemini'; cmd = 'gemini' }
+        @{ name = 'grok'; cmd = 'grok' }
     )) {
     $backends += [pscustomobject]@{
         backend     = $b.name

@@ -102,7 +102,7 @@ function Stop-WithReason {
 
 $script:Note = 'Sugestao de composicao; NAO e autorizacao. O gate Resolve-LlmDelegateAuthorization.ps1 reavalia destino+sensibilidade POR REVISOR no envio. availableInManifest e best-effort: o manifesto pode nao enumerar opencode (config minima).'
 $allowedOrchestrators = @('cursor', 'claude-code', 'codex', 'opencode', 'antigravity')
-$allowedDispatchBackends = @('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity')
+$allowedDispatchBackends = @('opencode', 'codex', 'claude-code', 'copilot', 'gemini', 'antigravity', 'grok')
 $allowedNativeBackends = @('orchestrator-native')
 $supportedFallbackActivateOn = @('quota', 'timeout', 'error', 'unavailable')
 $legacyFallbackActivateOn = @('quota', 'timeout', 'error', 'unavailable', 'noResponse')
