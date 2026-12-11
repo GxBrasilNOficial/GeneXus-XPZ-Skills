@@ -1148,6 +1148,36 @@
       "triagedBy": "OpenCode, com autorização do usuário",
       "kind": "closed",
       "excerpt": "**Offline (F1 = v1):** detecção (rejeitar stub); **JSONC** - fixtures do A.3 com validação pós-edição"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "09-inventario-e-rastreabilidade-publica.md",
+      "unitHash": "e65781d9a8676a53981f3fe4f2792ffc304677e604bdaa6623affe519f474393",
+      "listedMembers": [
+        "codex",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Descreve os harnesses que ainda consomem Junction em .agents/skills (Codex e OpenCode) na entrada de XpzToolDetectionSupport.ps1, não o conjunto canônico de backends de delegação da xpz-llm-delegate.",
+      "triagedAt": "2026-12-10",
+      "triagedBy": "Antigravity, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "- `scripts/XpzToolDetectionSupport.ps1` (support-library) — ... `.agents\\skills` restrito a `Codex` e `OpenCode`."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "09-inventario-e-rastreabilidade-publica.md",
+      "unitHash": "ef5dd31ba0ae3030ed029336f097df573a78aeaac8b8919911e3dd202d90bf35",
+      "listedMembers": [
+        "antigravity",
+        "gemini"
+      ],
+      "verdict": "non-gap",
+      "reason": "Cita a ferramenta Antigravity e o caminho ~/.gemini/config/skills.json na entrada de XpzAntigravitySkillsManifestSupport.ps1, não o conjunto canônico de backends de delegação da xpz-llm-delegate.",
+      "triagedAt": "2026-12-10",
+      "triagedBy": "Antigravity, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "- `scripts/XpzAntigravitySkillsManifestSupport.ps1` (support-library) — ... manifesto `~/.gemini/config/skills.json` do Antigravity no Windows..."
     }
   ]
 }

@@ -1,4 +1,4 @@
-﻿#requires -Version 7.4
+#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -12,7 +12,7 @@
 .PARAMETER ReviewersJson
     Array de titulares OU { reviewers, schemaVersion?, fallbackPolicy? }.
 .PARAMETER Orchestrator
-    cursor|claude-code|codex|opencode.
+    cursor|claude-code|codex|opencode|antigravity.
 .PARAMETER Scope
     machine|orchestrator. Ao editar a lista «deste harness», preferir orchestrator
     quando Resolve ja usa preferred-reviewers.<orch>.json; machine so sob pedido

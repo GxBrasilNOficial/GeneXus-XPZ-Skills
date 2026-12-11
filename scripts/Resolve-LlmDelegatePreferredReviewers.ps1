@@ -1,4 +1,4 @@
-﻿#requires -Version 7.4
+#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -20,10 +20,10 @@
     permitido) sai sem esses campos: sem orquestrador valido nao ha caminho de cascata a
     computar.
 
-    -Orchestrator obrigatorio no corpo (cursor|claude-code|codex|opencode).
+    -Orchestrator obrigatorio no corpo (cursor|claude-code|codex|opencode|antigravity).
     stdout=JSON; stderr=diagnostico.
 .PARAMETER Orchestrator
-    cursor|claude-code|codex|opencode.
+    cursor|claude-code|codex|opencode|antigravity.
 .PARAMETER PreferredRoot
     Default %LOCALAPPDATA%\xpz-llm-delegate (cascata).
 .PARAMETER PreferredPath

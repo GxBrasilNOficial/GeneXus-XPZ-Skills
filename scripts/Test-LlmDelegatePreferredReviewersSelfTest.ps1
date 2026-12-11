@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 [CmdletBinding()]
 param()
@@ -996,6 +996,24 @@ try {
         OutputPath    = (Join-Path $tempRoot 'bad-policy.json')
     }
     Assert-ReasonExit -Result $bp -Reason 'fallback-policy-invalid' -ExitCode 3 -Label 'fallbackPolicy invalida'
+
+    # (W) antigravity como orchestrator valido (set + resolve)
+    $agRoot = Join-Path $tempRoot 'ag-orch'
+    $agSet = Invoke-Set @{
+        ReviewersJson = '{"reviewers":[{ "type":"orchestrator-native-subagent", "backend":"orchestrator-native", "targetModelKey":"google/gemini-4-hydrogen-medium", "harnessModelId":"gemini-4-hydrogen-medium", "reasoningEffort":"medium", "rank":1, "invokeArgs":{} }, { "backend":"codex", "targetModelKey":"openai/gpt-6-luna", "reasoningEffort":"high", "rank":2, "invokeArgs":{"backend":"codex","model":"gpt-6-luna"} }]}'
+        Orchestrator  = 'antigravity'
+        Scope         = 'orchestrator'
+        PreferredRoot = $agRoot
+    }
+    Assert-True ($agSet.code -eq 0) "(W) Set -Orchestrator antigravity deveria exit 0; veio $($agSet.code)."
+    $agRes = Invoke-Resolve @{
+        Orchestrator     = 'antigravity'
+        PreferredRoot    = $agRoot
+        CapabilitiesPath = $capPath
+    }
+    Assert-True ($agRes.code -eq 0) "(W) Resolve -Orchestrator antigravity deveria exit 0; veio $($agRes.code)."
+    Assert-True ($agRes.json.orchestrator -eq 'antigravity') "(W) orchestrator=antigravity."
+    Assert-True ($agRes.json.reviewers.Count -eq 2) "(W) 2 revisores resolvidos para antigravity."
 
     Write-Output 'OK: Test-LlmDelegatePreferredReviewersSelfTest.ps1'
 }
