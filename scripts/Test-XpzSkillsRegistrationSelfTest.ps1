@@ -113,7 +113,7 @@ try {
     New-Junction -LinkDir $claudeSkills -Name 'skill-removida' -Target (Join-Path $fakeRepo 'skill-removida')
     # OK em Codex
     New-Junction -LinkDir $codexSkills -Name 'skill-b' -Target (Join-Path $fakeRepo 'skill-b')
-    # OK em Antigravity (.gemini\config\skills)
+    # Junction ignorada em Antigravity (.gemini\config\skills) -> ausente/not-read-by-antigravity
     New-Junction -LinkDir $geminiSkills -Name 'skill-a' -Target (Join-Path $fakeRepo 'skill-a')
 
     # Tornar skill-c quebrada: remover o alvo do junction
