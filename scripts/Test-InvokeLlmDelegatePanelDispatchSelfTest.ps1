@@ -321,6 +321,10 @@ if ($prompt -match 'FORCE_GROK_QUOTA_402') {
     '{"type":"error","message":"402 Payment Required"}'
     exit 1
 }
+if ($prompt -match 'FORCE_GROK_INSUFFICIENT_QUOTATION') {
+    '{"type":"error","message":"insufficient quotation marks"}'
+    exit 1
+}
 $result = 'GROK cwd=' + $cwd + ' model=' + $model + " promptLen=$($prompt.Length) revisão"
 (@{ type = 'result'; subtype = 'success'; is_error = $false; result = $result } | ConvertTo-Json -Compress)
 exit 0
@@ -1333,6 +1337,16 @@ $($timeoutAst.Extent.Text)
     Assert-True ([string]$rvGkQuota402.reason -match '(?i)quota') "grok 402: reason deveria citar quota; got '$($rvGkQuota402.reason)'"
     Assert-True ([string]$rvGkQuota402.reason -notmatch '(?i)unauthenticated') "grok 402: reason nao pode citar auth; got '$($rvGkQuota402.reason)'"
     Assert-True ([int]$r.json.quotaCount -ge 1) 'grok 402: quotaCount >= 1'
+
+    # 8d-7) BLOCK com "insufficient quotation" nao pode ser quota no painel.
+    $r = Invoke-Harness -Reviewers @(@{
+            backend = 'grok'; targetModelKey = 'grok/grok-4.7'
+            invokeArgs = @{ model = 'grok-4.7' }
+        }) -Sensitivity 'public' -UseManuscriptText -ManuscriptText 'FORCE_GROK_INSUFFICIENT_QUOTATION'
+    $rvGkQuotation = Get-Reviewer $r.json 0
+    Assert-True ($rvGkQuotation.state -eq 'error') "grok insufficient quotation: esperado state=error; got $($rvGkQuotation.state)"
+    Assert-True ([string]$rvGkQuotation.reason -notmatch '(?i)\bquota\b') "grok insufficient quotation: reason nao pode citar quota; got '$($rvGkQuotation.reason)'"
+    Assert-True ([int]$r.json.quotaCount -eq 0) 'grok insufficient quotation: quotaCount deve ser 0'
 
     # Adapter tipado Reason=quota + dispatcher state=quota => reason limpo (sem adapterReason=processFailure).
     # ManuscriptText sem espacos: Start-Process -ArgumentList do harness fragmenta valores com espaco.

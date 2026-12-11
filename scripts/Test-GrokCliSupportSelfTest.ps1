@@ -97,7 +97,7 @@ Assert-equal 'connection pool exhausted nao e cota' (Get-GrokErrorReason -Stdout
 Assert-equal 'context window exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'context window exhausted') $null
 
 # Paridade de string do probe (copia literal do dispatcher) — NAO usar para classificar cota.
-$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
 Assert-equal 'probe literal do dispatcher' ($script:GrokDispatcherQuotaProbePattern -ceq $dispatcherLiteral) $true
 
 $mixed = @('ruido', 'Get-Item: .promote-lock', 'Error: quota exceeded') -join "`n"

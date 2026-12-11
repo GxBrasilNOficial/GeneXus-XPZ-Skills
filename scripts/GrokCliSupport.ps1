@@ -135,7 +135,7 @@ function Get-GrokErrorMessage {
 # usada SO para sanitizar Detail de auth e nao realimentar falso-cota no classificador do painel.
 # NAO usar este padrao para classificar cota no adapter — a classificacao tipada fica em
 # Get-GrokErrorReason (auth vence cota).
-$script:GrokDispatcherQuotaProbePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$script:GrokDispatcherQuotaProbePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
 
 $script:GrokAuthFailurePattern = '(?i)(unauthori[sz]ed|forbidden|not\s+logged\s+in|please\s+(log|sign)\s*in|api[-\s_]?key|invalid\s+(token|api[-\s_]?key|credential)|token\s+(expired|invalid)|authenticat\w*|Opening authentication page[^\r\n]*)'
 $script:GrokQuotaFailurePattern = '(?i)((?<![A-Za-z])quota(?!tion)|rate[-\s_]?limit|too\s+many\s+requests|\b(?:402|429)\b|Payment Required|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|saldo insuficiente|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota)\b)'

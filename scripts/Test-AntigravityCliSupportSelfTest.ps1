@@ -67,7 +67,7 @@ Assert-True (-not ("error 1402" -match $quotaFailurePattern)) "NAO trata 1402 co
 Assert-True (-not ("error 4020" -match $quotaFailurePattern)) "NAO trata 4020 como 402"
 
 # Paridade de string do probe (copia literal do dispatcher) — NAO usar para classificar cota.
-$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
 Assert-True ($DispatcherQuotaProbePattern -ceq $dispatcherLiteral) "DispatcherQuotaProbePattern e copia literal do dispatcher"
 
 # Resolve tipado: auth vence cota; Detail de quota vem do raw; extrator nao e o corpo.
