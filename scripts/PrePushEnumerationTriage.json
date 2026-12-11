@@ -782,16 +782,17 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "380d2b2a96a85dbaf9eb7a2986e68d1367fd02011df31f968550b56dd45e4506",
+      "unitHash": "f234d3f635432a1a98995c3b68f78ab447a46bd721d7ba1e7d2ba67d7e577484",
       "listedMembers": [
         "antigravity",
         "copilot",
-        "gemini"
+        "gemini",
+        "grok"
       ],
       "verdict": "non-gap",
-      "reason": "Contrato vivo: a entrada do motor Build-PrePushReviewDossier.ps1 classifica transportes por backend (stdin nos stdin-dossier-capable; argv-limited Copilot/Gemini/Antigravity). Reavaliar quando o conjunto de backends ou o transporte de algum deles mudar.",
-      "triagedAt": "2026-11-16",
-      "triagedBy": "Claude Code, com autorização do usuário",
+      "reason": "Contrato vivo: a entrada do motor Build-PrePushReviewDossier.ps1 classifica transportes por backend (stdin nos stdin-dossier-capable; file-prompt Grok via --prompt-file; argv-limited Copilot/Gemini/Antigravity). Reavaliar quando o conjunto de backends ou o transporte de algum deles mudar.",
+      "triagedAt": "2026-12-11",
+      "triagedBy": "Cursor/Grok Build, com autorização do usuário (correção pós pré-push)",
       "kind": "live-contract",
       "canonicalMembers": [
         "antigravity",
