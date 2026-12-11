@@ -646,6 +646,10 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      `MCP_NOT_INSTALLED` e `REVIEWER_RO_MISSING` **não** marcam `REGISTRATION_GAPS` (podem
      ser intencionais), mas são tratados nos passos 9 e 10 como gatilho de oferta de
      instalação
+   - `antigravityManifest.validJson=false` (manifesto presente com JSON inválido
+     ou comentários JSONC) também marca `REGISTRATION_GAPS`; nesse caso **não**
+     oferecer o atualizador como primeiro passo — diagnosticar/corrigir o JSON
+     (ver passo 5, item «Manifesto Antigravity inválido»)
    - Nas externas, o mesmo status de Cursor sem nativo marca `EXTERNAL_SKILLS_GAPS`
      (independente de `overall`)
    - `tools[].skills[]` traz o status por skill; `orphans[]` os vínculos que
@@ -675,12 +679,24 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
 5. Para cada gap identificado, oferecer ação de resolução:
    - **Ausente (demais ferramentas)** → criar symlink (ou junction se symlink falhar por permissão)
      no caminho da estratégia ativa
-   - **Ausente / `not-read-by-antigravity` / manifesto inválido no Antigravity** →
-     atualizar `~/.gemini/config/skills.json` via
+   - **Ausente / `not-read-by-antigravity` no Antigravity** (manifesto presente e
+     `validJson=true`, ou ausente) → atualizar `~/.gemini/config/skills.json` via
      `scripts/Update-AntigravitySkillsManifest.ps1` (com `-WhatIf` prévio e
      confirmação explícita; opcionalmente `-RemoveStaleGeminiJunctions` para limpar
      apenas `Junction`s gerenciadas por nome e alvo com cobertura no manifesto (inventário do repo/payload) em
-     `~/.gemini/config/skills/`, nunca em `~/.agents/skills/` nem junctions de terceiros)
+     `~/.gemini/config/skills/`, nunca em `~/.agents/skills/` nem junctions de terceiros).
+     O atualizador **não** reescreve manifesto inválido: se `antigravityManifest.validJson=false`
+     (JSON quebrado ou comentários JSONC), ver o item seguinte **antes** de chamá-lo
+   - **Manifesto Antigravity inválido** (`antigravityManifest.present=true` e
+     `validJson=false`, tipicamente JSONC com comentários ou JSON quebrado) →
+     **não** chamar `Update-AntigravitySkillsManifest.ps1` nem
+     `Invoke-GeneXusForAgentsSetupSafe.ps1` para «atualizar» o manifesto: ambos
+     falham fechado sem gravar (`Save-AntigravitySkillsManifest` / `manifest-write-failed`).
+     Diagnosticar com o recibo da auditoria (`validJson`, `hasComments`, `error` /
+     caminho do manifesto); se existir backup `skills.json.bak-<timestamp>` íntegro,
+     oferecer restaurá-lo após confirmação; caso contrário, orientar o usuário a
+     corrigir ou substituir o JSON (UTF-8 sem BOM, sem comentários) e só então
+     reauditar e, se ainda houver gap de cobertura, usar o atualizador
    - **Coberta por compatibilidade (Cursor)** → **gap**: criar symlink/junction em
      `~/.cursor/skills/<skill>` para o mesmo alvo já usado em `.claude`/`.codex`/
      `.agents` (repo XPZ ou payload Gx4A). Não tratar como opcional “sem cobrar”
@@ -693,7 +709,9 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      para o Antigravity no Windows, atualizar `~/.gemini/config/skills.json` primeiro e
      limpar a cópia opaca / vínculo residual em `.gemini/config/skills/` via
      `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (ou `Update-AntigravitySkillsManifest.ps1`
-     quando o gap externo for apenas de manifesto).
+     quando o gap externo for apenas de manifesto **e** `validJson=true`). Se o
+     manifesto estiver inválido/JSONC, corrigir ou restaurar backup antes — os
+     motores recusam gravar nesse estado.
    - **`gx4aPayloadPresent=false`** →
      **não** criar vínculo nem inventar origem. Orientar instalar o GeneXus for Agents
      **sem marcar harnesses**; depois, rodar esta skill de novo para ajustar os vínculos
