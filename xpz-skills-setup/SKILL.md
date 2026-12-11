@@ -706,12 +706,16 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      replace-with-junction-to-preferred` ou `update-antigravity-skills-manifest`) →
      para harnesses com vínculo de diretório, remover a pasta real opaca **ou** o
      junction desatualizado e criar symlink/junction → `preferredPath` (payload Gx4A);
-     para o Antigravity no Windows, atualizar `~/.gemini/config/skills.json` primeiro e
-     limpar a cópia opaca / vínculo residual em `.gemini/config/skills/` via
-     `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (ou `Update-AntigravitySkillsManifest.ps1`
-     quando o gap externo for apenas de manifesto **e** `validJson=true`). Se o
-     manifesto estiver inválido/JSONC, corrigir ou restaurar backup antes — os
-     motores recusam gravar nesse estado.
+     para o Antigravity no Windows com skill **externa** (payload), atualizar
+     `~/.gemini/config/skills.json` primeiro e limpar a cópia opaca / vínculo residual
+     em `.gemini/config/skills/` via `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1`
+     (ou `Update-AntigravitySkillsManifest.ps1` quando o gap for apenas de manifesto
+     **e** `validJson=true`). Se o manifesto estiver inválido/JSONC, corrigir ou
+     restaurar backup antes — os motores recusam gravar nesse estado.
+     Para skill **XPZ interna** com `copia_opaca` em `.gemini/config/skills/`: com
+     manifesto válido e cobertura confirmada, oferecer remover a pasta real **após
+     confirmação** (não usar o SetupSafe de payload nem o Update só-junction como
+     se removessem essa pasta).
    - **`gx4aPayloadPresent=false`** →
      **não** criar vínculo nem inventar origem. Orientar instalar o GeneXus for Agents
      **sem marcar harnesses**; depois, rodar esta skill de novo para ajustar os vínculos

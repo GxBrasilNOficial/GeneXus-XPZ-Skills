@@ -789,7 +789,17 @@ try {
     $agRep3 = $agJson3 | ConvertFrom-Json
     Assert-Equal 'JSONC com comentario: validJson false' 'False' ([string]$agRep3.antigravityManifest.validJson)
     Assert-Equal 'JSONC com comentario: hasComments true' 'True' ([string]$agRep3.antigravityManifest.hasComments)
-    Assert-Equal 'JSONC com comentario: REGISTRATION_GAPS' 'REGISTRATION_GAPS' ([string]$agRep3.overall)
+    Assert-equal 'JSONC com comentario: REGISTRATION_GAPS' 'REGISTRATION_GAPS' ([string]$agRep3.overall)
+
+    # Exclude global com regex invalida: cobertura fail-closed (nao liberar limpeza)
+    . (Join-Path $PSScriptRoot 'XpzAntigravitySkillsManifestSupport.ps1')
+    $agRepoSlash = ($agRepo -replace '\\', '/')
+    $badExcludeManifest = "{`"exclude`":[`"[invalid`"],`"entries`":[{`"path`":`"$agRepoSlash`"}]}"
+    Set-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Value $badExcludeManifest -Encoding utf8
+    $badMan = Read-AntigravitySkillsManifest -ProfileRoot $agProfile
+    $badCov = Test-AntigravityManifestCoversSkill -Manifest $badMan -SkillName 'skill-a' -ExpectedParentDir $agRepo
+    Assert-equal 'exclude regex invalida: invalidEntries' '1' ([string]@($badMan.invalidEntries | Where-Object { $_.reason -eq 'invalid-regex' -and $_.path -eq '<top-level-exclude>' }).Count)
+    Assert-equal 'exclude regex invalida: covered false' 'False' ([string]$badCov.covered)
 }
 finally {
     $env:USERPROFILE = $originalProfile

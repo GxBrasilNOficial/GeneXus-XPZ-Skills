@@ -301,6 +301,14 @@ function Test-AntigravityManifestCoversSkill {
         return [ordered]@{ covered = $false; entryPath = ''; excluded = $false }
     }
 
+    # Fail-closed: regex invalida no exclude global foi retirada de topLevelExclude;
+    # sem isso a cobertura poderia continuar positiva e liberar limpeza.
+    foreach ($inv in @($Manifest.invalidEntries)) {
+        if ([string]$inv.reason -eq 'invalid-regex' -and [string]$inv.path -eq '<top-level-exclude>') {
+            return [ordered]@{ covered = $false; entryPath = ''; excluded = $false }
+        }
+    }
+
     $skillMd = Join-Path (Join-Path $ExpectedParentDir $SkillName) 'SKILL.md'
     if (-not (Test-Path -LiteralPath $skillMd -PathType Leaf)) {
         return [ordered]@{ covered = $false; entryPath = ''; excluded = $false }
