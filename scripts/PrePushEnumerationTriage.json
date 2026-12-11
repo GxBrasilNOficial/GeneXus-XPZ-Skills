@@ -1093,17 +1093,17 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "3dadc97751d4e136fa9ae8d74d507ae3677d6417121dd114b8cbebe4e6f72d27",
+      "unitHash": "48b4348d8f96f94383fbb507faa1196a3580b8ed88b8f4184bdfe4bed04f9df6",
       "listedMembers": [
         "antigravity",
         "gemini"
       ],
       "verdict": "non-gap",
       "reason": "Descreve o ajuste de ~/.gemini/config/skills.json para o Antigravity na entrada de Invoke-GeneXusForAgentsSetupSafe.ps1, não o conjunto canônico de backends de delegação da xpz-llm-delegate.",
-      "triagedAt": "2026-12-10",
+      "triagedAt": "2026-12-11",
       "triagedBy": "Antigravity, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "- `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (motor) — ... atualiza `~/.gemini/config/skills.json` para o Antigravity antes de limpar resíduos em `.gemini/config/skills`..."
+      "excerpt": "- `scripts/Invoke-GeneXusForAgentsSetupSafe.ps1` (motor) — ... atualiza `~/.gemini/config/skills.json` para o Antigravity e só limpa resíduos em `.gemini/config/skills` após gravação confirmada com cobertura positiva por skill..."
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
