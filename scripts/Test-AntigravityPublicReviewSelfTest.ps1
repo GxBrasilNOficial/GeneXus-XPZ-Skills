@@ -14,6 +14,11 @@ function Assert-True([bool] $Condition, [string] $Message) {
     else { $script:failed++; Write-Host "[FAIL] $Message" -ForegroundColor Red }
 }
 
+. (Join-Path $PSScriptRoot 'AntigravityCliSupport.ps1')
+
+$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+Assert-True ($DispatcherQuotaProbePattern -ceq $dispatcherLiteral) 'DispatcherQuotaProbePattern e copia literal do dispatcher'
+
 function Invoke-CapturedPublicReview {
     param(
         [string] $Prompt,
@@ -157,7 +162,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     Assert-True ($auth1.error -match 'reason=unauthenticated') 'falha de autenticacao com exit diferente de zero usa unauthenticated'
     $authQuota = Invoke-CapturedPublicReview -Prompt 'AUTH_QUOTA' -ReceiptPath (Join-Path $tempRoot 'auth-quota.json') -FakeExe $fakeCmd
     Assert-True ($authQuota.error -match 'reason=unauthenticated') 'auth+cota no raw resolve para unauthenticated'
-    Assert-True ($authQuota.error -notmatch '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente') 'Detail de auth+cota nao realimenta probe do dispatcher'
+    Assert-True ($authQuota.error -notmatch $DispatcherQuotaProbePattern) 'Detail de auth+cota nao realimenta probe do dispatcher'
     $quota429 = Invoke-CapturedPublicReview -Prompt 'QUOTA429' -ReceiptPath (Join-Path $tempRoot 'quota429.json') -FakeExe $fakeCmd
     Assert-True ($quota429.error -match 'reason=quota') '429/Individual quota reached vira reason=quota'
     Assert-True ($quota429.error -match 'quota' -and $quota429.error.Length -le 500) 'Detail de quota preserva evidencia e permanece curto'

@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 #  (C) Schema: schemaVersion/generatedAt/backends presentes (lista canônica em
 #      xpz-llm-delegate/SKILL.md); metadados v11 por entrada
 #      (provider/family/sourceKind/sourceConfidence/availableInManifest/hardVeto);
-#      Copilot/Gemini none-native com models=[]; lastHealthCheck null.
+#      Copilot/Gemini/Grok none-native com models=[]; lastHealthCheck null.
 #  (D) Snapshot por-KB: snapshotAt presente e sourceGeneratedAt == generatedAt do manifesto.
 #  (E) Codex: nao inventa openai/<slug> quando o resolvedor nao prova provider.
 #  (F) Claude Code: stats-cache entra como historico/fraco, nao disponibilidade atual.

@@ -8,22 +8,25 @@ $ErrorActionPreference = 'Stop'
 
 # Self-test do tratamento de stdin nos adapters da skill xpz-llm-delegate.
 #
-# Bug coberto: um CLI agentico (opencode/gemini/copilot/antigravity) chamado de uma shell
+# Bug coberto: um CLI agentico (opencode/gemini/copilot/antigravity/grok) chamado de uma shell
 # headless sem TTY TRAVA lendo o stdin herdado (pipe aberto, sem EOF).
 #
-# Dois regimes de adapter, ambos dao EOF ao CLI (anti-hang):
+# Tres regimes de adapter, todos dao EOF ao CLI (anti-hang):
 #  - stdin-based (Invoke-Codex/Start-CodexJob, Invoke-ClaudeCode/Start-ClaudeCodeJob,
 #    Invoke-OpenCode/Start-OpenCodeJob): entregam o prompt POR stdin via
 #    Start-Process -RedirectStandardInput <arquivo>; o fim do arquivo da EOF. O prompt
 #    fica FORA do argv (resolve o limite ~32KB de linha de comando do Windows).
 #  - argument-based (Invoke-Gemini/Invoke-Copilot/Invoke-Antigravity): passam o prompt como ARGUMENTO e
 #    fecham o stdin no runner com "$null | & ([string]$req.exe)" (EOF puro, sem bytes).
+#  - file-prompt (Invoke-Grok): entrega o prompt por --prompt-file (UTF-8 sem BOM) e fecha
+#    o stdin no runner; o prompt fica fora do argv e do stdin.
 #
 # Camadas:
 #  (A) Prova comportamental do EOF: um fake-detector le o stdin; com stdin fechado
 #      ($null = EOF) ele retorna e sai 7; com stdin aberto ele bloqueia.
 #  (B) Guard estatico anti-regressao: cada adapter stdin-based usa -RedirectStandardInput e
-#      NAO fecha o stdin com "$null | & ..."; cada argument-based fecha com "$null | & ...".
+#      NAO fecha o stdin com "$null | & ..."; cada argument-based fecha com "$null | & ...";
+#      o file-prompt usa --prompt-file e tambem fecha o stdin, sem rejogar o prompt no argv/stdin.
 #  (C) Prova comportamental do opencode stdin-based + limite ~32KB: chama o adapter REAL
 #      (Invoke-OpenCode) com um fake-exe injetado (-OpenCodeExe) e um prompt > 32KB via
 #      -MessagePath; o prompt chega pelo stdin (argv estouraria ~32KB) e o adapter devolve

@@ -24,7 +24,7 @@
     ENUMERACAO: opencode le provider/modelo em opencode.json/jsonc; Codex usa config.toml
     e resolvedor; Claude Code combina settings configurado e cache historico/fraco
     (enumeration=settings-or-historical); Antigravity CLI sonda modelos via agy models
-    (enumeration=cli). Copilot e Gemini seguem registrados como instalados sem enumeracao nativa
+    (enumeration=cli). Copilot, Gemini e Grok seguem registrados como instalados sem enumeracao nativa
     forte (models=[] e enumeration=none-native); o modelo default deles vive na doc da skill/no 14, nao aqui.
 
     ESTAVEL vs VOLATIL: o que o manifesto grava (instalado? local/externo?) e estavel e

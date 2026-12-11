@@ -16,8 +16,9 @@
     Cwd do processo: scratch `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>\`, o mesmo
     diretorio do prompt-file; limpeza em `finally`.
 
-    -Model e OBRIGATORIO e sem default (excecao deliberada frente a Copilot/Gemini/Claude/
-    Antigravity): o default implicito do CLI e `default`, que o dispatcher recusa. Se o
+    -Model e OBRIGATORIO e sem default (excecao deliberada frente aos demais adapters CLI,
+    que aceitam -Model opcional com default): o default implicito do CLI e `default`, que o
+    dispatcher recusa. Se o
     chamador passar `grok/<id>`, o prefixo e removido antes de `--model`.
 
     CONFidencialidade: este script NAO decide se o payload pode ir ao provedor. Antes de
