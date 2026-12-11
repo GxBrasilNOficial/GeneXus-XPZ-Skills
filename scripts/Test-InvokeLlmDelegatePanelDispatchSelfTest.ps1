@@ -313,6 +313,14 @@ if ($promptFile -and (Test-Path -LiteralPath $promptFile -PathType Leaf)) {
 }
 $line = 'ARGV=' + ($args -join '|') + "`tCWD=$cwd`tMODEL=$model`tPROMPT=$($prompt.Length)"
 Add-Content -LiteralPath (Join-Path $PSScriptRoot 'grok.calls.log') -Value $line -Encoding utf8
+if ($prompt -match 'FORCE_GROK_AUTHQUOTA') {
+    '{"type":"error","message":"401 Unauthorized - not logged in. quota exceeded"}'
+    exit 1
+}
+if ($prompt -match 'FORCE_GROK_QUOTA_402') {
+    '{"type":"error","message":"402 Payment Required"}'
+    exit 1
+}
 $result = 'GROK cwd=' + $cwd + ' model=' + $model + " promptLen=$($prompt.Length) revisão"
 (@{ type = 'result'; subtype = 'success'; is_error = $false; result = $result } | ConvertTo-Json -Compress)
 exit 0
@@ -1303,6 +1311,28 @@ $($timeoutAst.Extent.Text)
     Assert-True ($rvGkSens.state -eq 'unavailable' -and $rvGkSens.reason -eq 'refusedSensitivity') "D6 grok: esperado unavailable/refusedSensitivity; got $($rvGkSens.state)/$($rvGkSens.reason)"
     Assert-True ($rvGkSens.preDispatchBlocked -eq $true) 'D6 grok: preDispatchBlocked=true esperado.'
     Assert-True (-not $rvGkSens.dispatchAttempted -and $grokCallsAfterD6 -eq $grokCallsBeforeD6) 'D6 grok: adapter nao deveria ser invocado em kb-sensitive'
+
+    # 8d-5) BLOCK auth+cota do adapter: auth vence e o dispatcher nao classifica quota.
+    $r = Invoke-Harness -Reviewers @(@{
+            backend = 'grok'; targetModelKey = 'grok/grok-4.7'
+            invokeArgs = @{ model = 'grok-4.7' }
+        }) -Sensitivity 'public' -UseManuscriptText -ManuscriptText 'FORCE_GROK_AUTHQUOTA'
+    $rvGkAuth = Get-Reviewer $r.json 0
+    Assert-True ($rvGkAuth.state -eq 'error') "grok auth+cota: esperado state=error; got $($rvGkAuth.state)"
+    Assert-True ([string]$rvGkAuth.reason -match 'unauthenticated') "grok auth+cota: reason deveria citar unauthenticated; got '$($rvGkAuth.reason)'"
+    Assert-True ([string]$rvGkAuth.reason -notmatch '(?i)\bquota\b') "grok auth+cota: reason nao pode citar quota; got '$($rvGkAuth.reason)'"
+    Assert-True ([int]$r.json.quotaCount -eq 0) 'grok auth+cota: quotaCount deve ser 0'
+
+    # 8d-6) BLOCK 402 Payment Required: quota tipada e reason limpo.
+    $r = Invoke-Harness -Reviewers @(@{
+            backend = 'grok'; targetModelKey = 'grok/grok-4.7'
+            invokeArgs = @{ model = 'grok-4.7' }
+        }) -Sensitivity 'public' -UseManuscriptText -ManuscriptText 'FORCE_GROK_QUOTA_402'
+    $rvGkQuota402 = Get-Reviewer $r.json 0
+    Assert-True ($rvGkQuota402.state -eq 'quota') "grok 402: esperado state=quota; got $($rvGkQuota402.state)"
+    Assert-True ([string]$rvGkQuota402.reason -match '(?i)quota') "grok 402: reason deveria citar quota; got '$($rvGkQuota402.reason)'"
+    Assert-True ([string]$rvGkQuota402.reason -notmatch '(?i)unauthenticated') "grok 402: reason nao pode citar auth; got '$($rvGkQuota402.reason)'"
+    Assert-True ([int]$r.json.quotaCount -ge 1) 'grok 402: quotaCount >= 1'
 
     # Adapter tipado Reason=quota + dispatcher state=quota => reason limpo (sem adapterReason=processFailure).
     # ManuscriptText sem espacos: Start-Process -ArgumentList do harness fragmenta valores com espaco.

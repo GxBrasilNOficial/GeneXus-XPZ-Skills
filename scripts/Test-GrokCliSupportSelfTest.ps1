@@ -72,6 +72,27 @@ Assert-equal 'BLOCK misto nao realimenta probe de cota' ($authBlock -notmatch $s
 $quotaBlock = Format-GrokTypedErrorBlock -Detail 'Error: 429 Too Many Requests' -Reason 'quota'
 Assert-equal 'BLOCK de cota traz marcador' ($quotaBlock -match '\[quota\]') $true
 
+# Cota: vocabulario alinhado ao probe do dispatcher (402/429, Payment Required,
+# resource_exhausted, credits/balance/saldo exhausted).
+Assert-equal 'quota por 402' (Get-GrokErrorReason -StdoutText '' -StderrText '402 Payment Required') 'quota'
+Assert-equal 'quota por Payment Required' (Get-GrokErrorReason -StdoutText 'Payment Required' -StderrText '') 'quota'
+Assert-equal 'quota por resource_exhausted' (Get-GrokErrorReason -StdoutText '' -StderrText 'resource_exhausted') 'quota'
+Assert-equal 'quota por credits exhausted' (Get-GrokErrorReason -StdoutText '' -StderrText 'credits exhausted for this billing cycle') 'quota'
+Assert-equal 'quota por balance exhausted' (Get-GrokErrorReason -StdoutText '' -StderrText 'balance exhausted') 'quota'
+Assert-equal 'quota por saldo insuficiente' (Get-GrokErrorReason -StdoutText '' -StderrText 'saldo insuficiente') 'quota'
+
+# Negativos: nao transformar ruido em cota.
+Assert-equal 'quotation nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText 'quotation marks') $null
+Assert-equal '1402 nao e 402' (Get-GrokErrorReason -StdoutText '' -StderrText 'error 1402') $null
+Assert-equal '4020 nao e 402' (Get-GrokErrorReason -StdoutText '' -StderrText 'error 4020') $null
+Assert-equal 'retries exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText 'retries exhausted after 3 attempts') $null
+Assert-equal 'connection pool exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText 'connection pool exhausted') $null
+Assert-equal 'context window exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText 'context window exhausted') $null
+
+# Paridade de string do probe (copia literal do dispatcher) — NAO usar para classificar cota.
+$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+Assert-equal 'probe literal do dispatcher' ($script:GrokDispatcherQuotaProbePattern -ceq $dispatcherLiteral) $true
+
 $mixed = @('ruido', 'Get-Item: .promote-lock', 'Error: quota exceeded') -join "`n"
 $msg = Get-GrokErrorMessage -StdoutText '' -StderrText $mixed
 Assert-equal 'erro acionavel sobrevive ao filtro' ($msg -like '*quota exceeded*') $true

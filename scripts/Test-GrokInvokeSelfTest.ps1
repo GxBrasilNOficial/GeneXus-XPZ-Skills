@@ -83,6 +83,11 @@ if /I "%FAKE_GROK_MODE%"=="authquota" (
   echo Error: 401 Unauthorized - not logged in. quota exceeded 1>&2
   exit /b 1
 )
+if /I "%FAKE_GROK_MODE%"=="quota402" (
+  echo {"type":"error","message":"402 Payment Required"}
+  echo Error: 402 Payment Required 1>&2
+  exit /b 1
+)
 if /I "%FAKE_GROK_MODE%"=="auth" (
   echo Opening authentication page in your browser...
   exit /b 0
@@ -169,6 +174,19 @@ exit /b 0
         Assert-True ($mixedMsg -match 'Unauthorized|authentication failure|not logged in') 'envelope auth+cota preserva sinal de auth'
     }
 
+    # (3c) Envelope 402 Payment Required: vira [quota], nao auth.
+    $env:FAKE_GROK_MODE = 'quota402'
+    try {
+        & $script -Message 'x' -Model 'grok-4.7' -RoundId 'r3c' -GrokExe $fake | Out-Null
+        $script:failed++
+        Write-Host '[FAIL] envelope 402 deveria lancar' -ForegroundColor Red
+    } catch {
+        $quota402Msg = $_.Exception.Message
+        Assert-True ($quota402Msg -match '\[quota\]') 'envelope 402 anexa [quota]'
+        Assert-True ($quota402Msg -notmatch '\[unauthenticated\]') 'envelope 402 nao vira auth'
+        Assert-True ($quota402Msg -match 'Payment Required') 'envelope 402 preserva o detalhe'
+    }
+
     # (4) Prompt de auth no stdout com exit 0: vira erro de auth, NUNCA parecer.
     $env:FAKE_GROK_MODE = 'auth'
     Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'r4' -GrokExe $fake } 'unauthenticated' 'auth prompt no stdout e classificado como unauthenticated'
@@ -190,7 +208,7 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
