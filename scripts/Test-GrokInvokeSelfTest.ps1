@@ -88,6 +88,11 @@ if /I "%FAKE_GROK_MODE%"=="quota402" (
   echo Error: 402 Payment Required 1>&2
   exit /b 1
 )
+if /I "%FAKE_GROK_MODE%"=="quotaunderscore" (
+  echo {"type":"error","message":"insufficient_quota"}
+  echo Error: insufficient_quota 1>&2
+  exit /b 1
+)
 if /I "%FAKE_GROK_MODE%"=="auth" (
   echo Opening authentication page in your browser...
   exit /b 0
@@ -187,6 +192,19 @@ exit /b 0
         Assert-True ($quota402Msg -match 'Payment Required') 'envelope 402 preserva o detalhe'
     }
 
+    # (3d) Envelope insufficient_quota: vira [quota] e preserva a variante com underscore.
+    $env:FAKE_GROK_MODE = 'quotaunderscore'
+    try {
+        & $script -Message 'x' -Model 'grok-4.7' -RoundId 'r3d' -GrokExe $fake | Out-Null
+        $script:failed++
+        Write-Host '[FAIL] envelope insufficient_quota deveria lancar' -ForegroundColor Red
+    } catch {
+        $quotaUnderscoreMsg = $_.Exception.Message
+        Assert-True ($quotaUnderscoreMsg -match '\[quota\]') 'envelope insufficient_quota anexa [quota]'
+        Assert-True ($quotaUnderscoreMsg -notmatch '\[unauthenticated\]') 'envelope insufficient_quota nao vira auth'
+        Assert-True ($quotaUnderscoreMsg -match 'insufficient_quota') 'envelope insufficient_quota preserva o detalhe'
+    }
+
     # (4) Prompt de auth no stdout com exit 0: vira erro de auth, NUNCA parecer.
     $env:FAKE_GROK_MODE = 'auth'
     Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'r4' -GrokExe $fake } 'unauthenticated' 'auth prompt no stdout e classificado como unauthenticated'
@@ -208,7 +226,7 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

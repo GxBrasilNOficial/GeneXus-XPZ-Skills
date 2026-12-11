@@ -123,7 +123,7 @@ function Get-GrokErrorMessage {
     })
 
     $interesting = @($lines | Where-Object {
-        $_ -match '(?i)(unauthori[sz]ed|forbidden|not\s+logged\s+in|please\s+(log|sign)\s*in|api[-\s_]?key|invalid\s+(token|api[-\s_]?key|credential)|token\s+(expired|invalid)|\bquota\b|rate[-\s_]?limit|too\s+many\s+requests|\b(?:402|429)\b|Payment Required|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|saldo insuficiente|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota)|authenticat\w*|authoriz\w*|\bsign[-\s]?in\b|\blog[-\s]?in\b|\berror\b|\bfailed\b|\bdenied\b|not\s+available)'
+        $_ -match '(?i)(unauthori[sz]ed|forbidden|not\s+logged\s+in|please\s+(log|sign)\s*in|api[-\s_]?key|invalid\s+(token|api[-\s_]?key|credential)|token\s+(expired|invalid)|(?<![A-Za-z])quota(?!tion)|rate[-\s_]?limit|too\s+many\s+requests|\b(?:402|429)\b|Payment Required|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|saldo insuficiente|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota)|authenticat\w*|authoriz\w*|\bsign[-\s]?in\b|\blog[-\s]?in\b|\berror\b|\bfailed\b|\bdenied\b|not\s+available)'
     })
     if ($interesting.Count -gt 0) {
         return (($interesting | Select-Object -First 8) -join "`n").Trim()
@@ -138,13 +138,14 @@ function Get-GrokErrorMessage {
 $script:GrokDispatcherQuotaProbePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
 
 $script:GrokAuthFailurePattern = '(?i)(unauthori[sz]ed|forbidden|not\s+logged\s+in|please\s+(log|sign)\s*in|api[-\s_]?key|invalid\s+(token|api[-\s_]?key|credential)|token\s+(expired|invalid)|authenticat\w*|Opening authentication page[^\r\n]*)'
-$script:GrokQuotaFailurePattern = '(?i)(\bquota\b|rate[-\s_]?limit|too\s+many\s+requests|\b(?:402|429)\b|Payment Required|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|saldo insuficiente|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota))'
+$script:GrokQuotaFailurePattern = '(?i)((?<![A-Za-z])quota(?!tion)|rate[-\s_]?limit|too\s+many\s+requests|\b(?:402|429)\b|Payment Required|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|saldo insuficiente|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota))'
 
 # Classificacao tipada usada pelo adapter (Reason=quota|unauthenticated), no mesmo espirito do
 # Antigravity: auth tem precedencia sobre cota. Devolve $null quando nao ha marcador
 # reconhecivel: o adapter reporta erro generico. -Message opcional combina com stdout/stderr
 # (envelope type=error / is_error) sem descartar sinais do stream. Cota cobre 402/429,
-# Payment Required, resource_exhausted, credits/balance/saldo exhausted e saldo insuficiente.
+# Payment Required, resource_exhausted, credits/balance/saldo exhausted, saldo insuficiente
+# e variantes de quota (inclui insufficient_quota/quota_exceeded; nao casa quotation).
 function Get-GrokErrorReason {
     param([string]$StdoutText, [string]$StderrText, [string]$Message)
 

@@ -73,21 +73,26 @@ $quotaBlock = Format-GrokTypedErrorBlock -Detail 'Error: 429 Too Many Requests' 
 Assert-equal 'BLOCK de cota traz marcador' ($quotaBlock -match '\[quota\]') $true
 
 # Cota: vocabulario alinhado ao probe do dispatcher (402/429, Payment Required,
-# resource_exhausted, credits/balance/saldo exhausted).
+# resource_exhausted, credits/balance/saldo exhausted) e variantes de quota com underscore.
 Assert-equal 'quota por 402' (Get-GrokErrorReason -StdoutText '' -StderrText '402 Payment Required') 'quota'
 Assert-equal 'quota por Payment Required' (Get-GrokErrorReason -StdoutText 'Payment Required' -StderrText '') 'quota'
 Assert-equal 'quota por resource_exhausted' (Get-GrokErrorReason -StdoutText '' -StderrText 'resource_exhausted') 'quota'
 Assert-equal 'quota por credits exhausted' (Get-GrokErrorReason -StdoutText '' -StderrText 'credits exhausted for this billing cycle') 'quota'
 Assert-equal 'quota por balance exhausted' (Get-GrokErrorReason -StdoutText '' -StderrText 'balance exhausted') 'quota'
 Assert-equal 'quota por saldo insuficiente' (Get-GrokErrorReason -StdoutText '' -StderrText 'saldo insuficiente') 'quota'
+Assert-equal 'quota por insufficient_quota' (Get-GrokErrorReason -StdoutText '' -StderrText 'Error: insufficient_quota') 'quota'
+Assert-equal 'quota por quota_exceeded' (Get-GrokErrorReason -StdoutText '' -StderrText 'Error: quota_exceeded') 'quota'
+Assert-equal 'quota por quotaExceeded via Message' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'quotaExceeded') 'quota'
 
-# Negativos: nao transformar ruido em cota.
-Assert-equal 'quotation nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText 'quotation marks') $null
+# Negativos: nao transformar ruido em cota. Usar -Message/Error: para atravessar o filtro
+# de Get-GrokErrorMessage e exercitar o classificador de fato.
+Assert-equal 'quotation nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'quotation marks') $null
+Assert-equal 'quotation com Error nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText 'Error: quotation marks') $null
 Assert-equal '1402 nao e 402' (Get-GrokErrorReason -StdoutText '' -StderrText 'error 1402') $null
 Assert-equal '4020 nao e 402' (Get-GrokErrorReason -StdoutText '' -StderrText 'error 4020') $null
-Assert-equal 'retries exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText 'retries exhausted after 3 attempts') $null
-Assert-equal 'connection pool exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText 'connection pool exhausted') $null
-Assert-equal 'context window exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText 'context window exhausted') $null
+Assert-equal 'retries exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'retries exhausted after 3 attempts') $null
+Assert-equal 'connection pool exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'connection pool exhausted') $null
+Assert-equal 'context window exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'context window exhausted') $null
 
 # Paridade de string do probe (copia literal do dispatcher) — NAO usar para classificar cota.
 $dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
