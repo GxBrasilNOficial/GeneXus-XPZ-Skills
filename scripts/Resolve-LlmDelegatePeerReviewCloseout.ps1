@@ -123,7 +123,7 @@
     Raiz machine-level da curadoria (default tipico %LOCALAPPDATA%\xpz-llm-delegate). Usado
     quando nao ha preferidos e a oferta precisa materializar o path proposto no recibo.
 .PARAMETER Orchestrator
-    cursor|claude-code|codex|opencode. Usado na oferta sem preferidos para validar o nome
+    cursor|claude-code|codex|opencode|antigravity. Usado na oferta sem preferidos para validar o nome
     permitido preferred-reviewers.<orch>.json junto de preferred-reviewers.json.
 .PARAMETER ProposedPreferredPath
     Path proposto para gravar a curadoria quando a rodada comeca sem preferidos e ha selecao

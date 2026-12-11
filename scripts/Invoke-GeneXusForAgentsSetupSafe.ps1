@@ -2,8 +2,8 @@
 
 <#
 .SYNOPSIS
-    Wrapper seguro do GeneXus for Agents: roda o setup (opcional) e reaplica
-    junctions/symlinks de todas as skills oficiais do payload.
+    Wrapper seguro do GeneXus for Agents: roda o setup (opcional), reaplica
+    junctions/symlinks e atualiza o manifesto Antigravity (skills.json) no Windows.
 
 .DESCRIPTION
     O gx4a-setup oficial copia pastas reais das skills oficiais nos diretórios de
@@ -13,9 +13,11 @@
          %LOCALAPPDATA%\Programs\GeneXus\GeneXus4Agents\payload\skills (subpastas
          com SKILL.md), salvo quando -Skills e informado;
       3) remove copia opaca / vinculo desatualizado;
-      4) cria symlink (fallback junction) para o payload de cada skill, em cada
-         destino da matriz (Claude Code, Codex, OpenCode, Antigravity, Cursor,
-         Grok e GitHub Copilot);
+      4) cria symlink (fallback junction) para o payload de cada skill nos
+         destinos de vinculo de diretorio (Claude Code, Codex/OpenCode via
+         .agents, Cursor, Grok e GitHub Copilot) e, no Windows, atualiza
+         ~/.gemini/config/skills.json para o Antigravity antes de limpar
+         residuos em .gemini/config/skills;
       5) opcionalmente revalida com Test-XpzSkillsRegistration.ps1.
     Sem fonte alternativa: o payload é a única fonte. Se ele não existir, o script
     para e orienta a instalar o GeneXus for Agents sem marcar harnesses; a skill de
@@ -36,9 +38,11 @@
 
 .PARAMETER Strategy
     Mantido por compatibilidade. Desde 2026-12-02 as duas estratégias produzem o
-    mesmo conjunto de destinos: .claude/skills, .agents/skills, .codex/skills,
-    .config/opencode/skills, .gemini/config/skills, .cursor/skills (nativo Cursor
+    mesmo conjunto de destinos de vinculo: .claude/skills, .agents/skills,
+    .codex/skills, .config/opencode/skills, .cursor/skills (nativo Cursor
     obrigatorio), .grok/skills e .copilot/skills. Codex le .agents e .codex.
+    Antigravity no Windows nao entra nessa matriz de junction/symlink: o
+    manifesto ~/.gemini/config/skills.json e atualizado em passo separado.
 
 .PARAMETER Skills
     Quais skills reparar. Default: todas as skills oficiais do payload (subpastas
