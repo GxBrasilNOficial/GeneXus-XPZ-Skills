@@ -284,18 +284,19 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "dbdcc771f746acaa6aabd0a9827c13b47b92a99594d48f13495939645890d321",
+      "unitHash": "c4ab73e707a1239bed365ab27927a0bad8ba1b06a26284eee6731fbe3a5b9c19",
       "listedMembers": [
+        "antigravity",
         "claude-code",
         "codex",
         "opencode"
       ],
       "verdict": "non-gap",
       "reason": "A passagem lista IDs de orquestradores, distintos dos backends.",
-      "triagedAt": "2026-10-19",
-      "triagedBy": "Codex, com autorização do usuário",
+      "triagedAt": "2026-12-10",
+      "triagedBy": "Antigravity, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "2. Resolver a lista de revisores preferidos rodando `Resolve-LlmDelegatePreferredReviewers.ps1` com `-Orchestrator` do harness atual (`cursor|claude-code|codex|opencode`). A curadoria vive **fora do repositório** em `%LO…"
+      "excerpt": "2. Resolver a lista de revisores preferidos rodando `Resolve-LlmDelegatePreferredReviewers.ps1` com `-Orchestrator` do harness atual (`cursor|claude-code|codex|opencode|antigravity`)."
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
@@ -315,34 +316,36 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "b9ca61643bdda6f8639c95c3ec28398b44d7ce751997d30a332d61ba0ea2639a",
+      "unitHash": "85705d0ca37fc14849ac9e819cb53513680771d513485d53032c42f1107120a0",
       "listedMembers": [
+        "antigravity",
         "claude-code",
         "codex",
         "opencode"
       ],
       "verdict": "non-gap",
       "reason": "A passagem lista comandos de orquestradores, não todos os adapters.",
-      "triagedAt": "2026-10-19",
-      "triagedBy": "Codex, com autorização do usuário",
+      "triagedAt": "2026-12-10",
+      "triagedBy": "Antigravity, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "- `Set-LlmDelegatePreferredReviewers.ps1 -ReviewersJson <json> -Orchestrator <cursor|claude-code|codex|opencode> -Scope <machine|orchestrator> [-PreferredRoot <dir>] [-OutputPath <json>] [-Preview] [-Overwrite]` — persis…"
+      "excerpt": "- `Set-LlmDelegatePreferredReviewers.ps1 -ReviewersJson <json> -Orchestrator <cursor|claude-code|codex|opencode|antigravity> -Scope <machine|orchestrator> ..."
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "f0a0c094ce9e7c7e47daac81c899d8e6fc9654fc874696daef80d80cfc94051d",
+      "unitHash": "28a953b824b3d6801c3f99f0c797cf7a36c18cdbc315bb147fca8f407c8927f4",
       "listedMembers": [
+        "antigravity",
         "claude-code",
         "codex",
         "opencode"
       ],
       "verdict": "non-gap",
       "reason": "A passagem define o contrato de invocação dos orquestradores.",
-      "triagedAt": "2026-10-19",
-      "triagedBy": "Codex, com autorização do usuário",
+      "triagedAt": "2026-12-10",
+      "triagedBy": "Antigravity, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "- `Resolve-LlmDelegatePreferredReviewers.ps1 -Orchestrator <cursor|claude-code|codex|opencode> [-PreferredRoot <dir>] [-PreferredPath <json>] [-CapabilitiesPath <json>]` — cascata orchestrator→machine **schema 3 only** (…"
+      "excerpt": "- `Resolve-LlmDelegatePreferredReviewers.ps1 -Orchestrator <cursor|claude-code|codex|opencode|antigravity> [-PreferredRoot <dir>] [-PreferredPath <json>] [-CapabilitiesPath <json>]` ..."
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
