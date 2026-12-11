@@ -88,6 +88,8 @@ Assert-equal 'quota por quotaExceeded via Message' (Get-GrokErrorReason -StdoutT
 # de Get-GrokErrorMessage e exercitar o classificador de fato.
 Assert-equal 'quotation nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'quotation marks') $null
 Assert-equal 'quotation com Error nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText 'Error: quotation marks') $null
+Assert-equal 'insufficient quotation nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'insufficient quotation marks') $null
+Assert-equal 'insufficient quotation com Error nao e quota' (Get-GrokErrorReason -StdoutText '' -StderrText 'Error: insufficient quotation marks') $null
 Assert-equal '1402 nao e 402' (Get-GrokErrorReason -StdoutText '' -StderrText 'error 1402') $null
 Assert-equal '4020 nao e 402' (Get-GrokErrorReason -StdoutText '' -StderrText 'error 4020') $null
 Assert-equal 'retries exhausted nao e cota' (Get-GrokErrorReason -StdoutText '' -StderrText '' -Message 'retries exhausted after 3 attempts') $null
