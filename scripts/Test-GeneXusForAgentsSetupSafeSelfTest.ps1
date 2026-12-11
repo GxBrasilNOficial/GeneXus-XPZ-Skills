@@ -572,6 +572,30 @@ try {
     Assert-Equal 'so Antigravity: manifesto atualizado' 'updated' ([string]$okRep.antigravityManifest.action)
     Assert-Equal 'so Antigravity: copia opaca removida' 'False' ([string](Test-Path -LiteralPath $agOpaque))
     Assert-Equal 'so Antigravity: .agents nao criado' 'False' ([string](Test-Path -LiteralPath (Join-Path $agOnlyProfile '.agents\skills\nexa')))
+    # Terceiro: -WhatIf nao grava manifesto e nao limpa copia opaca recriada
+    New-Item -ItemType Directory -Path $agOpaque -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $agOpaque 'SKILL.md') -Value "# copia whatif`n" -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $agOnlyProfile '.gemini\config\skills.json') -Value '{"inherits":[{"path":"C:/shared/skills.json"}],"entries":[]}' -Encoding utf8
+    $whatIfJson = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -WhatIf -AsJson | Out-String
+    $whatIfRep = $whatIfJson | ConvertFrom-Json
+    Assert-equal 'WhatIf: manifesto skipped' 'skipped' ([string]$whatIfRep.antigravityManifest.action)
+    Assert-equal 'WhatIf: copia opaca preservada' 'True' ([string](Test-Path -LiteralPath $agOpaque))
+
+    # Quarto: include_only que exclui nexa -> grava manifesto mas nao remove a copia
+    New-Item -ItemType Directory -Path $agOpaque -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $agOpaque 'SKILL.md') -Value "# copia include_only`n" -Encoding utf8
+    $payloadSlash = (($agPayload | Split-Path -Parent) -replace '\\', '/')
+    $incOnlyManifest = (@{
+        inherits = @(@{ path = 'C:/shared/skills.json' })
+        entries  = @(@{ path = $payloadSlash; include_only = @('other-skill') })
+    } | ConvertTo-Json -Depth 6)
+    Set-Content -LiteralPath (Join-Path $agOnlyProfile '.gemini\config\skills.json') -Value $incOnlyManifest -Encoding utf8
+    $incJson = & $scriptUnderTest -RepairOnly -SkipAudit -Skills nexa -Confirm:$false -AsJson | Out-String
+    $incRep = $incJson | ConvertFrom-Json
+    Assert-equal 'include_only: manifesto updated' 'updated' ([string]$incRep.antigravityManifest.action)
+    Assert-equal 'include_only: copia opaca preservada' 'True' ([string](Test-Path -LiteralPath $agOpaque))
+    $skipCov = @($incRep.links | Where-Object { $_.skill -eq 'nexa' -and $_.action -eq 'skipped-not-covered-by-manifest' })
+    Assert-equal 'include_only: action skipped-not-covered-by-manifest' '1' ([string]$skipCov.Count)
 }
 finally {
     $env:USERPROFILE = $originalProfile

@@ -386,7 +386,8 @@ o wrapper desta skill:
   `.codex/skills`, `.config/opencode/skills`, `.cursor/skills`
   (nativo do Cursor), `.grok/skills` e `.copilot/skills`, para todas as skills; o
   Antigravity no Windows é atualizado uma única vez via `~/.gemini/config/skills.json`
-  (antes de limpar eventual `copia_opaca` ou vínculo obsoleto em `.gemini/config/skills`). O
+  (só limpa `copia_opaca`/vínculo em `.gemini/config/skills` após gravação confirmada
+  e cobertura positiva por skill no manifesto). O
   `-Strategy` (`compacta`/`expansiva`) foi mantido por compatibilidade e hoje gera o
   mesmo conjunto
 - Destino de ferramenta não instalada não recebe pasta: sai no recibo como `skipped-tool-absent`. «Instalada» é a regra única de `scripts/XpzToolDetectionSupport.ps1`, a mesma da auditoria (ver DETECÇÃO DE INSTALAÇÃO).
@@ -678,7 +679,8 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      atualizar `~/.gemini/config/skills.json` via
      `scripts/Update-AntigravitySkillsManifest.ps1` (com `-WhatIf` prévio e
      confirmação explícita; opcionalmente `-RemoveStaleGeminiJunctions` para limpar
-     `Junction`s antigas apenas em `~/.gemini/config/skills/`, nunca em `~/.agents/skills/`)
+     apenas `Junction`s gerenciadas (inventário do repo/payload) em
+     `~/.gemini/config/skills/`, nunca em `~/.agents/skills/` nem junctions de terceiros)
    - **Coberta por compatibilidade (Cursor)** → **gap**: criar symlink/junction em
      `~/.cursor/skills/<skill>` para o mesmo alvo já usado em `.claude`/`.codex`/
      `.agents` (repo XPZ ou payload Gx4A). Não tratar como opcional “sem cobrar”

@@ -361,7 +361,7 @@ $antigravityManifestResult = [ordered]@{
 
 if ($antigravityInstalled) {
     $manifestPath = [string]$antigravityManifestResult.manifestPath
-    $manifestOkOrSkipped = $false
+    $manifestWrittenOk = $false
     if ($PSCmdlet.ShouldProcess($manifestPath, ("Registrar payload em {0}" -f $manifestPath))) {
         try {
             $saved = Save-AntigravitySkillsManifest `
@@ -371,7 +371,7 @@ if ($antigravityInstalled) {
             $antigravityManifestResult.action = 'updated'
             $antigravityManifestResult.backupPath = [string]$saved.backupPath
             $antigravityManifestResult.warnings = @($saved.warnings)
-            $manifestOkOrSkipped = $true
+            $manifestWrittenOk = $true
         }
         catch {
             $antigravityManifestResult.action = 'manifest-write-failed'
@@ -383,16 +383,35 @@ if ($antigravityInstalled) {
         }
     }
     else {
+        # Recusa de ShouldProcess / -WhatIf: nao limpar .gemini\config\skills sem gravação confirmada.
         $antigravityManifestResult.action = 'skipped'
-        $manifestOkOrSkipped = $true
     }
 
-    if ($manifestOkOrSkipped) {
+    if ($manifestWrittenOk) {
+        $manifestAfter = Read-AntigravitySkillsManifest -ProfileRoot $profileRoot
         $geminiSkillsDir = Join-Path $profileRoot '.gemini\config\skills'
         if (Test-Path -LiteralPath $geminiSkillsDir -PathType Container) {
             foreach ($skill in @($Skills)) {
                 $geminiItemPath = Join-Path $geminiSkillsDir $skill
                 if (-not (Test-Path -LiteralPath $geminiItemPath)) { continue }
+
+                $cov = Test-AntigravityManifestCoversSkill `
+                    -Manifest $manifestAfter `
+                    -SkillName $skill `
+                    -ExpectedParentDir $payloadSkillsRoot
+                if (-not [bool]$cov.covered) {
+                    [void]$linkResults.Add([ordered]@{
+                        path = $geminiItemPath
+                        action = 'skipped-not-covered-by-manifest'
+                        linkType = ''
+                        target = ''
+                        error = 'skills.json nao cobre a skill (include_only/exclude/ausencia); limpeza bloqueada'
+                        differences = @()
+                        skill = $skill
+                    })
+                    continue
+                }
+
                 $item = Get-Item -LiteralPath $geminiItemPath -Force
                 $preferred = [string]$preferredBySkill[$skill]
                 $copyDiffs = @()

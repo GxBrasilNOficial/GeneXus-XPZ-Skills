@@ -13,7 +13,10 @@
     atomicamente em UTF-8 sem BOM.
 
     Opcionalmente, com -RemoveStaleGeminiJunctions, remove junctions residuais
-    apenas em ~/.gemini/config/skills/ (nunca em ~/.agents/skills/).
+    apenas em ~/.gemini/config/skills/ (nunca em ~/.agents/skills/), e somente
+    quando o nome da pasta for skill gerenciada (inventario do RepoRoot e/ou
+    do payload Gx4A com SKILL.md). Junctions de terceiros no mesmo diretorio
+    sao preservadas.
 
 .EXAMPLE
     pwsh -NoProfile -File scripts/Update-AntigravitySkillsManifest.ps1 -IncludeRepo -IncludeGx4aPayload -WhatIf -AsJson
@@ -75,13 +78,28 @@ if ($IncludeRepo -or $IncludeGx4aPayload) {
 }
 
 $removedJunctions = [System.Collections.Generic.List[string]]::new()
+$skippedUnmanagedJunctions = [System.Collections.Generic.List[string]]::new()
 if ($RemoveStaleGeminiJunctions) {
+    $managedNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($root in @($RepoRoot, $payloadRoot)) {
+        if ([string]::IsNullOrWhiteSpace($root) -or -not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
+            if (Test-Path -LiteralPath (Join-Path $dir.FullName 'SKILL.md') -PathType Leaf) {
+                [void]$managedNames.Add([string]$dir.Name)
+            }
+        }
+    }
+
     $geminiSkillsDir = Join-Path $profileRoot '.gemini\config\skills'
     if (Test-Path -LiteralPath $geminiSkillsDir -PathType Container) {
         foreach ($child in @(Get-ChildItem -LiteralPath $geminiSkillsDir -Force -ErrorAction SilentlyContinue)) {
             $item = Get-Item -LiteralPath $child.FullName -Force -ErrorAction SilentlyContinue
             if ($null -eq $item -or $item.LinkType -ne 'Junction') { continue }
-            if ($PSCmdlet.ShouldProcess($item.FullName, 'Remover Junction residual ignorada pelo Antigravity')) {
+            if (-not $managedNames.Contains([string]$item.Name)) {
+                [void]$skippedUnmanagedJunctions.Add($item.FullName)
+                continue
+            }
+            if ($PSCmdlet.ShouldProcess($item.FullName, 'Remover Junction residual gerenciada ignorada pelo Antigravity')) {
                 # Remove apenas o reparse point sem seguir o alvo.
                 $item.Delete()
                 [void]$removedJunctions.Add($item.FullName)
@@ -91,13 +109,14 @@ if ($RemoveStaleGeminiJunctions) {
 }
 
 $out = [ordered]@{
-    manifestPath     = $manifestPath
-    manifestWritten  = $manifestWritten
-    backupPath       = $backupPath
-    includeRepo      = [bool]$IncludeRepo
-    includeGx4aPayload = [bool]$IncludeGx4aPayload
-    removedJunctions = @($removedJunctions)
-    warnings         = @($warnings)
+    manifestPath               = $manifestPath
+    manifestWritten            = $manifestWritten
+    backupPath                 = $backupPath
+    includeRepo                = [bool]$IncludeRepo
+    includeGx4aPayload         = [bool]$IncludeGx4aPayload
+    removedJunctions           = @($removedJunctions)
+    skippedUnmanagedJunctions  = @($skippedUnmanagedJunctions)
+    warnings                   = @($warnings)
 }
 
 if ($AsJson) {
@@ -109,5 +128,8 @@ else {
     foreach ($w in $warnings) { Write-Output ("Aviso: {0}" -f $w) }
     if ($removedJunctions.Count -gt 0) {
         Write-Output ("Junctions removidas em .gemini\\config\\skills: {0}" -f ($removedJunctions -join ', '))
+    }
+    if ($skippedUnmanagedJunctions.Count -gt 0) {
+        Write-Output ("Junctions de terceiros preservadas: {0}" -f ($skippedUnmanagedJunctions -join ', '))
     }
 }

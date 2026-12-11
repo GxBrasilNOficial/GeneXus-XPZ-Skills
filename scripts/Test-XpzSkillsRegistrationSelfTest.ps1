@@ -689,8 +689,9 @@ try {
 
     # Junction em .agents\skills deve continuar OK para Codex, mas nao contar para Antigravity
     New-Junction -LinkDir (Join-Path $agProfile '.agents\skills') -Name 'skill-a' -Target (Join-Path $agRepo 'skill-a')
-    # Junction residual em .gemini\config\skills
+    # Junction residual gerenciada em .gemini\config\skills + junction de terceiro (deve ser preservada)
     New-Junction -LinkDir (Join-Path $agProfile '.gemini\config\skills') -Name 'skill-a' -Target (Join-Path $agRepo 'skill-a')
+    New-Junction -LinkDir (Join-Path $agProfile '.gemini\config\skills') -Name 'third-party' -Target (Join-Path $agRepo 'skill-a')
 
     # 1) Manifesto inicial com inherits, URL https:// em customProp, entrada com ~/, e entrada stale
     $agStaleSlash = ($agStaleRepo -replace '\\', '/')
@@ -720,7 +721,9 @@ try {
     $updRep = $updJson | ConvertFrom-Json
     Assert-Equal 'update manifesto gravado' 'True' ([string]$updRep.manifestWritten)
     Assert-Equal 'update manifesto criou backup' 'True' ([string](Test-Path -LiteralPath $updRep.backupPath))
-    Assert-Equal 'update removeu junction so em .gemini' '1' ([string]@($updRep.removedJunctions).Count)
+    Assert-equal 'update removeu junction gerenciada so em .gemini' '1' ([string]@($updRep.removedJunctions).Count)
+    Assert-equal 'update preservou junction de terceiro' '1' ([string]@($updRep.skippedUnmanagedJunctions).Count)
+    Assert-equal 'junction de terceiro ainda existe' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\third-party')))
     Assert-Equal 'junction em .agents preservada para Codex' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.agents\skills\skill-a')))
 
     # Remover entradas de teste invalid/stale manualmente preservando repo+payload+inherits+customUrl para validar OK
