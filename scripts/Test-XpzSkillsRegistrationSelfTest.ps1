@@ -726,6 +726,31 @@ try {
     Assert-equal 'junction de terceiro ainda existe' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\third-party')))
     Assert-Equal 'junction em .agents preservada para Codex' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.agents\skills\skill-a')))
 
+    # 2b) Colisao de nome: junction com nome gerenciado apontando para alvo de terceiro deve ser preservada;
+    #     junction gerenciada real (nome+alvo no inventario) continua removivel.
+    $agThirdCollision = New-TempDir
+    try {
+        New-FakeSkill -SkillRepoRoot $agThirdCollision -Name 'skill-a' | Out-Null
+        $payloadNexa = Join-Path $agLocal 'Programs\GeneXus\GeneXus4Agents\payload\skills\nexa'
+        New-Junction -LinkDir (Join-Path $agProfile '.gemini\config\skills') -Name 'skill-a' -Target (Join-Path $agThirdCollision 'skill-a')
+        New-Junction -LinkDir (Join-Path $agProfile '.gemini\config\skills') -Name 'nexa' -Target $payloadNexa
+
+        $updJsonCollision = & $updateScript -RepoRoot $agRepo -IncludeRepo -IncludeGx4aPayload -RemoveStaleGeminiJunctions -Confirm:$false -AsJson | Out-String
+        $updRepCollision = $updJsonCollision | ConvertFrom-Json
+        Assert-Equal 'colisao: removeu so junction gerenciada por nome+alvo' '1' ([string]@($updRepCollision.removedJunctions).Count)
+        Assert-equal 'colisao: preservou nome gerenciado com alvo de terceiro' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\skill-a')))
+        Assert-equal 'colisao: skill-a de terceiro consta em skippedUnmanaged' '1' ([string]@($updRepCollision.skippedUnmanagedJunctions | Where-Object { $_ -like '*\skill-a' }).Count)
+        Assert-equal 'colisao: nexa gerenciada removida' 'False' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\nexa')))
+        Assert-equal 'colisao: third-party por nome distinto ainda existe' 'True' ([string](Test-Path -LiteralPath (Join-Path $agProfile '.gemini\config\skills\third-party')))
+    }
+    finally {
+        Remove-Item -LiteralPath $agThirdCollision -Recurse -Force -ErrorAction SilentlyContinue
+        $collisionSkillA = Join-Path $agProfile '.gemini\config\skills\skill-a'
+        if (Test-Path -LiteralPath $collisionSkillA) {
+            (Get-Item -LiteralPath $collisionSkillA -Force).Delete()
+        }
+    }
+
     # Remover entradas de teste invalid/stale manualmente preservando repo+payload+inherits+customUrl para validar OK
     $rawSaved = Get-Content -LiteralPath (Join-Path $agProfile '.gemini\config\skills.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Assert-Equal 'inherits preservado apos update' '1' ([string]@($rawSaved.inherits).Count)
