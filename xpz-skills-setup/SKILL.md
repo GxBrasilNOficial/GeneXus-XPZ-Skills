@@ -646,10 +646,14 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      `MCP_NOT_INSTALLED` e `REVIEWER_RO_MISSING` **não** marcam `REGISTRATION_GAPS` (podem
      ser intencionais), mas são tratados nos passos 9 e 10 como gatilho de oferta de
      instalação
-   - `antigravityManifest.validJson=false` (manifesto presente com JSON inválido
-     ou comentários JSONC) também marca `REGISTRATION_GAPS`; nesse caso **não**
-     oferecer o atualizador como primeiro passo — diagnosticar/corrigir o JSON
-     (ver passo 5, item «Manifesto Antigravity inválido»)
+   - `antigravityManifest` também marca `REGISTRATION_GAPS` quando
+     `validJson=false` (JSON inválido/JSONC), ou quando `exposedSetupSkills`,
+     `invalidEntries` ou `staleEntries` tiverem itens (além do `validJson=false`).
+     Com `validJson=false`, **não** oferecer o atualizador como primeiro passo —
+     diagnosticar/corrigir o JSON (passo 5, «Manifesto Antigravity inválido»).
+     Para os outros três campos, ver o passo 5 («Manifesto Antigravity — demais
+     gaps»). Se `coverageNote=best-effort-without-inherits-resolution`, a cobertura
+     é best-effort sem resolver `inherits` — não é gatilho de gap, só muda a leitura
    - Nas externas, o mesmo status de Cursor sem nativo marca `EXTERNAL_SKILLS_GAPS`
      (independente de `overall`)
    - `tools[].skills[]` traz o status por skill; `orphans[]` os vínculos que
@@ -697,6 +701,17 @@ detecta o `server.py` defasado comparando o hash instalado com o canônico do re
      oferecer restaurá-lo após confirmação; caso contrário, orientar o usuário a
      corrigir ou substituir o JSON (UTF-8 sem BOM, sem comentários) e só então
      reauditar e, se ainda houver gap de cobertura, usar o atualizador
+   - **Manifesto Antigravity — demais gaps** (`validJson=true`, mas o recibo marca
+     gap via campos do manifesto) →
+     - `exposedSetupSkills` → rodar `Update-AntigravitySkillsManifest.ps1` (grava
+       `exclude` das skills de setup); `-WhatIf` e confirmação explícita
+     - `invalidEntries` → **não** esperar que o atualizador «conserte»: corrigir à
+       mão conforme o `reason` de cada item no recibo (ex.: tilde/env não expandido,
+       caminho relativo, diretório ausente, regex inválida, shape inválido), depois
+       reauditar
+     - `staleEntries` → remover ou reapontar a entrada para o repo/payload atuais
+       (motivo típico: `stale-source-outside-repo-or-payload`); o atualizador não
+       reescreve entradas alheias só por estarem stale
    - **Coberta por compatibilidade (Cursor)** → **gap**: criar symlink/junction em
      `~/.cursor/skills/<skill>` para o mesmo alvo já usado em `.claude`/`.codex`/
      `.agents` (repo XPZ ou payload Gx4A). Não tratar como opcional “sem cobrar”
