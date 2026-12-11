@@ -5,7 +5,8 @@
     Funcoes compartilhadas do backend grok da skill xpz-llm-delegate.
 .DESCRIPTION
     Resolve o comando grok, valida o contrato minimo de flags usado pelo adapter e extrai
-    mensagens de erro da saida do Grok CLI.
+    mensagens de erro da saida do Grok CLI. Classificacao tipada: auth vence cota; Detail de
+    auth e sanitizado contra o probe de cota do dispatcher (paridade Antigravity).
 
     Descoberta fail-closed: prefere o executavel real (agent-host.exe) quando o `grok` do PATH
     e o shim do Cursor (.ps1/.cmd). Medido em 2026-12-11: o shim escreve um erro nao-fatal de
@@ -130,19 +131,69 @@ function Get-GrokErrorMessage {
     return $null
 }
 
+# Copia alinhada ao $quotaFailurePattern do dispatcher (Invoke-LlmDelegatePanelDispatch.ps1):
+# usada SO para sanitizar Detail de auth e nao realimentar falso-cota no classificador do painel.
+# NAO usar este padrao para classificar cota no adapter — a classificacao tipada fica em
+# Get-GrokErrorReason (auth vence cota).
+$script:GrokDispatcherQuotaProbePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+
+$script:GrokAuthFailurePattern = '(?i)(unauthori[sz]ed|forbidden|not\s+logged\s+in|please\s+(log|sign)\s*in|api[-\s_]?key|invalid\s+(token|api[-\s_]?key|credential)|token\s+(expired|invalid)|authenticat\w*|Opening authentication page[^\r\n]*)'
+$script:GrokQuotaFailurePattern = '(?i)(quota|rate[-\s_]?limit|too\s+many\s+requests|\b429\b|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota))'
+
 # Classificacao tipada usada pelo adapter (Reason=quota|unauthenticated), no mesmo espirito do
-# Antigravity. Devolve $null quando nao ha marcador reconhecivel: o adapter reporta erro generico.
+# Antigravity: auth tem precedencia sobre cota. Devolve $null quando nao ha marcador
+# reconhecivel: o adapter reporta erro generico. -Message opcional combina com stdout/stderr
+# (envelope type=error / is_error) sem descartar sinais do stream.
 function Get-GrokErrorReason {
-    param([string]$StdoutText, [string]$StderrText)
+    param([string]$StdoutText, [string]$StderrText, [string]$Message)
 
-    $msg = Get-GrokErrorMessage -StdoutText $StdoutText -StderrText $StderrText
-    if (-not $msg) { return $null }
+    $parts = [System.Collections.Generic.List[string]]::new()
+    if (-not [string]::IsNullOrWhiteSpace($Message)) { [void]$parts.Add($Message.Trim()) }
+    $extracted = Get-GrokErrorMessage -StdoutText $StdoutText -StderrText $StderrText
+    if (-not [string]::IsNullOrWhiteSpace($extracted)) { [void]$parts.Add($extracted.Trim()) }
+    if ($parts.Count -eq 0) { return $null }
+    $msg = ($parts -join "`n")
 
-    if ($msg -match '(?i)(quota|rate[-\s_]?limit|too\s+many\s+requests|\b429\b|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota))') {
-        return 'quota'
-    }
-    if ($msg -match '(?i)(unauthori[sz]ed|forbidden|not\s+logged\s+in|please\s+(log|sign)\s*in|api[-\s_]?key|invalid\s+(token|api[-\s_]?key|credential)|token\s+(expired|invalid)|authenticat\w*)') {
+    # Auth primeiro (paridade Antigravity / SKILL / 09): caso misto nao vira quota.
+    if ($msg -match $script:GrokAuthFailurePattern) {
         return 'unauthenticated'
     }
+    if ($msg -match $script:GrokQuotaFailurePattern) {
+        return 'quota'
+    }
     return $null
+}
+
+# Detail de auth seguro para o classificador textual do dispatcher: preferir trecho de auth
+# sem tokens de cota; se ainda houver probe de cota, cair para rotulo fixo (como Antigravity).
+function Get-GrokAuthSafeDetail {
+    param([AllowEmptyString()][string]$Text)
+
+    if ([string]::IsNullOrWhiteSpace($Text)) { return 'authentication failure' }
+
+    $authMatch = [regex]::Match($Text, $script:GrokAuthFailurePattern)
+    if ($authMatch.Success) {
+        $candidate = $authMatch.Value.Trim()
+        if ($candidate -and ($candidate -notmatch $script:GrokDispatcherQuotaProbePattern)) {
+            return $candidate
+        }
+    }
+
+    return 'authentication failure'
+}
+
+# Monta o BLOCK tipado. Em auth, o Detail e sanitizado contra o probe de cota do dispatcher
+# para o estado do painel nao virar quota por eco residual no texto.
+function Format-GrokTypedErrorBlock {
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Detail,
+        [string]$Reason
+    )
+
+    $detailOut = if ([string]::IsNullOrWhiteSpace($Detail)) { 'erro sem mensagem' } else { $Detail.Trim() }
+    if ($Reason -eq 'unauthenticated') {
+        $detailOut = Get-GrokAuthSafeDetail -Text $detailOut
+    }
+    $reasonTag = if ($Reason) { " [$Reason]" } else { '' }
+    return "BLOCK: Grok CLI retornou erro${reasonTag}: $detailOut"
 }

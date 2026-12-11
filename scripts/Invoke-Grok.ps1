@@ -173,25 +173,27 @@ try {
     }
 
     # Falha tipada do envelope (medido: modelo invalido sai exit 1 com {"type":"error","message"}).
+    # Classifica e anexa [quota]/[unauthenticated] (auth vence cota); Detail de auth e
+    # sanitizado contra o probe de cota do dispatcher.
     if ($jsonType -eq 'error' -or $jsonIsError) {
         if ([string]::IsNullOrWhiteSpace($jsonMessage)) {
             $jsonMessage = Get-GrokErrorMessage -StdoutText $stdoutText -StderrText $stderrText
         }
         if ([string]::IsNullOrWhiteSpace($jsonMessage)) { $jsonMessage = 'erro sem mensagem no envelope JSON' }
-        throw "BLOCK: Grok CLI retornou erro: $jsonMessage"
+        $envelopeReason = Get-GrokErrorReason -StdoutText $stdoutText -StderrText $stderrText -Message $jsonMessage
+        throw (Format-GrokTypedErrorBlock -Detail $jsonMessage -Reason $envelopeReason)
     }
 
     $errMsg = Get-GrokErrorMessage -StdoutText $stdoutText -StderrText $stderrText
     $reason = Get-GrokErrorReason -StdoutText $stdoutText -StderrText $stderrText
-    $reasonTag = if ($reason) { " [$reason]" } else { '' }
 
     if ($parseError -and $p.ExitCode -eq 0) {
-        if ($errMsg) { throw "BLOCK: Grok CLI retornou erro$reasonTag`: $errMsg" }
+        if ($errMsg) { throw (Format-GrokTypedErrorBlock -Detail $errMsg -Reason $reason) }
         $amostra = ([string]$stdoutText).Trim()
         if ($amostra.Length -gt 400) { $amostra = $amostra.Substring(0, 400) + '...' }
         throw "BLOCK: Grok CLI retornou JSON invalido: $parseError`nstdout:`n$amostra"
     }
-    if ($errMsg) { throw "BLOCK: Grok CLI retornou erro$reasonTag`: $errMsg" }
+    if ($errMsg) { throw (Format-GrokTypedErrorBlock -Detail $errMsg -Reason $reason) }
     if ($p.ExitCode -ne 0) {
         throw "BLOCK: Grok CLI saiu com codigo $($p.ExitCode) sem resposta.`nstderr:`n$($stderrText.Trim())"
     }

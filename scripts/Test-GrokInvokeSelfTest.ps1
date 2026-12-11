@@ -78,6 +78,11 @@ if /I "%FAKE_GROK_MODE%"=="errorjson" (
   echo Error: modelo invalido de teste 1>&2
   exit /b 1
 )
+if /I "%FAKE_GROK_MODE%"=="authquota" (
+  echo {"type":"error","message":"401 Unauthorized - not logged in. quota exceeded"}
+  echo Error: 401 Unauthorized - not logged in. quota exceeded 1>&2
+  exit /b 1
+)
 if /I "%FAKE_GROK_MODE%"=="auth" (
   echo Opening authentication page in your browser...
   exit /b 0
@@ -150,6 +155,20 @@ exit /b 0
     $env:FAKE_GROK_MODE = 'errorjson'
     Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'r3' -GrokExe $fake } 'modelo invalido de teste' 'envelope type=error vira BLOCK com a mensagem'
 
+    # (3b) Envelope type=error com sinais mistos auth+cota: auth vence; Detail sanitizado
+    # nao realimenta o probe de cota do dispatcher.
+    $env:FAKE_GROK_MODE = 'authquota'
+    try {
+        & $script -Message 'x' -Model 'grok-4.7' -RoundId 'r3b' -GrokExe $fake | Out-Null
+        $script:failed++
+        Write-Host '[FAIL] envelope auth+cota deveria lancar' -ForegroundColor Red
+    } catch {
+        $mixedMsg = $_.Exception.Message
+        Assert-True ($mixedMsg -match '\[unauthenticated\]') 'envelope auth+cota anexa [unauthenticated]'
+        Assert-True ($mixedMsg -notmatch '(?i)\bquota\b') 'envelope auth+cota nao deixa token quota no BLOCK'
+        Assert-True ($mixedMsg -match 'Unauthorized|authentication failure|not logged in') 'envelope auth+cota preserva sinal de auth'
+    }
+
     # (4) Prompt de auth no stdout com exit 0: vira erro de auth, NUNCA parecer.
     $env:FAKE_GROK_MODE = 'auth'
     Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'r4' -GrokExe $fake } 'unauthenticated' 'auth prompt no stdout e classificado como unauthenticated'
@@ -171,7 +190,7 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
