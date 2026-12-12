@@ -16,8 +16,8 @@
     Cwd do processo: `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>-<guid>\work\`, o mesmo
     diretorio do prompt-file. Pedido, runner e fluxos ficam na pasta da chamada, fora de
     `work`. A pasta exclusiva sai com Remove-Item -Recurse -Force, que remove arquivo
-    somente leitura. A pasta compartilhada da rodada sai so com Directory.Delete(caminho,
-    false), sem listar os filhos antes.
+    somente leitura. Toda chamada tenta Directory.Delete(caminho, false) na pasta
+    compartilhada da rodada, sem listar os filhos antes.
 
     -Model e OBRIGATORIO e sem default (excecao deliberada frente aos demais adapters CLI,
     que aceitam -Model opcional com default): o default implicito do CLI e `default`, que o
@@ -106,7 +106,6 @@ $runner = Join-Path $callRoot 'runner.ps1'
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $p = $null
 $callRootOwned = $false
-$roundDirOwned = $false
 
 # try cobre desde a primeira gravacao. A pasta <NN>-<guid> so entra na limpeza depois que
 # New-Item a cria. Arquivo preexistente no caminho da rodada nao e apagado.
@@ -120,7 +119,6 @@ try {
     if (-not (Test-Path -LiteralPath $roundDir -PathType Container)) {
         try {
             $null = New-Item -ItemType Directory -Path $roundDir -ErrorAction Stop
-            $roundDirOwned = $true
         } catch {
             if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
                 throw "BLOCK: scratch recusado porque o caminho da rodada ja e um arquivo: $roundDir"
@@ -248,11 +246,10 @@ finally {
     }
     # Pasta exclusiva: Remove-Item -Recurse -Force tira somente leitura. Directory.Delete
     # recursivo deixa prompt.md somente leitura no disco. Pasta da rodada, compartilhada:
-    # Delete(path, false) recusa diretorio ocupado, sem aviso e sem listagem previa.
+    # toda chamada tenta Delete(path, false) depois da sua callRoot. So apaga diretorio
+    # vazio; se a outra chamada ainda tem <NN>-<guid>, recusa e o prompt fica.
     if ($callRootOwned) {
         Remove-Item -LiteralPath $callRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
-    if ($roundDirOwned) {
-        try { [System.IO.Directory]::Delete($roundDir, $false) } catch { }
-    }
+    try { [System.IO.Directory]::Delete($roundDir, $false) } catch { }
 }

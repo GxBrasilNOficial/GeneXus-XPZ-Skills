@@ -277,6 +277,7 @@ exit /b 0
     Assert-Equal $parallel.Count 2 'duas chamadas paralelas'
     Assert-Equal $parallel[0] 'FAKE-OK' 'primeira chamada paralela devolve resultado'
     Assert-Equal $parallel[1] 'FAKE-OK' 'segunda chamada paralela devolve resultado'
+    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'rrace')) $false 'pasta da rodada rrace nao fica vazia depois das duas chamadas'
     $env:FAKE_GROK_MODE = 'readonly'
     $ro = & $script -Message 'somente-leitura' -Model 'grok-4.7' -RoundId 'rro' -PromptIndex 1 -GrokExe $fake
     Assert-Equal $ro 'FAKE-OK' 'prompt somente leitura ainda devolve resultado'

@@ -25,7 +25,8 @@
     e resolvedor; Claude Code combina settings configurado e cache historico/fraco
     (enumeration=settings-or-historical); Antigravity CLI sonda modelos via agy models
     (enumeration=cli). Copilot, Gemini e Grok seguem registrados como instalados sem enumeracao nativa
-    forte (models=[] e enumeration=none-native); o modelo default deles vive na doc da skill/no 14, nao aqui.
+    forte (models=[] e enumeration=none-native). Copilot e Gemini tem modelo default na doc da skill/no 14.
+    O Grok nao tem default: -Model e obrigatorio. O manifesto nao grava esses defaults.
 
     ESTAVEL vs VOLATIL: o que o manifesto grava (instalado? local/externo?) e estavel e
     cacheavel. A SAUDE do backend ("responde agora?") e volatil e fica em lastHealthCheck
