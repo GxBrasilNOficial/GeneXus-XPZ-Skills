@@ -45,4 +45,5 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 
 ### Rastreabilidade
 
-- `6188078` (`docs(xpz-builder): adiciona contrato XSD para Domain/SDT e alinha base`) — commit material que criou o contrato e esta entrada. A resolução está no commit que retira a entrada do 999 (ver `git log` deste arquivo).
+- `6188078` (`docs(xpz-builder): adiciona contrato XSD para Domain/SDT e alinha base`) — commit material que criou o contrato e esta entrada. A resolução está em `8eac2fd`.
+- `8eac2fd` (`docs(xpz-builder): resolve facetas numéricas XSD no contrato`) — commit material da resolução: incorpora a regra ao satélite e move esta entrada do 999.
