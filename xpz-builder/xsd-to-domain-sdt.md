@@ -94,7 +94,7 @@ O XSD diz **"o que"** é o campo; o molde da classe diz **"como"** a KB o repres
 - **Facetas (somente na proposta aprovada):**
   - `enumeration` → `IDEnumDefinedValues`;
   - `maxLength` → `Length`/`AttMaxLen`;
-  - `totalDigits`/`fractionDigits` e `minInclusive`/`maxInclusive` numéricos: construção não coberta (seção 3.c) → **perguntar**. Essas facetas não ocorrem nos XSDs fiscais medidos (E9); tipo base numérico sem faceta segue a tabela de E9;
+  - `totalDigits`/`fractionDigits` e `minInclusive`/`maxInclusive` numéricos: construção não coberta (seção 3.c) → **perguntar**. Essas facetas não ocorrem nos XSDs fiscais medidos (E9); para tipo base numérico sem faceta, a tabela de E9 vale apenas como **referência observada** (exige prova de reprodução obrigatória na classe pura e confirmação no molde/mapa nas demais classes);
   - `pattern` restringe a escolha do tipo;
   - `pattern`, `min*`/`max*`, `whiteSpace`, `fixed`, `default` sem equivalente direto → registrar na marca (seção 8) ou **perguntar**.
 
@@ -123,9 +123,9 @@ O XSD diz **"o que"** é o campo; o molde da classe diz **"como"** a KB o repres
   - Ausência ou `idXmlIncludeAlways` = `Empty Tag` (inferido pelo nome; o único caso observado no acervo externo não foi medido em runtime);
   - `idXmlIncludeNotNull` = `No Tag`;
   - `Nil Tag` não possui literal XML conhecido nesta base → **perguntar**. (`xsi:nil` também pode surgir de data sem `NotNull`, via `[XmlElement(IsNullable=true)]`, sem `Nil Tag` — não medido em XML real).
-- **Semântica medida (E4, E6, E7):** com `idXmlIncludeNotNull`, a tag é omitida quando o código não atribuiu valor ao membro; valor atribuído sai no XML, inclusive `0` e texto vazio. **Exceção:** data/hora com `NotNull` é omitida por valor quando vale a data vazia/mínima do GeneXus (`DateTime.MinValue`), atribuída ou não.
+- **Semântica (medida em E4/E6; relatada em E7):** com `idXmlIncludeNotNull`, a tag é omitida quando o código não atribuiu valor ao membro; valor atribuído sai no XML, inclusive `0` e texto vazio. **Exceção:** data/hora com `NotNull` é omitida por valor quando vale a data vazia/mínima do GeneXus (`DateTime.MinValue`), atribuída ou não.
 - **Membro obrigatório no XSD** (inclusive atributo `use="required"`): deve ser sempre atribuído pelo código; `NotNull` não autoriza omitir dado exigido pelo schema.
-- **Escopo de tipo:** vale para qualquer tipo escalar e também para grupos (E1, E7). Coleção vazia com `NotNull` não foi medida → tratar como hipótese (`999-ideias-pendentes.md`).
+- **Escopo de tipo:** medido em C# / `ToXml()` para escalares (E4, E6); para grupos, há uso no acervo externo e relato do mantenedor (E1, E7), mas grupo nunca atribuído não foi medido em runtime — validar na amostra XML quando a omissão do grupo afetar o XML emitido. Coleção vazia com `NotNull` não foi medida → tratar como hipótese (`999-ideias-pendentes.md`).
 - **`EmptyAsNull`:** converte entrada vazia em nulo e **não** controla a omissão da tag no `ToXml()`. O literal no XML é `Yes`; **não** "corrigir" para os rótulos do enum da IDE (`Empty as Null`, etc.).
 - **Default para membro novo:** seguir o padrão da classe (pura: nenhum `idXmlInclude`; trabalho: seguir o molde). Não transforma `minOccurs=0` em padrão automático de `NotNull`; sem molde → **perguntar**.
 
@@ -137,7 +137,7 @@ O XSD diz **"o que"** é o campo; o molde da classe diz **"como"** a KB o repres
   - troca o bloco `<InnerHtml>` inteiro (não substitui o `<Part>`: `<Properties>` e demais filhos ficam preservados); insere `<InnerHtml>` quando ausente (exige `<Properties>` ou tag colapsada para ancorar); remove `<InnerHtml>` quando o novo valor é `null`; grava sempre como `CDATA` (texto antes escapado passa a `CDATA`);
   - em objeto existente, `expected.documentation` recebe o texto atual **cru** (conteúdo do `CDATA` sem decodificar, ou texto escapado como está; `null` = sem `InnerHtml`; `""` = vazio); em objeto novo, `expected` é proibido;
   - códigos do motor: `ANCHOR_NOT_FOUND`, `ANCHOR_AMBIGUOUS`, `ATTRIBUTE_INSERTION_ANCHOR_NOT_FOUND`, `PRECONDITION_MISMATCH`, `CDATA_UNSAFE` (`]]>`), `PAYLOAD_EOL_INVALID` (CR solto; LF/CRLF são normalizados para o EOL do arquivo), `DEGRADED_ACCENTS_INTRODUCED` (palavra da wordlist `scripts/ptbr-accent-wordlist.json` no payload novo; a lista é finita), `NOOP`;
-  - degradação já existente no texto atual gera apenas aviso, mas o payload novo inteiro é medido: texto humano preservado que contenha palavra da wordlist bloqueia. **Política:** propor ao usuário corrigir a acentuação desse texto (mudança de conteúdo humano, exige aprovação explícita) **ou**, com aprovação explícita, usar `-AllowDegradedAccents` somente quando a palavra vier do texto humano preservado, **nunca** da marca;
+  - degradação já existente no texto atual gera apenas aviso, mas o payload novo inteiro é medido: texto humano preservado que contenha palavra da wordlist bloqueia. **Política:** propor ao usuário corrigir a acentuação desse texto (mudança de conteúdo humano, exige aprovação explícita) **ou**, com aprovação explícita, usar `-AllowDegradedAccents` **junto com** `"allowDegradedAccents": true` na operação do manifesto (o motor exige os dois) somente quando a palavra vier do texto humano preservado, **nunca** da marca;
   - rodar sem `-Apply` antes; `checksumStale` é esperado e não equivale a `ok`.
 - **9-FD:** para `Domain`, compara atributos da raiz (`name`, `fullyQualifiedName`, `moduleGuid`, `parentGuid`, `description`), `Object/Properties` e `Object/Part/Properties`; `<InnerHtml>` não entra na comparação. Para `SDT`, o 9-FD cobre `lastUpdate` e `Object/@type`, sem comparação estrutural de membros: compensar com o diff obrigatório do `xpz-builder` e as validações da seção 11.
 - **Origem da cópia:** acervo oficial; em rodada sucessiva com edição ainda não importada, a rodada anterior (regra existente); após import + reexport, recopiar do acervo.
@@ -158,7 +158,7 @@ XSD-MEMBRO/v1: membro=<nome>; tipoXsd=<QName>; escolha=<texto>
 ```
 
 - `XSD-ORIGEM/v1`: repetível por arquivo/tipo; para tipos primitivos W3C, usar `arquivo=W3C-XMLSchema`.
-- `XSD-MEMBRO/v1`: registrar apenas o que não se deduz diretamente do XML (na classe de trabalho, o membro simples não possui `soaptype`, portanto o tipo XSD só existe aqui).
+- `XSD-MEMBRO/v1`: registrar apenas o que não se deduz diretamente do XML (na classe de trabalho, o membro simples não possui `soaptype`, portanto o tipo XSD só existe aqui). `tipoXsd` usa o mesmo formato do `soaptype` (seção 4): `<namespace>.<nome-local>`, ou `.<nome-local>` quando o namespace for vazio, cortando no último `.`.
 - Valores sem `;`, `=` nem `]]>`; texto em UTF-8 com acentuação correta (palavras da wordlist sem acento bloqueiam o motor); os placeholders `<...>` não devem ser copiados literalmente.
 
 ### Composição do `InnerHtml`
