@@ -2167,6 +2167,293 @@ Leitura tecnica do caso:
 </Object>
 ```
 
+### Molde sanitizado de SDT 3 - `<prefixoPuro>ExemploPuro`
+
+- Nível de confiança: `Inferência forte — evidência de KB externa inspecionada` (2026-12-11/12, GeneXus 18, gerador .NET, família NF-e; exige validação na KB alvo antes de importar).
+- Perfil: SDT puro (réplica de Import XSD) com `Level` aninhado, referência a outro SDT (`sdt:`), atributo XML (`SdtItemXmlType=Attribute`), `bas:Character` 9999 + `soaptype` e **zero** `idXmlInclude`.
+- Uso operacional: referência estrutural para a classe pura no fluxo `xpz-builder/xsd-to-domain-sdt.md`.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Object parentGuid="11111111-1111-4111-8111-111111111101" user="SANITIZED\\USER" versionDate="0001-01-01T00:00:00.0000000" lastUpdate="2026-12-11T12:00:00.0000000Z" checksum="" fullyQualifiedName="<prefixoPuro>ExemploPuro" moduleGuid="afa47377-41d5-4ae8-9755-6f53150aa361" guid="11111111-1111-4111-8111-111111111102" name="<prefixoPuro>ExemploPuro" type="447527b5-9210-4523-898b-5dccb17be60a" description="<prefixoPuro>ExemploPuro" parent="<prefixoPuro>" parentType="00000000-0000-0000-0000-000000000008">
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="<prefixoPuro>ExemploPuro">
+      <LevelInfo guid="11111111-1111-4111-8111-111111111103" name="<prefixoPuro>ExemploPuro" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="<prefixoPuro>ExemploPuro" user="SANITIZED\\USER">
+        <Properties>
+          <Property>
+            <Name>Name</Name>
+            <Value><prefixoPuro>ExemploPuro</Value>
+          </Property>
+        </Properties>
+      </LevelInfo>
+      <Item guid="11111111-1111-4111-8111-111111111104" name="versao" type="f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="versao" user="SANITIZED\\USER">
+        <Properties>
+          <Property>
+            <Name>Name</Name>
+            <Value>versao</Value>
+          </Property>
+          <Property>
+            <Name>ATTCUSTOMTYPE</Name>
+            <Value>bas:Character</Value>
+          </Property>
+          <Property>
+            <Name>Length</Name>
+            <Value>9999</Value>
+          </Property>
+          <Property>
+            <Name>Decimals</Name>
+            <Value>0</Value>
+          </Property>
+          <Property>
+            <Name>AttMaxLen</Name>
+            <Value>9999</Value>
+          </Property>
+          <Property>
+            <Name>AttAvgLen</Name>
+            <Value>0</Value>
+          </Property>
+          <Property>
+            <Name>idXmlName</Name>
+            <Value>versao</Value>
+          </Property>
+          <Property>
+            <Name>idXmlNamespace</Name>
+            <Value />
+          </Property>
+          <Property>
+            <Name>SdtItemXmlType</Name>
+            <Value>Attribute</Value>
+          </Property>
+          <Property>
+            <Name>soaptype</Name>
+            <Value>.TVerNFe</Value>
+          </Property>
+        </Properties>
+      </Item>
+      <Level Name="gGrupo">
+        <LevelInfo guid="11111111-1111-4111-8111-111111111105" name="gGrupo" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="gGrupo" user="SANITIZED\\USER">
+          <Properties>
+            <Property>
+              <Name>Name</Name>
+              <Value>gGrupo</Value>
+            </Property>
+            <Property>
+              <Name>idXmlName</Name>
+              <Value>gGrupo</Value>
+            </Property>
+            <Property>
+              <Name>idXmlNamespace</Name>
+              <Value>http://www.portalfiscal.inf.br/nfe</Value>
+            </Property>
+          </Properties>
+        </LevelInfo>
+        <Item guid="11111111-1111-4111-8111-111111111106" name="vItem" type="f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="vItem" user="SANITIZED\\USER">
+          <Properties>
+            <Property>
+              <Name>Name</Name>
+              <Value>vItem</Value>
+            </Property>
+            <Property>
+              <Name>ATTCUSTOMTYPE</Name>
+              <Value>bas:Character</Value>
+            </Property>
+            <Property>
+              <Name>Length</Name>
+              <Value>9999</Value>
+            </Property>
+            <Property>
+              <Name>Decimals</Name>
+              <Value>0</Value>
+            </Property>
+            <Property>
+              <Name>AttMaxLen</Name>
+              <Value>9999</Value>
+            </Property>
+            <Property>
+              <Name>AttAvgLen</Name>
+              <Value>0</Value>
+            </Property>
+            <Property>
+              <Name>idXmlName</Name>
+              <Value>vItem</Value>
+            </Property>
+            <Property>
+              <Name>idXmlNamespace</Name>
+              <Value>http://www.portalfiscal.inf.br/nfe</Value>
+            </Property>
+            <Property>
+              <Name>soaptype</Name>
+              <Value>.TDec1302RTC</Value>
+            </Property>
+          </Properties>
+        </Item>
+      </Level>
+      <Item guid="11111111-1111-4111-8111-111111111107" name="TCIBS" type="f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="TCIBS" user="SANITIZED\\USER">
+        <Properties>
+          <Property>
+            <Name>Name</Name>
+            <Value>TCIBS</Value>
+          </Property>
+          <Property>
+            <Name>ATTCUSTOMTYPE</Name>
+            <Value>sdt:<prefixoPuro>TCIBS_NFe</Value>
+          </Property>
+          <Property>
+            <Name>idXmlName</Name>
+            <Value>TCIBS</Value>
+          </Property>
+          <Property>
+            <Name>idXmlNamespace</Name>
+            <Value>http://www.portalfiscal.inf.br/nfe</Value>
+          </Property>
+          <Property>
+            <Name>soaptype</Name>
+            <Value>http://www.portalfiscal.inf.br/nfe.TCIBS_NFe</Value>
+          </Property>
+        </Properties>
+      </Item>
+    </Level>
+    <Properties>
+      <Property>
+        <Name>IsDefault</Name>
+        <Value>False</Value>
+      </Property>
+    </Properties>
+  </Part>
+  <Part type="babf62c5-0111-49e9-a1c3-cc004d90900a">
+    <Properties />
+  </Part>
+  <Properties>
+    <Property>
+      <Name>Name</Name>
+      <Value><prefixoPuro>ExemploPuro</Value>
+    </Property>
+    <Property>
+      <Name>ExternalName</Name>
+      <Value>ExemploPuro</Value>
+    </Property>
+    <Property>
+      <Name>ExternalNamespace</Name>
+      <Value>http://www.portalfiscal.inf.br/nfe</Value>
+    </Property>
+    <Property>
+      <Name>IsDefault</Name>
+      <Value>False</Value>
+    </Property>
+  </Properties>
+</Object>
+```
+
+### Molde sanitizado de SDT 4 - `<prefixoTrabalho>ExemploTrabalho`
+
+- Nível de confiança: `Inferência forte — evidência de KB externa inspecionada` (2026-12-11/12, GeneXus 18, gerador .NET, família NF-e; exige validação na KB alvo antes de importar).
+- Perfil: SDT de trabalho que gera XML enviado, com ramos de `choice` como irmãos usando `idXmlInclude=idXmlIncludeNotNull` (inclusive em grupo `sdt:`) e marca de origem XSD em Documentation (`babf62c5-0111-49e9-a1c3-cc004d90900a`).
+- Uso operacional: referência estrutural para a classe de trabalho no fluxo `xpz-builder/xsd-to-domain-sdt.md`.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Object parentGuid="22222222-2222-4222-8222-222222222201" user="SANITIZED\\USER" versionDate="0001-01-01T00:00:00.0000000" lastUpdate="2026-12-11T12:00:00.0000000Z" checksum="" fullyQualifiedName="<prefixoTrabalho>ExemploTrabalho" moduleGuid="afa47377-41d5-4ae8-9755-6f53150aa361" guid="22222222-2222-4222-8222-222222222202" name="<prefixoTrabalho>ExemploTrabalho" type="447527b5-9210-4523-898b-5dccb17be60a" description="<prefixoTrabalho>ExemploTrabalho" parent="<prefixoTrabalho>" parentType="00000000-0000-0000-0000-000000000008">
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="<prefixoTrabalho>ExemploTrabalho">
+      <LevelInfo guid="22222222-2222-4222-8222-222222222203" name="<prefixoTrabalho>ExemploTrabalho" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="<prefixoTrabalho>ExemploTrabalho" user="SANITIZED\\USER">
+        <Properties>
+          <Property>
+            <Name>Name</Name>
+            <Value><prefixoTrabalho>ExemploTrabalho</Value>
+          </Property>
+        </Properties>
+      </LevelInfo>
+      <Item guid="22222222-2222-4222-8222-222222222204" name="RamoSimples" type="f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="Ramo Simples" user="SANITIZED\\USER">
+        <Properties>
+          <Property>
+            <Name>Name</Name>
+            <Value>RamoSimples</Value>
+          </Property>
+          <Property>
+            <Name>idBasedOn</Name>
+            <Value>Domain:<prefixoTrabalho>TDec1302RTC</Value>
+          </Property>
+          <Property>
+            <Name>idXmlName</Name>
+            <Value>RamoSimples</Value>
+          </Property>
+          <Property>
+            <Name>idXmlNamespace</Name>
+            <Value>http://www.portalfiscal.inf.br/nfe</Value>
+          </Property>
+          <Property>
+            <Name>idXmlInclude</Name>
+            <Value>idXmlIncludeNotNull</Value>
+          </Property>
+        </Properties>
+      </Item>
+      <Item guid="22222222-2222-4222-8222-222222222205" name="RamoGrupo" type="f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="Ramo Grupo" user="SANITIZED\\USER">
+        <Properties>
+          <Property>
+            <Name>Name</Name>
+            <Value>RamoGrupo</Value>
+          </Property>
+          <Property>
+            <Name>ATTCUSTOMTYPE</Name>
+            <Value>sdt:<prefixoTrabalho>TCIBS</Value>
+          </Property>
+          <Property>
+            <Name>idXmlName</Name>
+            <Value>RamoGrupo</Value>
+          </Property>
+          <Property>
+            <Name>idXmlNamespace</Name>
+            <Value>http://www.portalfiscal.inf.br/nfe</Value>
+          </Property>
+          <Property>
+            <Name>idXmlInclude</Name>
+            <Value>idXmlIncludeNotNull</Value>
+          </Property>
+          <Property>
+            <Name>soaptype</Name>
+            <Value>http://www.portalfiscal.inf.br/nfe.TCIBS_NFe</Value>
+          </Property>
+        </Properties>
+      </Item>
+    </Level>
+    <Properties>
+      <Property>
+        <Name>IsDefault</Name>
+        <Value>False</Value>
+      </Property>
+    </Properties>
+  </Part>
+  <Part type="babf62c5-0111-49e9-a1c3-cc004d90900a">
+    <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=leiauteNFe_v4.00.xsd; namespace=http://www.portalfiscal.inf.br/nfe; tipo=TCIBS_NFe; classe=trabalho
+XSD-MEMBRO/v1: membro=RamoSimples; tipoXsd=http://www.portalfiscal.inf.br/nfe.TDec1302RTC; escolha=choice]]></InnerHtml>
+    <Properties>
+      <Property>
+        <Name>IsDefault</Name>
+        <Value>False</Value>
+      </Property>
+    </Properties>
+  </Part>
+  <Properties>
+    <Property>
+      <Name>Name</Name>
+      <Value><prefixoTrabalho>ExemploTrabalho</Value>
+    </Property>
+    <Property>
+      <Name>ExternalName</Name>
+      <Value>ExemploTrabalho</Value>
+    </Property>
+    <Property>
+      <Name>ExternalNamespace</Name>
+      <Value>http://www.portalfiscal.inf.br/nfe</Value>
+    </Property>
+    <Property>
+      <Name>IsDefault</Name>
+      <Value>False</Value>
+    </Property>
+  </Properties>
+</Object>
+```
+
 ## Moldes sanitizados completos de DataView
 
 ### Molde sanitizado de DataView 1 - `dvExemploMultiDbms` (Conjunto Completo: Attribute + Transaction Estrutural + DataView)

@@ -15,6 +15,71 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Editar a substância de um gap já registrado (neste arquivo ou no `998-ideias-descartadas-e-porque.md`) exige justificativa no corpo do commit.** Enfraquecer, reprecisar ou descartar a severidade de uma afirmação — não apenas corrigir redação, adicionar contexto ou reorganizar — precisa dizer **por que**: nova evidência medida, releitura do código, ou correção de erro anterior. Motivo: uma edição que suaviza um gap sem dizer por que **parece resolvido** para quem lê depois, e é pior do que o gap não ter sido achado — quem lê para de investigar. Caso real (2026-08-17): um commit sem corpo trocou «não é citado em lugar nenhum» por «não era coberto na documentação normativa»; a formulação nova era defensável à primeira vista, mas escondia que a única outra menção ao símbolo no repositório era uma cópia **defasada** num self-test — a frase sugeria mitigação onde havia agravante. Só foi achado porque outra sessão foi verificar; sem corpo no commit, não havia como saber se a mudança vinha de leitura nova ou só de estilo.
 
+<a id="xsd-gerador-atualizador-deterministico-20261212"></a>
+
+## Gerador/atualizador determinístico XSD → `Domain`/`SDT` — 2026-12-12
+
+- **Importância** — alta (hoje a geração e atualização a partir de `.xsd` depende de leitura manual do contrato e edição cirúrgica assistida por agente; um motor determinístico reduz erro de tipagem, `soaptype`, `idXmlInclude` e estrutura).
+- **Maturidade** — ideia (o contrato metodológico foi fechado em `xpz-builder/xsd-to-domain-sdt.md`; faltam desenho do motor, contrato de entrada/saída e bateria de testes).
+
+**Contexto.** O mantenedor declarou o objetivo de replicar o comportamento do Import XSD da IDE pela trilha XPZ/XML. A primeira etapa entregou o contrato documental por fluxo em `xpz-builder/xsd-to-domain-sdt.md` e os moldes sanitizados em `01e`/`01f`, sem criar scripts novos.
+
+**Direção.** Implementar motor/wrapper determinístico (ex.: PowerShell + parser XML/XSD) que leia `.xsd`, respeite a classificação do objeto (classe pura vs trabalho/espelho), gere ou proponha delta cirúrgico para `Domain`/`SDT`, aplique marcas de origem e passe pelos gates existentes (`9-FD`, `Test-GeneXusImportFileEnvelope.ps1`, `New-XpzImportPackage.ps1`).
+
+**Relacionado.** `xpz-builder/xsd-to-domain-sdt.md`, `01e-moldes-sanitizados-core.md`, `01f-moldes-sanitizados-dados-e-design.md`, e as entradas existentes `## Divulgação progressiva nos \`SKILL.md\` extensos` e `## Catálogo semântico de operações em \`xpz-builder\` (alternativa a edição XML livre)` neste arquivo.
+
+<a id="xsd-leitor-validador-marcas-20261212"></a>
+
+## Leitor/validador determinístico de marcas `XSD-ORIGEM/v1` e `XSD-MEMBRO/v1` — 2026-12-12
+
+- **Importância** — média (a leitura e composição de `<InnerHtml>` ainda dependem do agente seguir a gramática v1 manualmente).
+- **Maturidade** — ideia (a gramática v1 está fechada em `xpz-builder/xsd-to-domain-sdt.md` seção 8).
+
+**Contexto.** A Documentation (`Part babf62c5-0111-49e9-a1c3-cc004d90900a`) passou a atuar como canal de informação para agentes, começando pelas marcas `XSD-ORIGEM/v1` e `XSD-MEMBRO/v1`. Hoje `Edit-GeneXusXmlBatchMetadata.ps1` (`setDocumentation`) grava o bloco inteiro, sem parser/merge de marcas.
+
+**Direção.** Criar helper reutilizável que faça parse tolerante a HTML (`<P>`, `<br>`, `<div>`, entidades `&#59;`/`&#61;`), valide unicidade/divergência de chaves e componha o payload preservando texto humano.
+
+**Relacionado.** `xpz-builder/xsd-to-domain-sdt.md` (seções 7 e 8), `scripts/Edit-GeneXusXmlBatchMetadata.ps1`.
+
+<a id="xsd-smokes-pendentes-20261212"></a>
+
+## Smokes pendentes de serialização XML/XSD (`Nil Tag`, coleção vazia, Java, `complexContent`, `choice` aninhado, `idXmlIncludeAlways`) — 2026-12-12
+
+- **Importância** — média (construções não medidas permanecem bloqueadas no contrato ou restritas ao escopo .NET).
+- **Maturidade** — ideia (requer KB de teste com import/build/ToXml controlado).
+
+**Contexto.** O estudo em KB externa GeneXus 18 (.NET, 2026-12-11/12) não mediu em runtime/XML real: (1) literal XML de `Nil Tag` e `nillable` (`IsNullable=true`); (2) `ToXml()` de coleção vazia com `idXmlIncludeNotNull`; (3) comportamento equivalente no gerador Java; (4) `complexContent` (`extension`/`restriction`); (5) `choice` aninhado ou com `maxOccurs > 1`; (6) o único caso observado de `idXmlIncludeAlways`.
+
+**Direção.** Executar bateria controlada de smokes para cada item e atualizar a seção «Prova e evidência» de `xpz-builder/xsd-to-domain-sdt.md` antes de liberar qualquer dessas construções no contrato.
+
+**Relacionado.** `xpz-builder/xsd-to-domain-sdt.md` (seções 3.c, 6 e «Prova e evidência»).
+
+<a id="xsd-conversao-totaldigits-fractiondigits-20261212"></a>
+
+## Conversão exata de facetas XSD `totalDigits`/`fractionDigits` → `Length`/`Decimals` — 2026-12-12
+
+- **Importância** — baixa (afeta criação de `Domain` numérico novo a partir de XSD; hoje o agente pergunta ao usuário).
+- **Maturidade** — ideia (requer comparação controlada entre Import XSD da IDE e XML resultante).
+
+**Contexto.** A conversão de `maxLength` para `Length`/`AttMaxLen` e `enumeration` para `IDEnumDefinedValues` foi observada, mas a regra exata de mapeamento de `totalDigits`/`fractionDigits` (e eventuais limites do `Numeric` no GeneXus) ficou pendente de prova.
+
+**Direção.** Medir em KB de ensaio a importação via IDE de `simpleType` com `totalDigits`/`fractionDigits` variados e registrar a regra no contrato.
+
+**Relacionado.** `xpz-builder/xsd-to-domain-sdt.md` (seção 4).
+
+<a id="prepush-generalizar-deteccao-satelites-20261212"></a>
+
+## Pré-push mecânico: generalizar detecção de satélites `xpz-*/*.md` — 2026-12-12
+
+- **Importância** — média (satélites por fluxo novos, como `xpz-builder/xsd-to-domain-sdt.md`, ou outros `xpz-*/*.md` não disparam o aviso específico de satélite quando alterados sem o `SKILL.md`).
+- **Maturidade** — ideia (identificado durante a introdução de `xpz-builder/xsd-to-domain-sdt.md`).
+
+**Contexto.** Hoje `scripts/Invoke-PrePushMechanicalChecks.ps1` reconhece explicitamente apenas `quality-checklist.md`, `wwp-packaging.md` e `responsibilities-by-type/` na verificação de regra em camadas.
+
+**Direção.** Generalizar a regex/regra em `scripts/Invoke-PrePushMechanicalChecks.ps1` para reconhecer qualquer satélite `xpz-*/*.md` (além de `SKILL.md`), emitindo o aviso correspondente no JSON mecânico.
+
+**Relacionado.** `scripts/Invoke-PrePushMechanicalChecks.ps1`, `13-revisao-pre-push.md`, `xpz-builder/xsd-to-domain-sdt.md`.
+
 <a id="grok-delegacao-git-capable-policy-fina-20261211"></a>
 
 ## Grok CLI na delegação — git-capable e política fina adiados — 2026-12-11

@@ -426,7 +426,8 @@ Omitir a `Part` `Events` no XML submetido **não a apaga**: o objeto mantém a `
 - parar a expansao quando a hipotese já estiver sustentada; não reabrir o `SDT` inteiro por reflexo
 - usar `Structure definition` como bloco inicial para `Level`, `LevelInfo`, sequência de `Item`, hierarquia, composicao interna, item no nível errado e colecao vs simples
 - usar `Item typing and dependencies` como bloco inicial para `idBasedOn`, `ATTCUSTOMTYPE`, dominio base, referencia a outro `SDT` e coerência semantica do item
-- usar `External serialization contract` como bloco inicial para `ExternalName`, `ExternalNamespace`, `idXmlName`, `idXmlNamespace`, `soaptype`, `idCollectionItemName` e metadata de serializacao/integracao
+- usar `External serialization contract` como bloco inicial para `ExternalName`, `ExternalNamespace`, `idXmlName`, `idXmlNamespace`, `soaptype`, `idCollectionItemName` e metadata de serializacao/integracao; em `SDT`s ligados a XSD (`Inferência forte — evidência de KB externa inspecionada`, 2026-12-11/12, GeneXus 18 .NET), inclui também `idXmlInclude` (`XMLNullSerialization`), `SdtItemXmlType` (`Attribute`, `Value`) e propriedades de coleção (`AttCollection`, `idCollectionItemName`, `idWRAPPEDCOLLECTION`)
+- para marcas de origem XSD na Documentation (`Part babf62c5-0111-49e9-a1c3-cc004d90900a`), consultar o princípio geral em `02-regras-operacionais-e-runtime.md` e a gramática v1 (`XSD-ORIGEM/v1`, `XSD-MEMBRO/v1`) em `xpz-builder/xsd-to-domain-sdt.md`
 - usar `Top-level type properties` como bloco inicial para propriedade declarada no próprio `SDT`, especialmente tipagem ou comportamento estrutural top-level
 - usar `Identity and container` como bloco inicial para `name`, `fullyQualifiedName`, `guid`, `parent`, `moduleGuid`, origem estrutural e risco de clonagem
 - manter separado o que e shape interno do `SDT`, o que e dependencia tipada de item e o que e metadata de serializacao externa; não colapsar essas camadas cedo demais

@@ -26,6 +26,7 @@ Destacar estabilidade estrutural relativa e pontos de maior risco para clonagem.
 
 - Evidência direta: amostras simples/complexas foram escolhidas por menor/maior combinação de PartCount e tamanho de arquivo.
 - Inferência forte: simples e complexo aqui significam complexidade estrutural no XML extraído, não complexidade funcional garantida.
+- Nota de consolidação: em todas as seções abaixo, o `Part type="babf62c5-0111-49e9-a1c3-cc004d90900a"` corresponde ao bloco de Documentation (`<Properties>` preservadas e `<InnerHtml>` opcional).
 
 ## API
 

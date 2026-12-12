@@ -229,6 +229,63 @@ Concentrar moldes sanitizados ligados a dados declarativos, tema, pacote visual 
 </Object>
 ```
 
+### Molde sanitizado de Domain 5 - `<prefixoPuro>ExemploDoc`
+
+- Nível de confiança: `Inferência forte — evidência de KB externa inspecionada` (2026-12-11/12, GeneXus 18, família NF-e; exige validação na KB alvo antes de importar). No corpus público desta base, o `Part babf62c5-0111-49e9-a1c3-cc004d90900a` em `Domain` aparece vazio (`<Properties />`).
+- Perfil: `Domain` com `Part babf62c5-0111-49e9-a1c3-cc004d90900a` preenchido via `<InnerHtml><![CDATA[...]]></InnerHtml>` carregando marca de origem XSD (`XSD-ORIGEM/v1`).
+- Uso operacional: referência para `Domain` derivado de `simpleType` XSD com marcação em Documentation (`xpz-builder/xsd-to-domain-sdt.md`).
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Object parentGuid="afa47377-41d5-4ae8-9755-6f53150aa361" user="SANITIZED\\USER" versionDate="0001-01-01T00:00:00.0000000" lastUpdate="2026-12-11T12:00:00.0000000Z" checksum="" fullyQualifiedName="<prefixoPuro>ExemploDoc" moduleGuid="afa47377-41d5-4ae8-9755-6f53150aa361" guid="33333333-3333-4333-8333-333333333301" name="<prefixoPuro>ExemploDoc" type="00972a17-9975-449e-aab1-d26165d51393" description="<prefixoPuro>ExemploDoc">
+  <Part type="ad3ca970-19d0-44e1-a7b7-db05556e820c">
+    <Help>
+      <HelpItem>
+        <Language>88313f43-5eb2-0000-0028-e8d9f5bf9588-Portuguese</Language>
+        <Content />
+      </HelpItem>
+    </Help>
+    <Properties>
+      <Property>
+        <Name>IsDefault</Name>
+        <Value>False</Value>
+      </Property>
+    </Properties>
+  </Part>
+  <Part type="babf62c5-0111-49e9-a1c3-cc004d90900a">
+    <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=DFeTiposBasicos_v1.00.xsd; namespace=; tipo=TDec1302RTC; classe=pura]]></InnerHtml>
+    <Properties>
+      <Property>
+        <Name>IsDefault</Name>
+        <Value>False</Value>
+      </Property>
+    </Properties>
+  </Part>
+  <Properties>
+    <Property>
+      <Name>Name</Name>
+      <Value><prefixoPuro>ExemploDoc</Value>
+    </Property>
+    <Property>
+      <Name>ATTCUSTOMTYPE</Name>
+      <Value>bas:Character</Value>
+    </Property>
+    <Property>
+      <Name>Length</Name>
+      <Value>9999</Value>
+    </Property>
+    <Property>
+      <Name>AttMaxLen</Name>
+      <Value>9999</Value>
+    </Property>
+    <Property>
+      <Name>IsDefault</Name>
+      <Value>False</Value>
+    </Property>
+  </Properties>
+</Object>
+```
+
 ## Moldes sanitizados completos de Theme, PackagedModule, DesignSystem e ColorPalette
 
 - Evidência direta: o acervo usado nesta base contem 7 objetos Theme, 16 PackagedModule, 2 DesignSystem e 1 ColorPalette.

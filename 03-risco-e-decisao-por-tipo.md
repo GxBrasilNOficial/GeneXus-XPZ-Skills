@@ -117,6 +117,7 @@ Preservar explicitamente o caráter heurístico dessas leituras.
 - Evidência direta: Part type com forte indicio de obrigatoriedade: 5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a; babf62c5-0111-49e9-a1c3-cc004d90900a.
 - Evidência direta: Part type com indicio de opcionalidade: nenhum.
 - Evidência direta: Part type com indicio de vazio/estrutural: babf62c5-0111-49e9-a1c3-cc004d90900a.
+- Nota de consolidação: o `Part babf62c5-0111-49e9-a1c3-cc004d90900a` é o bloco de Documentation (`<Properties>` preservadas e `<InnerHtml>` opcional, geralmente vazio no corpus original) e pode carregar marca de origem XSD para agentes (`xpz-builder/xsd-to-domain-sdt.md`). O contrato XSD→`Domain`/`SDT` não rebaixa o risco de `SDT` (mantido como clonagem muito controlada).
 - Inferência forte: blocos em todos os objetos do tipo merecem preservacao prioritaria na clonagem.
 - Hipótese: blocos quase sempre vazios podem continuar sendo necessários mesmo sem carregar conteúdo útil.
 

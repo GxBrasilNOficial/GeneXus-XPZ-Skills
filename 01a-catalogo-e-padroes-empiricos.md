@@ -215,6 +215,7 @@ Estes não são tipos de objeto programáveis. São a infraestrutura de organiza
 - `Evidência direta`: o inventário bruto catalogou GUIDs de `Part type` por ocorrência.
 - `Inferência forte`: alguns `Part type` aparecem recorrentemente dentro do mesmo grupo de objetos e podem ser usados como assinatura estrutural.
 - `Hipótese`: o significado funcional exato de cada `Part type` ainda precisa ser rotulado com validação mais fina, objeto a objeto.
+- `Nota de consolidação`: o `Part type="babf62c5-0111-49e9-a1c3-cc004d90900a"` corresponde ao bloco de Documentation (`<Properties>` preservadas e `<InnerHtml>` opcional).
 
 ## Limites desta consolidação
 
