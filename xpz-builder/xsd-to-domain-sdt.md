@@ -123,9 +123,11 @@ O XSD diz **"o que"** é o campo; o molde da classe diz **"como"** a KB o repres
   - Ausência ou `idXmlIncludeAlways` = `Empty Tag` (inferido pelo nome; o único caso observado no acervo externo não foi medido em runtime);
   - `idXmlIncludeNotNull` = `No Tag`;
   - `Nil Tag` não possui literal XML conhecido nesta base → **perguntar**. (`xsi:nil` também pode surgir de data sem `NotNull`, via `[XmlElement(IsNullable=true)]`, sem `Nil Tag` — não medido em XML real).
-- **Semântica (medida em E4/E6; relatada em E7):** com `idXmlIncludeNotNull`, a tag é omitida quando o código não atribuiu valor ao membro; valor atribuído sai no XML, inclusive `0` e texto vazio. **Exceção:** data/hora com `NotNull` é omitida por valor quando vale a data vazia/mínima do GeneXus (`DateTime.MinValue`), atribuída ou não.
+- **Semântica (escalares medidos em E4/E6; grupos por regra firme do mantenedor, ver «Escopo de tipo»):** com `idXmlIncludeNotNull`, a tag é omitida quando o código não atribuiu valor ao membro; valor atribuído sai no XML, inclusive `0` e texto vazio. **Exceção:** data/hora com `NotNull` é omitida por valor quando vale a data vazia/mínima do GeneXus (`DateTime.MinValue`), atribuída ou não.
 - **Membro obrigatório no XSD** (inclusive atributo `use="required"`): deve ser sempre atribuído pelo código; `NotNull` não autoriza omitir dado exigido pelo schema.
-- **Escopo de tipo:** medido em C# / `ToXml()` para escalares (E4, E6); para grupos, há uso no acervo externo e relato do mantenedor (E1, E7), mas grupo nunca atribuído não foi medido em runtime — validar na amostra XML quando a omissão do grupo afetar o XML emitido. Coleção vazia com `NotNull` não foi medida → tratar como hipótese (`999-ideias-pendentes.md`).
+- **Escopo de tipo:** vale para qualquer tipo escalar e também para grupos (`Level` com `idXmlIncludeNotNull` no `LevelInfo`). **Regra do grupo:** se nenhum item do grupo tiver motivo para aparecer no XML (nenhum foi atribuído), o grupo inteiro não aparece. Basta um item com motivo para aparecer (valor atribuído, inclusive `0` ou texto vazio, ou item sem `idXmlIncludeNotNull`) para o grupo sair, com esse item.
+  - **Fonte e decisão:** regra firme por decisão do mantenedor (2026-12-12), com base em mais de uma década gerando XML com SDT (E7), no uso amplo em SDTs que geram XML aceito pelo órgão receptor (E1: 128 grupos com `NotNull`) e no smoke de 2026-12-11 (grupo com filho nunca preenchido foi omitido). **Não rebaixar para hipótese nem exigir validação adicional** em revisão. Só reabrir com evidência contrária medida (XML real ou código gerado mostrando grupo sem item com motivo para aparecer sendo emitido).
+  - Coleção vazia com `NotNull` é outro caso, ainda não medido → hipótese (`999-ideias-pendentes.md`).
 - **`EmptyAsNull`:** converte entrada vazia em nulo e **não** controla a omissão da tag no `ToXml()`. O literal no XML é `Yes`; **não** "corrigir" para os rótulos do enum da IDE (`Empty as Null`, etc.).
 - **Default para membro novo:** seguir o padrão da classe (pura: nenhum `idXmlInclude`; trabalho: seguir o molde). Não transforma `minOccurs=0` em padrão automático de `NotNull`; sem molde → **perguntar**.
 
@@ -154,7 +156,7 @@ Princípio geral (ver `02-regras-operacionais-e-runtime.md` e ponteiro em `08-gu
 
 ```text
 XSD-ORIGEM/v1: pacote=<versão-do-pacote>; arquivo=<arquivo.xsd>; namespace=<ns ou vazio>; tipo=<complexType ou simpleType>; classe=<nome-local>
-XSD-MEMBRO/v1: membro=<nome>; tipoXsd=<QName>; escolha=<texto>
+XSD-MEMBRO/v1: membro=<nome>; tipoXsd={<namespace>}<nome-local>; escolha=<texto>
 ```
 
 - `XSD-ORIGEM/v1`: repetível por arquivo/tipo; para tipos primitivos W3C, usar `arquivo=W3C-XMLSchema`.
