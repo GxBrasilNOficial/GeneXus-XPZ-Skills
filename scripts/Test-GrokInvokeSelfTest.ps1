@@ -256,6 +256,15 @@ exit /b 0
         Remove-Item -LiteralPath (Join-Path $spaceTemp 'xpz-grok-prompt') -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # (9b) Pasta vazia preexistente, que o adaptador nao criou, permanece.
+    $pre = Join-Path $scratchRoot 'preempty'
+    [void][System.IO.Directory]::CreateDirectory($pre)
+    $env:FAKE_GROK_MODE = 'ok'
+    $preOut = & $script -Message 'preexistente' -Model 'grok-4.7' -RoundId 'preempty' -PromptIndex 1 -GrokExe $fake
+    Assert-Equal $preOut 'FAKE-OK' 'chamada em pasta preexistente devolve resultado'
+    Assert-True (Test-Path -LiteralPath $pre) 'pasta vazia preexistente permanece'
+    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'preempty.xpz-grok-round')) $false 'pasta preexistente nao ganha marcador do adaptador'
+
     # (9) Arquivo preexistente no caminho da rodada nao e apagado.
     $blocker = Join-Path $scratchRoot 'rownfile'
     Set-Content -LiteralPath $blocker -Value 'KEEP-FILE' -Encoding ascii
@@ -278,6 +287,7 @@ exit /b 0
     Assert-Equal $parallel[0] 'FAKE-OK' 'primeira chamada paralela devolve resultado'
     Assert-Equal $parallel[1] 'FAKE-OK' 'segunda chamada paralela devolve resultado'
     Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'rrace')) $false 'pasta da rodada rrace nao fica vazia depois das duas chamadas'
+    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'rrace.xpz-grok-round')) $false 'marcador da rodada rrace sai junto com a pasta'
     $env:FAKE_GROK_MODE = 'readonly'
     $ro = & $script -Message 'somente-leitura' -Model 'grok-4.7' -RoundId 'rro' -PromptIndex 1 -GrokExe $fake
     Assert-Equal $ro 'FAKE-OK' 'prompt somente leitura ainda devolve resultado'
@@ -322,8 +332,9 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rownfile', 'rrace', 'rro')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rownfile', 'rrace', 'rro', 'preempty')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $scratchRoot ($r + '.xpz-grok-round')) -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -16,8 +16,8 @@
     Cwd do processo: `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>-<guid>\work\`, o mesmo
     diretorio do prompt-file. Pedido, runner e fluxos ficam na pasta da chamada, fora de
     `work`. A pasta exclusiva sai com Remove-Item -Recurse -Force, que remove arquivo
-    somente leitura. Toda chamada tenta Directory.Delete(caminho, false) na pasta
-    compartilhada da rodada, sem listar os filhos antes.
+    somente leitura. A pasta compartilhada da rodada so sai com Directory.Delete(caminho,
+    false) quando o adaptador a criou (marcador `<RoundId>.xpz-grok-round`).
 
     -Model e OBRIGATORIO e sem default (excecao deliberada frente aos demais adapters CLI,
     que aceitam -Model opcional com default): o default implicito do CLI e `default`, que o
@@ -104,13 +104,15 @@ $err = Join-Path $callRoot 'stderr.txt'
 $req = Join-Path $callRoot 'request.json'
 $runner = Join-Path $callRoot 'runner.ps1'
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$roundMarker = Join-Path $scratchRoot ($RoundId + '.xpz-grok-round')
 $p = $null
 $callRootOwned = $false
+$roundCreated = $false
 
 # try cobre desde a primeira gravacao. A pasta <NN>-<guid> so entra na limpeza depois que
 # New-Item a cria. Arquivo preexistente no caminho da rodada nao e apagado.
-# A limpeza nao lista a pasta compartilhada antes de apagar: a decisao fica no
-# Directory.Delete(caminho, false), que recusa diretorio ocupado sem confirmacao.
+# O marcador ao lado da pasta da rodada so nasce quando o adaptador a cria. Sem ele,
+# Directory.Delete(caminho, false) nao roda e uma pasta vazia preexistente permanece.
 # ProcessStartInfo.ArgumentList.Add preserva -File/-RequestPath com espacos em TEMP.
 try {
     if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
@@ -119,6 +121,18 @@ try {
     if (-not (Test-Path -LiteralPath $roundDir -PathType Container)) {
         try {
             $null = New-Item -ItemType Directory -Path $roundDir -ErrorAction Stop
+            $roundCreated = $true
+            $markerStream = $null
+            try {
+                $markerStream = [System.IO.File]::Open(
+                    $roundMarker,
+                    [System.IO.FileMode]::CreateNew,
+                    [System.IO.FileAccess]::Write,
+                    [System.IO.FileShare]::Read)
+            } catch { }
+            finally {
+                if ($null -ne $markerStream) { $markerStream.Dispose() }
+            }
         } catch {
             if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
                 throw "BLOCK: scratch recusado porque o caminho da rodada ja e um arquivo: $roundDir"
@@ -245,11 +259,17 @@ finally {
         try { $p.Dispose() } catch { }
     }
     # Pasta exclusiva: Remove-Item -Recurse -Force tira somente leitura. Directory.Delete
-    # recursivo deixa prompt.md somente leitura no disco. Pasta da rodada, compartilhada:
-    # toda chamada tenta Delete(path, false) depois da sua callRoot. So apaga diretorio
-    # vazio; se a outra chamada ainda tem <NN>-<guid>, recusa e o prompt fica.
+    # recursivo deixa prompt.md somente leitura no disco. Pasta da rodada: Delete(path,
+    # false) so se o adaptador a criou. Diretorio ocupado e recusado; o marcador sai
+    # depois que a pasta some.
     if ($callRootOwned) {
         Remove-Item -LiteralPath $callRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
-    try { [System.IO.Directory]::Delete($roundDir, $false) } catch { }
+    $adapterRound = $roundCreated -or (Test-Path -LiteralPath $roundMarker -PathType Leaf)
+    if ($adapterRound) {
+        try { [System.IO.Directory]::Delete($roundDir, $false) } catch { }
+        if (-not (Test-Path -LiteralPath $roundDir)) {
+            Remove-Item -LiteralPath $roundMarker -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
