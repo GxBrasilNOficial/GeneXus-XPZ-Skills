@@ -15,7 +15,9 @@
 
     Cwd do processo: `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>-<guid>\work\`, o mesmo
     diretorio do prompt-file. Pedido, runner e fluxos ficam na pasta da chamada, fora de
-    `work`. A pasta da chamada e exclusiva; o `finally` so a remove se esta execucao a criou.
+    `work`. A pasta da chamada e exclusiva e sai com Directory.Delete recursivo. A pasta
+    compartilhada da rodada sai so com Directory.Delete(caminho, false), sem listar os filhos
+    antes: Remove-Item pediria confirmacao e apagaria a chamada vizinha.
 
     -Model e OBRIGATORIO e sem default (excecao deliberada frente aos demais adapters CLI,
     que aceitam -Model opcional com default): o default implicito do CLI e `default`, que o
@@ -108,6 +110,8 @@ $roundDirOwned = $false
 
 # try cobre desde a primeira gravacao. A pasta <NN>-<guid> so entra na limpeza depois que
 # New-Item a cria. Arquivo preexistente no caminho da rodada nao e apagado.
+# A limpeza nao lista a pasta compartilhada antes de apagar: a decisao fica no
+# Directory.Delete(caminho, false), que recusa diretorio ocupado sem confirmacao.
 # ProcessStartInfo.ArgumentList.Add preserva -File/-RequestPath com espacos em TEMP.
 try {
     if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
@@ -242,15 +246,13 @@ finally {
         try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
         try { $p.Dispose() } catch { }
     }
+    # Recursivo so na pasta exclusiva desta chamada. A pasta da rodada e compartilhada:
+    # Delete(path, false) recusa se outra chamada criou um filho entre o fim desta e a
+    # remocao, sem o aviso do Remove-Item. Nao ha listagem previa de vazio.
     if ($callRootOwned) {
-        Remove-Item -LiteralPath $callRoot -Recurse -Force -ErrorAction SilentlyContinue
+        try { [System.IO.Directory]::Delete($callRoot, $true) } catch { }
     }
-    # Pasta da rodada so se esta execucao a criou e ela ficou vazia. Sem -Recurse: um
-    # irmao de outra chamada no mesmo RoundId permanece.
-    try {
-        if ($roundDirOwned -and (Test-Path -LiteralPath $roundDir -PathType Container) -and
-            @(Get-ChildItem -LiteralPath $roundDir -Force).Count -eq 0) {
-            Remove-Item -LiteralPath $roundDir -Force -ErrorAction SilentlyContinue
-        }
-    } catch { }
+    if ($roundDirOwned) {
+        try { [System.IO.Directory]::Delete($roundDir, $false) } catch { }
+    }
 }

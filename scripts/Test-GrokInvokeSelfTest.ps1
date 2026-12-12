@@ -282,6 +282,23 @@ exit /b 0
     Assert-True ($srcText -notmatch 'Start-Process\s+-FilePath\s+''pwsh''\s+-ArgumentList') 'fonte nao usa Start-Process -ArgumentList array'
     Assert-True ($srcText -match '\$callRootOwned') 'finally so remove a pasta da chamada criada nesta execucao'
     Assert-True ($srcText -notmatch 'createdFiles\.Add') 'fonte nao reserva caminho antes de criar o arquivo'
+    $finallyText = $srcText.Substring($srcText.LastIndexOf('finally {'))
+    $finallyCode = [regex]::Replace($finallyText, '(?m)#.*$', '')
+    Assert-True ($finallyText -match '\[System\.IO\.Directory\]::Delete\(\$callRoot, \$true\)') 'pasta exclusiva sai com Directory.Delete recursivo'
+    Assert-True ($finallyText -match '\[System\.IO\.Directory\]::Delete\(\$roundDir, \$false\)') 'pasta da rodada sai com Directory.Delete nao recursivo'
+    Assert-True ($finallyCode -notmatch 'Remove-Item') 'finally nao chama Remove-Item'
+    Assert-True ($finallyCode -notmatch 'Get-ChildItem') 'finally nao lista a pasta compartilhada antes de apagar'
+
+    $occupiedRound = Join-Path $root 'occupied-round'
+    $occupiedChild = Join-Path $occupiedRound 'other-call'
+    $occupiedPrompt = Join-Path $occupiedChild 'prompt.md'
+    [void][System.IO.Directory]::CreateDirectory($occupiedChild)
+    Set-Content -LiteralPath $occupiedPrompt -Value 'KEEP-PROMPT' -Encoding ascii
+    $deleteRefused = $false
+    try { [System.IO.Directory]::Delete($occupiedRound, $false) } catch { $deleteRefused = $true }
+    Assert-True $deleteRefused 'Directory.Delete nao recursivo recusa diretorio ocupado'
+    Assert-True (Test-Path -LiteralPath $occupiedPrompt) 'prompt da outra chamada sobrevive ao Delete nao recursivo'
+    Assert-Equal (Get-Content -LiteralPath $occupiedPrompt -Raw).Trim() 'KEEP-PROMPT' 'conteudo do prompt vizinho preservado'
     $writeIdx = $srcText.IndexOf('[System.IO.File]::WriteAllText($promptFile')
     $tryIdx = $srcText.IndexOf("try {`n    if (Test-Path -LiteralPath `$roundDir -PathType Leaf)")
     if ($tryIdx -lt 0) {
