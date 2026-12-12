@@ -2425,7 +2425,7 @@ Leitura tecnica do caso:
   </Part>
   <Part type="babf62c5-0111-49e9-a1c3-cc004d90900a">
     <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=leiauteNFe_v4.00.xsd; namespace=http://www.portalfiscal.inf.br/nfe; tipo=TCIBS_NFe; classe=trabalho
-XSD-MEMBRO/v1: membro=RamoSimples; tipoXsd=http://www.portalfiscal.inf.br/nfe.TDec1302RTC; escolha=ramo de choice com idXmlIncludeNotNull e Domain equivalente da classe]]></InnerHtml>
+XSD-MEMBRO/v1: membro=RamoSimples; tipoXsd={http://www.portalfiscal.inf.br/nfe}TDec1302RTC; escolha=ramo de choice com idXmlIncludeNotNull e Domain equivalente da classe]]></InnerHtml>
     <Properties>
       <Property>
         <Name>IsDefault</Name>

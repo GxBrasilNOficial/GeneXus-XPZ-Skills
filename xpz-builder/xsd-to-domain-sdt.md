@@ -158,7 +158,7 @@ XSD-MEMBRO/v1: membro=<nome>; tipoXsd=<QName>; escolha=<texto>
 ```
 
 - `XSD-ORIGEM/v1`: repetível por arquivo/tipo; para tipos primitivos W3C, usar `arquivo=W3C-XMLSchema`.
-- `XSD-MEMBRO/v1`: registrar apenas o que não se deduz diretamente do XML (na classe de trabalho, o membro simples não possui `soaptype`, portanto o tipo XSD só existe aqui). `tipoXsd` usa o mesmo formato do `soaptype` (seção 4): `<namespace>.<nome-local>`, ou `.<nome-local>` quando o namespace for vazio, cortando no último `.`.
+- `XSD-MEMBRO/v1`: registrar apenas o que não se deduz diretamente do XML (na classe de trabalho, o membro simples não possui `soaptype`, portanto o tipo XSD só existe aqui). `tipoXsd` usa notação Clark (`{<namespace>}<nome-local>`, ou `{}<nome-local>` quando o namespace for vazio), preservando namespace e nome local sem colisão.
 - Valores sem `;`, `=` nem `]]>`; texto em UTF-8 com acentuação correta (palavras da wordlist sem acento bloqueiam o motor); os placeholders `<...>` não devem ser copiados literalmente.
 
 ### Composição do `InnerHtml`
