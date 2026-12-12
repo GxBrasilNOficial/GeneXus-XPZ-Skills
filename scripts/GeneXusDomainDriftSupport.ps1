@@ -692,16 +692,9 @@ function Compare-GeneXusDomainEnum {
             continue
         }
 
+        # Troca de valor armazenado não chega aqui: as chaves são o próprio storedValue (Ordinal),
+        # então ela aparece como 'remove' (acima) + 'add' (laço seguinte), ambos tratados como bloqueio.
         $newRow = $frontByStored[$stored]
-        if ([string]$oldRow.storedValue -cne [string]$newRow.storedValue) {
-            $otherChanges = $true
-            $oldState = New-GeneXusDomainValueState -Present $true -Value ([string]$oldRow.storedValue)
-            $newState = New-GeneXusDomainValueState -Present $true -Value ([string]$newRow.storedValue)
-            $change = New-GeneXusDomainChange -Model $FrontModel -Field 'IDEnumDefinedValues' -LocationKind 'property' -Container $AcervoObservation.container -PartType $AcervoObservation.partType -Component 'storedValue' -EnumStoredValue ([string]$oldRow.storedValue) -OldState $oldState -NewState $newState
-            Add-GeneXusDomainChangeFinding -Change $change -Model $FrontModel -ApprovalsByKey $ApprovalsByKey -UsedApprovalKeys $UsedApprovalKeys -Findings $Findings -ForceBlock -ForcedCode 'domain-enumeration-value-change' -ForcedMessage 'mudança do valor persistido bloqueia até revisão de consumidores e dados'
-            continue
-        }
-
         if ([string]$oldRow.identifier -cne [string]$newRow.identifier) {
             $otherChanges = $true
             $reusedOld = $false
