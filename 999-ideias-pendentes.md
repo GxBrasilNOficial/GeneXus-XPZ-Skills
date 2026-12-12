@@ -54,19 +54,6 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Relacionado.** `xpz-builder/xsd-to-domain-sdt.md` (seções 3.c, 6 e «Prova e evidência»).
 
-<a id="xsd-conversao-totaldigits-fractiondigits-20261212"></a>
-
-## Conversão exata de facetas XSD `totalDigits`/`fractionDigits` → `Length`/`Decimals` — 2026-12-12
-
-- **Importância** — baixa (afeta criação de `Domain` numérico novo a partir de XSD; hoje o agente pergunta ao usuário).
-- **Maturidade** — ideia (requer comparação controlada entre Import XSD da IDE e XML resultante).
-
-**Contexto.** A conversão de `maxLength` para `Length`/`AttMaxLen` e `enumeration` para `IDEnumDefinedValues` foi observada, mas a regra exata de mapeamento de `totalDigits`/`fractionDigits` (e eventuais limites do `Numeric` no GeneXus) ficou pendente de prova.
-
-**Direção.** Em uma **calibração única** em KB de ensaio (não como fluxo operacional), medir a importação via IDE de `simpleType` com `totalDigits`/`fractionDigits` variados e registrar a regra no contrato.
-
-**Relacionado.** `xpz-builder/xsd-to-domain-sdt.md` (seção 4).
-
 <a id="prepush-generalizar-deteccao-satelites-20261212"></a>
 
 ## Pré-push mecânico: generalizar detecção de satélites `xpz-*/*.md` — 2026-12-12

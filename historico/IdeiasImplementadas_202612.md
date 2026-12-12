@@ -33,3 +33,16 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 ### Rastreabilidade
 
 - Sem commit material: movimentação editorial entre 999 e 998 em 2026-12-03 (`fac5667` levou a entrada ao 998; `96f4812` a restaurou no 999 com a mensagem "descartada sem decisão registrada"). A pendência segue no `999-ideias-pendentes.md`.
+
+## Conversão exata de facetas XSD `totalDigits`/`fractionDigits` → `Length`/`Decimals` [RESOLVIDO em 2026-12-12]
+
+- **Importância** — baixa (afetaria criação de `Domain` numérico novo a partir de XSD).
+- **Maturidade** — **resolvida** em 2026-12-12 por incorporação ao contrato. Estado na data do registro (2026-12-12): ideia (previa calibração única do Import XSD em KB de ensaio).
+
+**Entrada original.** A conversão de `maxLength` para `Length`/`AttMaxLen` e de `enumeration` para `IDEnumDefinedValues` foi observada, mas a regra de `totalDigits`/`fractionDigits` ficou pendente de prova. A direção registrada era medir a importação via IDE de `simpleType` com essas facetas.
+
+**Resolução.** Pesquisa somente leitura em 2026-12-12 cruzando `.xsd`, objetos da KB externa e `.cs` gerado: nenhum dos 26 `.xsd` disponíveis (NF-e e Eventos `PL_010i_v1.02`) usa `totalDigits`, `fractionDigits` ou base numérica `xs:`; os "decimais" fiscais são `xs:string` com `pattern`, e nenhum `Domain` de documento fiscal da KB é `bas:Numeric`. A pesquisa registrou, em SDTs com `soaptype=http://www.w3.org/2001/XMLSchema.<tipo>`, a conversão fixa por tipo base sem faceta (`byte`/`unsignedByte` → N(2); `short`/`unsignedShort` → N(4); `int`/`integer`/`unsignedInt` → N(9); `long` → N(12); `decimal` → N(18,2); `double` → N(18,7); `float` → N(10,2)). O contrato passou a tratar faceta numérica como construção não coberta (perguntar) e a registrar essa tabela como evidência, em `xpz-builder/xsd-to-domain-sdt.md` (seção 4 e «Prova e evidência», E9). Não resta pesquisa pendente: se um XSD real com essas facetas aparecer, a regra geral «não coberto → perguntar» se aplica.
+
+### Rastreabilidade
+
+- `6188078` (`docs(xpz-builder): adiciona contrato XSD para Domain/SDT e alinha base`) — commit material que criou o contrato e esta entrada. A resolução está no commit que retira a entrada do 999 (ver `git log` deste arquivo).

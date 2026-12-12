@@ -94,7 +94,7 @@ O XSD diz **"o que"** é o campo; o molde da classe diz **"como"** a KB o repres
 - **Facetas (somente na proposta aprovada):**
   - `enumeration` → `IDEnumDefinedValues`;
   - `maxLength` → `Length`/`AttMaxLen`;
-  - `totalDigits`/`fractionDigits` → `Length`/`Decimals` com conversão exata **pendente** (perguntar até haver fonte comprovada);
+  - `totalDigits`/`fractionDigits` e `minInclusive`/`maxInclusive` numéricos: construção não coberta (seção 3.c) → **perguntar**. Essas facetas não ocorrem nos XSDs fiscais medidos (E9); tipo base numérico sem faceta segue a tabela de E9;
   - `pattern` restringe a escolha do tipo;
   - `pattern`, `min*`/`max*`, `whiteSpace`, `fixed`, `default` sem equivalente direto → registrar na marca (seção 8) ou **perguntar**.
 
@@ -232,3 +232,16 @@ Rótulos conforme `02-regras-operacionais-e-runtime.md` («Níveis de confianca 
   - **E6 — Smoke `ToXml` (2026-12-11):** `Character` apenas com `EmptyAsNull=Yes` e nunca atribuído emitiu `<campo />`; com `idXmlIncludeNotNull` e nunca atribuído foi omitido. `EmptyAsNull` apareceu no acervo apenas com o literal `Yes`.
 - **E7:** `Relato não rastreado` (mantenedor, corroborado por E4): `NotNull` omite quando não atribuído para qualquer tipo e também para grupos; `0` obrigatório atribuído sai; no SDT que gera XML enviado, todos os ramos de `choice` recebem `NotNull` para evitar tag vazia rejeitada pelo órgão receptor.
 - **E8:** `Regra documentada` (catálogo da skill oficial `nexa`, `gx-properties.json`): `XMLNullSerialization` = enum{`Empty Tag`, `No Tag`, `Nil Tag`}; `EmptyAsNull` = enum{`No Nulls`, `Empty as Null`, `Blank as Null`, `Compatible`}; `ExternalName` = "Name used for service parameter when SDT item is exposed". A equivalência `XMLNullSerialization` ↔ `idXmlInclude` é inferência (E1 + E4); a descrição "Omit when empty" diverge do medido em .NET ("omite quando não atribuído"), prevalecendo o medido no escopo .NET.
+- **E9:** `Inferência forte — evidência de KB externa inspecionada` (2026-12-12, cruzamento `.xsd` × objeto da KB × `.cs` gerado). Nenhum dos 26 `.xsd` disponíveis (NF-e e Eventos `PL_010i_v1.02`) usa `totalDigits`, `fractionDigits` ou base numérica `xs:`; os "decimais" fiscais são `xs:string` com `pattern` e nenhum `Domain` de documento fiscal da KB é `bas:Numeric`. Em membros de `SDT` com `soaptype=http://www.w3.org/2001/XMLSchema.<tipo>`, o tipo base sem faceta vira `bas:Numeric` com `AttMaxLen` = `Length` e sem `Signed`:
+
+  | Base XSD | GeneXus | Tipo no `.cs` |
+  |---|---|---|
+  | `byte` / `unsignedByte` | Numeric(2) | `short` |
+  | `short` / `unsignedShort` | Numeric(4) | `short` |
+  | `int` / `integer` / `unsignedInt` | Numeric(9) | `int` |
+  | `long` | Numeric(12) | `long` |
+  | `decimal` | Numeric(18,2) | `decimal` |
+  | `double` | Numeric(18,7) | `decimal` |
+  | `float` | Numeric(10,2) | `decimal` |
+
+  Ressalvas: parte desses `SDT`s pode ter vindo de importação de WSDL, não do Import XSD; os XSDs de origem não estavam disponíveis para confirmar ausência de facetas; membros com `Decimals` diferente ou `Signed=True` pareciam editados à mão e ficaram fora. `Signed` ausente mesmo onde o XSD admite negativo: confirmar no molde da classe antes de gerar.
