@@ -63,7 +63,7 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Contexto.** A conversão de `maxLength` para `Length`/`AttMaxLen` e `enumeration` para `IDEnumDefinedValues` foi observada, mas a regra exata de mapeamento de `totalDigits`/`fractionDigits` (e eventuais limites do `Numeric` no GeneXus) ficou pendente de prova.
 
-**Direção.** Medir em KB de ensaio a importação via IDE de `simpleType` com `totalDigits`/`fractionDigits` variados e registrar a regra no contrato.
+**Direção.** Em uma **calibração única** em KB de ensaio (não como fluxo operacional), medir a importação via IDE de `simpleType` com `totalDigits`/`fractionDigits` variados e registrar a regra no contrato.
 
 **Relacionado.** `xpz-builder/xsd-to-domain-sdt.md` (seção 4).
 

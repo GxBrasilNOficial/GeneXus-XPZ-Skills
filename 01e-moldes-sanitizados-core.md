@@ -489,7 +489,7 @@ endif]]></Source>
   <Categories>Panel_Samples-sd</Categories>
 </Object>
 
-` 
+```
 
 ### Molde sanitizado de Panel 2 - `PanelExemploAcesso`
 
@@ -593,7 +593,7 @@ endif]]></Source>
   <Categories>Panel_Samples-sd</Categories>
 </Object>
 
-` 
+```
 
 ### Molde sanitizado de API 1 - `APIExemploIntegracao`
 
@@ -1819,7 +1819,7 @@ Os identificadores entre `<...>` são placeholders: troque por nomes reais como 
   </Properties>
 </Object>
 
-` 
+```
 
 ### Molde sanitizado de WorkWithForWeb 2 - `WWExemploOperacionalDensoA`
 
@@ -2059,7 +2059,7 @@ Leitura tecnica do caso:
     </Property>
   </Properties>
 </Object>
-` 
+```
 
 ### Molde sanitizado de SDT 2 - `sdtAgrupamentoExemplo`
 
@@ -2167,22 +2167,22 @@ Leitura tecnica do caso:
 </Object>
 ```
 
-### Molde sanitizado de SDT 3 - `<prefixoPuro>ExemploPuro`
+### Molde sanitizado de SDT 3 - `PrefixoPuroExemploPuro`
 
 - Nível de confiança: `Inferência forte — evidência de KB externa inspecionada` (2026-12-11/12, GeneXus 18, gerador .NET, família NF-e; exige validação na KB alvo antes de importar).
-- Perfil: SDT puro (réplica de Import XSD) com `Level` aninhado, referência a outro SDT (`sdt:`), atributo XML (`SdtItemXmlType=Attribute`), `bas:Character` 9999 + `soaptype` e **zero** `idXmlInclude`.
+- Perfil: SDT puro (réplica de Import XSD) com `Level` aninhado, referência a outro SDT (`sdt:`), atributo XML (`SdtItemXmlType=Attribute`), `bas:Character` 9999 + `soaptype` e **zero** `idXmlInclude`. Os identificadores `PrefixoPuro*` e `PastaPuraExemplo` são nomes literais sanitizados no lugar do prefixo e da pasta da KB real.
 - Uso operacional: referência estrutural para a classe pura no fluxo `xpz-builder/xsd-to-domain-sdt.md`.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Object parentGuid="11111111-1111-4111-8111-111111111101" user="SANITIZED\\USER" versionDate="0001-01-01T00:00:00.0000000" lastUpdate="2026-12-11T12:00:00.0000000Z" checksum="" fullyQualifiedName="<prefixoPuro>ExemploPuro" moduleGuid="afa47377-41d5-4ae8-9755-6f53150aa361" guid="11111111-1111-4111-8111-111111111102" name="<prefixoPuro>ExemploPuro" type="447527b5-9210-4523-898b-5dccb17be60a" description="<prefixoPuro>ExemploPuro" parent="<prefixoPuro>" parentType="00000000-0000-0000-0000-000000000008">
+<Object parentGuid="11111111-1111-4111-8111-111111111101" user="SANITIZED\\USER" versionDate="0001-01-01T00:00:00.0000000" lastUpdate="2026-12-11T12:00:00.0000000Z" checksum="" fullyQualifiedName="PrefixoPuroExemploPuro" moduleGuid="afa47377-41d5-4ae8-9755-6f53150aa361" guid="11111111-1111-4111-8111-111111111102" name="PrefixoPuroExemploPuro" type="447527b5-9210-4523-898b-5dccb17be60a" description="PrefixoPuroExemploPuro" parent="PastaPuraExemplo" parentType="00000000-0000-0000-0000-000000000008">
   <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
-    <Level Name="<prefixoPuro>ExemploPuro">
-      <LevelInfo guid="11111111-1111-4111-8111-111111111103" name="<prefixoPuro>ExemploPuro" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="<prefixoPuro>ExemploPuro" user="SANITIZED\\USER">
+    <Level Name="PrefixoPuroExemploPuro">
+      <LevelInfo guid="11111111-1111-4111-8111-111111111103" name="PrefixoPuroExemploPuro" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="PrefixoPuroExemploPuro" user="SANITIZED\\USER">
         <Properties>
           <Property>
             <Name>Name</Name>
-            <Value><prefixoPuro>ExemploPuro</Value>
+            <Value>PrefixoPuroExemploPuro</Value>
           </Property>
         </Properties>
       </LevelInfo>
@@ -2296,7 +2296,7 @@ Leitura tecnica do caso:
           </Property>
           <Property>
             <Name>ATTCUSTOMTYPE</Name>
-            <Value>sdt:<prefixoPuro>TCIBS_NFe</Value>
+            <Value>sdt:PrefixoPuroTCIBS_NFe</Value>
           </Property>
           <Property>
             <Name>idXmlName</Name>
@@ -2326,7 +2326,7 @@ Leitura tecnica do caso:
   <Properties>
     <Property>
       <Name>Name</Name>
-      <Value><prefixoPuro>ExemploPuro</Value>
+      <Value>PrefixoPuroExemploPuro</Value>
     </Property>
     <Property>
       <Name>ExternalName</Name>
@@ -2344,22 +2344,22 @@ Leitura tecnica do caso:
 </Object>
 ```
 
-### Molde sanitizado de SDT 4 - `<prefixoTrabalho>ExemploTrabalho`
+### Molde sanitizado de SDT 4 - `PrefixoTrabalhoExemploTrabalho`
 
 - Nível de confiança: `Inferência forte — evidência de KB externa inspecionada` (2026-12-11/12, GeneXus 18, gerador .NET, família NF-e; exige validação na KB alvo antes de importar).
-- Perfil: SDT de trabalho que gera XML enviado, com ramos de `choice` como irmãos usando `idXmlInclude=idXmlIncludeNotNull` (inclusive em grupo `sdt:`) e marca de origem XSD em Documentation (`babf62c5-0111-49e9-a1c3-cc004d90900a`).
+- Perfil: SDT de trabalho que gera XML enviado, com ramos de `choice` como irmãos usando `idXmlInclude=idXmlIncludeNotNull` (inclusive em grupo `sdt:`) e marca de origem XSD em Documentation (`babf62c5-0111-49e9-a1c3-cc004d90900a`). Os identificadores `PrefixoTrabalho*` e `PastaTrabalhoExemplo` são nomes literais sanitizados no lugar do prefixo e da pasta da KB real.
 - Uso operacional: referência estrutural para a classe de trabalho no fluxo `xpz-builder/xsd-to-domain-sdt.md`.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Object parentGuid="22222222-2222-4222-8222-222222222201" user="SANITIZED\\USER" versionDate="0001-01-01T00:00:00.0000000" lastUpdate="2026-12-11T12:00:00.0000000Z" checksum="" fullyQualifiedName="<prefixoTrabalho>ExemploTrabalho" moduleGuid="afa47377-41d5-4ae8-9755-6f53150aa361" guid="22222222-2222-4222-8222-222222222202" name="<prefixoTrabalho>ExemploTrabalho" type="447527b5-9210-4523-898b-5dccb17be60a" description="<prefixoTrabalho>ExemploTrabalho" parent="<prefixoTrabalho>" parentType="00000000-0000-0000-0000-000000000008">
+<Object parentGuid="22222222-2222-4222-8222-222222222201" user="SANITIZED\\USER" versionDate="0001-01-01T00:00:00.0000000" lastUpdate="2026-12-11T12:00:00.0000000Z" checksum="" fullyQualifiedName="PrefixoTrabalhoExemploTrabalho" moduleGuid="afa47377-41d5-4ae8-9755-6f53150aa361" guid="22222222-2222-4222-8222-222222222202" name="PrefixoTrabalhoExemploTrabalho" type="447527b5-9210-4523-898b-5dccb17be60a" description="PrefixoTrabalhoExemploTrabalho" parent="PastaTrabalhoExemplo" parentType="00000000-0000-0000-0000-000000000008">
   <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
-    <Level Name="<prefixoTrabalho>ExemploTrabalho">
-      <LevelInfo guid="22222222-2222-4222-8222-222222222203" name="<prefixoTrabalho>ExemploTrabalho" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="<prefixoTrabalho>ExemploTrabalho" user="SANITIZED\\USER">
+    <Level Name="PrefixoTrabalhoExemploTrabalho">
+      <LevelInfo guid="22222222-2222-4222-8222-222222222203" name="PrefixoTrabalhoExemploTrabalho" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3" description="PrefixoTrabalhoExemploTrabalho" user="SANITIZED\\USER">
         <Properties>
           <Property>
             <Name>Name</Name>
-            <Value><prefixoTrabalho>ExemploTrabalho</Value>
+            <Value>PrefixoTrabalhoExemploTrabalho</Value>
           </Property>
         </Properties>
       </LevelInfo>
@@ -2371,7 +2371,7 @@ Leitura tecnica do caso:
           </Property>
           <Property>
             <Name>idBasedOn</Name>
-            <Value>Domain:<prefixoTrabalho>TDec1302RTC</Value>
+            <Value>Domain:PrefixoTrabalhoTDec1302RTC</Value>
           </Property>
           <Property>
             <Name>idXmlName</Name>
@@ -2395,7 +2395,7 @@ Leitura tecnica do caso:
           </Property>
           <Property>
             <Name>ATTCUSTOMTYPE</Name>
-            <Value>sdt:<prefixoTrabalho>TCIBS</Value>
+            <Value>sdt:PrefixoTrabalhoTCIBS</Value>
           </Property>
           <Property>
             <Name>idXmlName</Name>
@@ -2425,7 +2425,7 @@ Leitura tecnica do caso:
   </Part>
   <Part type="babf62c5-0111-49e9-a1c3-cc004d90900a">
     <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=leiauteNFe_v4.00.xsd; namespace=http://www.portalfiscal.inf.br/nfe; tipo=TCIBS_NFe; classe=trabalho
-XSD-MEMBRO/v1: membro=RamoSimples; tipoXsd=http://www.portalfiscal.inf.br/nfe.TDec1302RTC; escolha=choice]]></InnerHtml>
+XSD-MEMBRO/v1: membro=RamoSimples; tipoXsd=http://www.portalfiscal.inf.br/nfe.TDec1302RTC; escolha=ramo de choice com idXmlIncludeNotNull e Domain equivalente da classe]]></InnerHtml>
     <Properties>
       <Property>
         <Name>IsDefault</Name>
@@ -2436,7 +2436,7 @@ XSD-MEMBRO/v1: membro=RamoSimples; tipoXsd=http://www.portalfiscal.inf.br/nfe.TD
   <Properties>
     <Property>
       <Name>Name</Name>
-      <Value><prefixoTrabalho>ExemploTrabalho</Value>
+      <Value>PrefixoTrabalhoExemploTrabalho</Value>
     </Property>
     <Property>
       <Name>ExternalName</Name>
