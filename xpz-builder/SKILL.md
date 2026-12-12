@@ -644,7 +644,7 @@ Guidance for creating or updating `Domain` and `SDT` from `.xsd` schemas lives i
 
 ## QUALITY CHECKLIST
 
-The end-to-end Quality Checklist for any packaging round lives in the satellite [quality-checklist.md](quality-checklist.md). **Load it before declaring the packaging task complete.** General items (identity, envelope, package collision, manifest, gates) are consolidated there; type-specific checklist items live in `responsibilities-by-type/<type>.md` satellites; WWP-specific items live in `wwp-packaging.md`.
+The end-to-end Quality Checklist for any packaging round lives in the satellite [quality-checklist.md](quality-checklist.md). **Load it before declaring the packaging task complete.** General items (identity, envelope, package collision, manifest, gates) are consolidated there; type-specific checklist items live in `responsibilities-by-type/<type>.md` satellites; flow-specific checklist items live in [wwp-packaging.md](wwp-packaging.md) and [xsd-to-domain-sdt.md](xsd-to-domain-sdt.md).
 
 ---
 
