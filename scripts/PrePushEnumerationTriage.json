@@ -1219,7 +1219,7 @@
       "verdict": "non-gap",
       "reason": "O trecho lista prefixos de modelo do mapa de família do Grok (claude-*, gemini-*, grok-*). Esses nomes não enumeram o conjunto de backends de delegação.",
       "triagedAt": "2026-12-12",
-      "triagedBy": "reancorada em 2026-12-12 após reescrita do parágrafo; decisão original de 2026-12-11 (DeepSeek V4.1 Flash, com autorização do usuário); sem autorização nova para o texto reescrito",
+      "triagedBy": "decisão original de 2026-12-11 (DeepSeek V4.1 Flash, com autorização do usuário); âncora atual aprovada explicitamente pelo usuário em 2026-12-12",
       "kind": "closed",
       "excerpt": "**Mapa de família do Grok (D2map) e limites da v1.** `Get-LlmDelegateTargetFamily` resolve `grok/<id>` pelo prefixo do slug"
     }
