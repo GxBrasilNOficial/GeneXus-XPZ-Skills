@@ -48,7 +48,7 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 - **Importância** — média (construções não medidas permanecem bloqueadas no contrato ou restritas ao escopo .NET).
 - **Maturidade** — ideia (requer KB de teste com import/build/ToXml controlado).
 
-**Contexto.** O estudo em KB externa GeneXus 18 (.NET, 2026-12-11/12) não mediu em runtime/XML real: (1) literal XML de `Nil Tag` e `nillable` (`IsNullable=true`); (2) comportamento equivalente no gerador Java; (3) `complexContent` (`extension`/`restriction`); (4) `choice` aninhado ou com `maxOccurs > 1`; (5) o único caso observado de `idXmlIncludeAlways`. A coleção vazia com `idXmlIncludeNotNull` saiu desta lista em 2026-12-12: a leitura do `.cs` gerado (E4 do satélite) mostrou que ela é omitida (`Count > 0`).
+**Contexto.** O estudo em KB externa GeneXus 18 (.NET, 2026-12-11/12) mediu em runtime, no smoke `ToXml` de E6, os casos de `Character`, data e grupo `Level`, e leu no código gerado (E4) as regras de escalares, grupos, ramos `sdt:` e coleções. Ficaram sem medição em runtime/XML real: (1) literal XML de `Nil Tag` e `nillable` (`IsNullable=true`); (2) comportamento equivalente no gerador Java; (3) `complexContent` (`extension`/`restriction`); (4) `choice` aninhado ou com `maxOccurs > 1`; (5) o único caso observado de `idXmlIncludeAlways`. A coleção vazia com `idXmlIncludeNotNull` saiu desta lista em 2026-12-12: a leitura do `.cs` gerado (E4 do satélite) mostrou que ela é omitida (`Count > 0`).
 
 **Direção.** Executar bateria controlada de smokes para cada item e atualizar a seção «Prova e evidência» de `xpz-builder/xsd-to-domain-sdt.md` antes de liberar qualquer dessas construções no contrato.
 

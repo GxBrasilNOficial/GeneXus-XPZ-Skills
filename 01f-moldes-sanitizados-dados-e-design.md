@@ -233,7 +233,7 @@ Concentrar moldes sanitizados ligados a dados declarativos, tema, pacote visual 
 
 - Nível de confiança: `Inferência forte — evidência de KB externa inspecionada` (2026-12-11/12, GeneXus 18, família NF-e; exige validação na KB alvo antes de importar). No corpus público desta base, o `Part babf62c5-0111-49e9-a1c3-cc004d90900a` em `Domain` aparece vazio (`<Properties />`).
 - Perfil: `Domain` com `Part babf62c5-0111-49e9-a1c3-cc004d90900a` preenchido via `<InnerHtml><![CDATA[...]]></InnerHtml>` carregando marca de origem XSD (`XSD-ORIGEM/v1`). O identificador `PrefixoPuroExemploDoc` é um nome literal sanitizado no lugar do prefixo da KB real.
-- Uso operacional: referência para `Domain` derivado de `simpleType` XSD com marcação em Documentation (`xpz-builder/xsd-to-domain-sdt.md`).
+- Uso operacional: referência para `Domain` derivado de `simpleType` XSD com marcação em Documentation (`xpz-builder/xsd-to-domain-sdt.md`). O exemplo é um `simpleType` com `pattern` de schema com `targetNamespace` (`TCnpj`, em `tiposBasico_v4.00.xsd`), que o Import XSD converte em `Domain` `bas:Character` 9999 com o `pattern` perdido. `simpleType` de schema sem `targetNamespace` usado só dentro dele mesmo (ex.: `TDec1302RTC` em `DFeTiposBasicos_v1.00.xsd`) não vira `Domain` na classe pura (E3).
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -253,7 +253,7 @@ Concentrar moldes sanitizados ligados a dados declarativos, tema, pacote visual 
     </Properties>
   </Part>
   <Part type="babf62c5-0111-49e9-a1c3-cc004d90900a">
-    <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=DFeTiposBasicos_v1.00.xsd; namespace=; tipo=TDec1302RTC; classe=pura]]></InnerHtml>
+    <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=tiposBasico_v4.00.xsd; namespace=http://www.portalfiscal.inf.br/nfe; tipo=TCnpj; classe=pura]]></InnerHtml>
     <Properties>
       <Property>
         <Name>IsDefault</Name>

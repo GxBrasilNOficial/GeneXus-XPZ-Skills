@@ -2170,7 +2170,7 @@ Leitura tecnica do caso:
 ### Molde sanitizado de SDT 3 - `PrefixoPuroExemploPuro`
 
 - Nível de confiança: `Inferência forte — evidência de KB externa inspecionada` (2026-12-11/12, GeneXus 18, gerador .NET, família NF-e; exige validação na KB alvo antes de importar).
-- Perfil: SDT puro (réplica de Import XSD) com `Level` aninhado, referência a outro SDT (`sdt:`), atributo XML (`SdtItemXmlType=Attribute`), `bas:Character` 9999 + `soaptype` e **zero** `idXmlInclude`. Os identificadores `PrefixoPuro*` e `PastaPuraExemplo` são nomes literais sanitizados no lugar do prefixo e da pasta da KB real.
+- Perfil: SDT puro (réplica de Import XSD) de tipo declarado no leiaute/tiposBasico (schema com `targetNamespace`): `Level` aninhado, referência a outro SDT (`sdt:`), atributo XML (`SdtItemXmlType=Attribute`), membros simples tipados por `Domain` puro (`idBasedOn`) + `soaptype=<namespace>.<Tipo>` e **zero** `idXmlInclude`. Contexto diferente: membros declarados **dentro** de um tipo do schema sem `targetNamespace` (ex.: `DFeTiposBasicos_v1.00.xsd`) viram `bas:Character` 9999 + `soaptype=.<Tipo>`, sem `Domain` nem `sdt:` (E3 de `xpz-builder/xsd-to-domain-sdt.md`); não misturar os dois contextos no mesmo SDT. Os identificadores `PrefixoPuro*` e `PastaPuraExemplo` são nomes literais sanitizados no lugar do prefixo e da pasta da KB real.
 - Uso operacional: referência estrutural para a classe pura no fluxo `xpz-builder/xsd-to-domain-sdt.md`.
 
 ```xml
@@ -2193,24 +2193,12 @@ Leitura tecnica do caso:
             <Value>versao</Value>
           </Property>
           <Property>
-            <Name>ATTCUSTOMTYPE</Name>
-            <Value>bas:Character</Value>
+            <Name>idBasedOn</Name>
+            <Value>Domain:PrefixoPuroTVerNFe</Value>
           </Property>
           <Property>
-            <Name>Length</Name>
-            <Value>9999</Value>
-          </Property>
-          <Property>
-            <Name>Decimals</Name>
-            <Value>0</Value>
-          </Property>
-          <Property>
-            <Name>AttMaxLen</Name>
-            <Value>9999</Value>
-          </Property>
-          <Property>
-            <Name>AttAvgLen</Name>
-            <Value>0</Value>
+            <Name>SdtItemXmlType</Name>
+            <Value>Attribute</Value>
           </Property>
           <Property>
             <Name>idXmlName</Name>
@@ -2221,12 +2209,8 @@ Leitura tecnica do caso:
             <Value />
           </Property>
           <Property>
-            <Name>SdtItemXmlType</Name>
-            <Value>Attribute</Value>
-          </Property>
-          <Property>
             <Name>soaptype</Name>
-            <Value>.TVerNFe</Value>
+            <Value>http://www.portalfiscal.inf.br/nfe.TVerNFe</Value>
           </Property>
         </Properties>
       </Item>
@@ -2254,24 +2238,8 @@ Leitura tecnica do caso:
               <Value>vItem</Value>
             </Property>
             <Property>
-              <Name>ATTCUSTOMTYPE</Name>
-              <Value>bas:Character</Value>
-            </Property>
-            <Property>
-              <Name>Length</Name>
-              <Value>9999</Value>
-            </Property>
-            <Property>
-              <Name>Decimals</Name>
-              <Value>0</Value>
-            </Property>
-            <Property>
-              <Name>AttMaxLen</Name>
-              <Value>9999</Value>
-            </Property>
-            <Property>
-              <Name>AttAvgLen</Name>
-              <Value>0</Value>
+              <Name>idBasedOn</Name>
+              <Value>Domain:PrefixoPuroTDec_1302</Value>
             </Property>
             <Property>
               <Name>idXmlName</Name>
@@ -2283,7 +2251,7 @@ Leitura tecnica do caso:
             </Property>
             <Property>
               <Name>soaptype</Name>
-              <Value>.TDec1302RTC</Value>
+              <Value>http://www.portalfiscal.inf.br/nfe.TDec_1302</Value>
             </Property>
           </Properties>
         </Item>
@@ -2424,7 +2392,7 @@ Leitura tecnica do caso:
     </Properties>
   </Part>
   <Part type="babf62c5-0111-49e9-a1c3-cc004d90900a">
-    <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=leiauteNFe_v4.00.xsd; namespace=http://www.portalfiscal.inf.br/nfe; tipo=TCIBS_NFe; classe=trabalho
+    <InnerHtml><![CDATA[XSD-ORIGEM/v1: pacote=PL_010i_v1.02; arquivo=DFeTiposBasicos_v1.00.xsd; namespace=http://www.portalfiscal.inf.br/nfe; tipo=TCIBS_NFe; classe=trabalho
 XSD-MEMBRO/v1: membro=RamoSimples; tipoXsd={http://www.portalfiscal.inf.br/nfe}TDec1302RTC; escolha=ramo de choice com idXmlIncludeNotNull e Domain equivalente da classe]]></InnerHtml>
     <Properties>
       <Property>
