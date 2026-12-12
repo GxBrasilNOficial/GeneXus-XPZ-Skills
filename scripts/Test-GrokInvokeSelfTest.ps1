@@ -106,6 +106,11 @@ if /I "%FAKE_GROK_MODE%"=="noise" (
   echo {"type":"result","subtype":"success","is_error":false,"result":"FAKE-OK"}
   exit /b 0
 )
+if /I "%FAKE_GROK_MODE%"=="slow" (
+  ping -n 2 127.0.0.1 >nul
+  echo {"type":"result","subtype":"success","is_error":false,"result":"FAKE-OK"}
+  exit /b 0
+)
 echo {"type":"result","subtype":"success","is_error":false,"result":"FAKE-OK"}
 exit /b 0
 :ver
@@ -128,7 +133,10 @@ exit /b 0
     $promptText = "linha 1`nAcao com acento: cao, coracao`n"
     $out = & $script -Message $promptText -Model 'grok/grok-4.7' -RoundId 'r1' -PromptIndex 7 -GrokExe $fake
     Assert-Equal $out 'FAKE-OK' 'sucesso devolve o field result do envelope'
-    Assert-Equal (Get-Content -LiteralPath $env:FAKE_CWD_FILE -Raw).Trim() (Join-Path $scratchRoot 'r1\07') 'cwd efetivo = scratch'
+    $cwd = (Get-Content -LiteralPath $env:FAKE_CWD_FILE -Raw).Trim()
+    $cwdPrefix = Join-Path $scratchRoot 'r1\07-'
+    Assert-True ($cwd.StartsWith($cwdPrefix, [System.StringComparison]::OrdinalIgnoreCase)) 'cwd fica sob RoundId e NN-'
+    Assert-True ($cwd.EndsWith('\work') -or $cwd.EndsWith('/work')) 'cwd e a pasta work da chamada'
     Assert-True (-not ((Get-Content -LiteralPath $env:FAKE_CWD_FILE -Raw).Trim()).StartsWith((Get-Location).Path)) 'cwd efetivo != repo'
 
     $args = (Get-Content -LiteralPath $env:FAKE_ARGS_FILE -Raw).Trim()
@@ -243,31 +251,41 @@ exit /b 0
         Remove-Item -LiteralPath (Join-Path $spaceTemp 'xpz-grok-prompt') -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    # (9) Arquivo preexistente no caminho do diretorio e irmao nao sao apagados quando
-    # CreateDirectory falha.
-    $ownedRound = Join-Path $scratchRoot 'rown'
-    [void][System.IO.Directory]::CreateDirectory($ownedRound)
-    $blocker = Join-Path $ownedRound '01'
-    $sibling = Join-Path $ownedRound '01.stdout.txt'
+    # (9) Arquivo preexistente no caminho da rodada nao e apagado.
+    $blocker = Join-Path $scratchRoot 'rownfile'
     Set-Content -LiteralPath $blocker -Value 'KEEP-FILE' -Encoding ascii
-    Set-Content -LiteralPath $sibling -Value 'KEEP-STDOUT' -Encoding ascii
-    Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'rown' -PromptIndex 1 -GrokExe $fake } 'ja e um arquivo' 'arquivo no caminho do scratch recusado'
-    Assert-True (Test-Path -LiteralPath $blocker) 'arquivo preexistente no caminho do scratch sobrevive'
+    Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'rownfile' -PromptIndex 1 -GrokExe $fake } 'ja e um arquivo' 'arquivo no caminho da rodada recusado'
+    Assert-True (Test-Path -LiteralPath $blocker) 'arquivo preexistente no caminho da rodada sobrevive'
     Assert-Equal (Get-Content -LiteralPath $blocker -Raw).Trim() 'KEEP-FILE' 'conteudo do arquivo preexistente preservado'
-    Assert-True (Test-Path -LiteralPath $sibling) 'irmao preexistente sobrevive'
-    Assert-Equal (Get-Content -LiteralPath $sibling -Raw).Trim() 'KEEP-STDOUT' 'conteudo do irmao preexistente preservado'
 
-    # (10) Guarda estrutural: prep do prompt dentro do try/finally; ArgumentList.Add (nao
+    # (10) Duas chamadas com o mesmo RoundId e PromptIndex nao apagam o scratch uma da outra.
+    $env:FAKE_GROK_MODE = 'slow'
+    $parallel = @(1..2 | ForEach-Object -Parallel {
+            $localScript = $using:script
+            $localFake = $using:fake
+            try {
+                & $localScript -Message "paralelo $_" -Model 'grok-4.7' -RoundId 'rrace' -PromptIndex 3 -GrokExe $localFake
+            } catch {
+                "ERR: $($_.Exception.Message)"
+            }
+        } -ThrottleLimit 2)
+    Assert-Equal $parallel.Count 2 'duas chamadas paralelas'
+    Assert-Equal $parallel[0] 'FAKE-OK' 'primeira chamada paralela devolve resultado'
+    Assert-Equal $parallel[1] 'FAKE-OK' 'segunda chamada paralela devolve resultado'
+    $env:FAKE_GROK_MODE = 'ok'
+
+    # (11) Guarda estrutural: prep do prompt dentro do try/finally; ArgumentList.Add (nao
     # Start-Process -ArgumentList array, que corta paths com espacos).
     $srcText = Get-Content -LiteralPath $script -Raw -Encoding utf8
     Assert-True ($srcText -match 'ProcessStartInfo') 'fonte usa ProcessStartInfo'
     Assert-True ($srcText -match 'ArgumentList\.Add\(') 'fonte usa ArgumentList.Add'
     Assert-True ($srcText -notmatch 'Start-Process\s+-FilePath\s+''pwsh''\s+-ArgumentList') 'fonte nao usa Start-Process -ArgumentList array'
-    Assert-True ($srcText -match '\$scratchOwned') 'finally so remove scratch criado nesta execucao'
+    Assert-True ($srcText -match '\$callRootOwned') 'finally so remove a pasta da chamada criada nesta execucao'
+    Assert-True ($srcText -notmatch 'createdFiles\.Add') 'fonte nao reserva caminho antes de criar o arquivo'
     $writeIdx = $srcText.IndexOf('[System.IO.File]::WriteAllText($promptFile')
-    $tryIdx = $srcText.IndexOf("try {`n    if (Test-Path -LiteralPath `$scratch -PathType Leaf)")
+    $tryIdx = $srcText.IndexOf("try {`n    if (Test-Path -LiteralPath `$roundDir -PathType Leaf)")
     if ($tryIdx -lt 0) {
-        $tryIdx = $srcText.IndexOf("try {`r`n    if (Test-Path -LiteralPath `$scratch -PathType Leaf)")
+        $tryIdx = $srcText.IndexOf("try {`r`n    if (Test-Path -LiteralPath `$roundDir -PathType Leaf)")
     }
     $finallyIdx = $srcText.LastIndexOf('finally {')
     Assert-True ($writeIdx -gt 0 -and $tryIdx -gt 0 -and $finallyIdx -gt $writeIdx) 'WriteAllText do prompt e finally existem'
@@ -276,7 +294,7 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rown')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rownfile', 'rrace')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

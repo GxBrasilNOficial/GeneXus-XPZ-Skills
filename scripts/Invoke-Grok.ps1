@@ -13,8 +13,9 @@
     adapter NAO expoe -PermissionMode, -Tools, -Cd, -ScratchPath, -ReceiptPath nem
     -SimulateCleanupFailure. `--sandbox` fica residual na v1 (ver SKILL).
 
-    Cwd do processo: scratch `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>\`, o mesmo
-    diretorio do prompt-file; limpeza em `finally`.
+    Cwd do processo: `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>-<guid>\work\`, o mesmo
+    diretorio do prompt-file. Pedido, runner e fluxos ficam na pasta da chamada, fora de
+    `work`. A pasta da chamada e exclusiva; o `finally` so a remove se esta execucao a criou.
 
     -Model e OBRIGATORIO e sem default (excecao deliberada frente aos demais adapters CLI,
     que aceitam -Model opcional com default): o default implicito do CLI e `default`, que o
@@ -36,7 +37,7 @@
     Identificador da rodada usado no scratch. Opcional; ausente -> guid. Seguro apenas
     letras, numeros, ponto, hifen e underscore.
 .PARAMETER PromptIndex
-    Indice do revisor no painel, vira `<NN>` no scratch. Default 1.
+    Indice do revisor no painel, vira o prefixo `<NN>-<guid>` da pasta da chamada. Default 1.
 .PARAMETER GrokExe
     SOMENTE TESTE: forca o caminho do executavel grok. Nunca via invokeArgs do painel.
 .PARAMETER TimeoutSec
@@ -91,39 +92,45 @@ $exe = Resolve-GrokExe -Override $GrokExe
 
 $scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'xpz-grok-prompt'
 $roundDir = Join-Path $scratchRoot $RoundId
-$scratch = Join-Path $roundDir ('{0:D2}' -f $PromptIndex)
+$callName = '{0:D2}-{1}' -f $PromptIndex, ([guid]::NewGuid().ToString('N'))
+$callRoot = Join-Path $roundDir $callName
+$scratch = Join-Path $callRoot 'work'
 $promptFile = Join-Path $scratch 'prompt.md'
-# Artefatos do runner ficam FORA do cwd do agente (na pasta da rodada), para o scratch conter
-# apenas o prompt-file que o `--prompt-file` le.
-$out = Join-Path $roundDir ('{0:D2}.stdout.txt' -f $PromptIndex)
-$err = Join-Path $roundDir ('{0:D2}.stderr.txt' -f $PromptIndex)
-$req = Join-Path $roundDir ('{0:D2}.request.json' -f $PromptIndex)
-$runner = Join-Path $roundDir ('{0:D2}.runner.ps1' -f $PromptIndex)
+# Artefatos do runner ficam FORA do cwd do agente, na pasta exclusiva da chamada.
+$out = Join-Path $callRoot 'stdout.txt'
+$err = Join-Path $callRoot 'stderr.txt'
+$req = Join-Path $callRoot 'request.json'
+$runner = Join-Path $callRoot 'runner.ps1'
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $p = $null
-$scratchOwned = $false
+$callRootOwned = $false
 $roundDirOwned = $false
-$createdFiles = [System.Collections.Generic.List[string]]::new()
 
-# try cobre desde a primeira gravacao. O finally so remove o que ESTA execucao criou:
-# arquivo preexistente no caminho do diretorio, ou irmao (stdout/request/runner), fica.
+# try cobre desde a primeira gravacao. A pasta <NN>-<guid> so entra na limpeza depois que
+# New-Item a cria. Arquivo preexistente no caminho da rodada nao e apagado.
 # ProcessStartInfo.ArgumentList.Add preserva -File/-RequestPath com espacos em TEMP.
 try {
-    if (Test-Path -LiteralPath $scratch -PathType Leaf) {
-        throw "BLOCK: scratch recusado porque o caminho ja e um arquivo: $scratch"
+    if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
+        throw "BLOCK: scratch recusado porque o caminho da rodada ja e um arquivo: $roundDir"
     }
-    $roundDirExisted = Test-Path -LiteralPath $roundDir -PathType Container
-    $scratchExisted = Test-Path -LiteralPath $scratch -PathType Container
-    [void][System.IO.Directory]::CreateDirectory($scratch)
-    $roundDirOwned = -not $roundDirExisted
-    $scratchOwned = -not $scratchExisted
-
-    foreach ($occupied in @($promptFile, $req, $runner, $out, $err)) {
-        if (Test-Path -LiteralPath $occupied) {
-            throw "BLOCK: artefato de scratch ja existe e nao sera apagado: $occupied"
+    if (-not (Test-Path -LiteralPath $roundDir -PathType Container)) {
+        try {
+            $null = New-Item -ItemType Directory -Path $roundDir -ErrorAction Stop
+            $roundDirOwned = $true
+        } catch {
+            if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
+                throw "BLOCK: scratch recusado porque o caminho da rodada ja e um arquivo: $roundDir"
+            }
+            if (-not (Test-Path -LiteralPath $roundDir -PathType Container)) { throw }
         }
-        [void]$createdFiles.Add($occupied)
     }
+    try {
+        $null = New-Item -ItemType Directory -Path $callRoot -ErrorAction Stop
+        $callRootOwned = $true
+    } catch {
+        throw "BLOCK: scratch recusado porque a pasta da chamada ja existe e nao sera apagada: $callRoot"
+    }
+    $null = New-Item -ItemType Directory -Path $scratch -ErrorAction Stop
 
     [System.IO.File]::WriteAllText($promptFile, $Message, $utf8NoBom)
 
@@ -235,13 +242,11 @@ finally {
         try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
         try { $p.Dispose() } catch { }
     }
-    foreach ($created in $createdFiles) {
-        Remove-Item -LiteralPath $created -Force -ErrorAction SilentlyContinue
+    if ($callRootOwned) {
+        Remove-Item -LiteralPath $callRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
-    if ($scratchOwned) {
-        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    # Pasta da rodada so se esta execucao a criou e ela ficou vazia (RoundId compartilhado).
+    # Pasta da rodada so se esta execucao a criou e ela ficou vazia. Sem -Recurse: um
+    # irmao de outra chamada no mesmo RoundId permanece.
     try {
         if ($roundDirOwned -and (Test-Path -LiteralPath $roundDir -PathType Container) -and
             @(Get-ChildItem -LiteralPath $roundDir -Force).Count -eq 0) {
