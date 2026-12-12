@@ -568,7 +568,7 @@ Concentrar moldes sanitizados ligados a dados declarativos, tema, pacote visual 
     </Property>
   </Properties>
 </Object>
-` 
+```
 
 ### Molde sanitizado de PackagedModule - `PacoteExemplo.Servicos`
 
@@ -598,7 +598,7 @@ Concentrar moldes sanitizados ligados a dados declarativos, tema, pacote visual 
     </Property>
   </Properties>
 </Object>
-` 
+```
 
 ### Molde sanitizado de DesignSystem 1 - `DesignSystemExemploAuth`
 
@@ -679,7 +679,7 @@ Concentrar moldes sanitizados ligados a dados declarativos, tema, pacote visual 
   </Properties>
   <Categories>DesignSystem_Samples-web</Categories>
 </Object>
-` 
+```
 
 ### Molde sanitizado de DesignSystem 2 - `dsExemploBase`
 
@@ -1857,7 +1857,7 @@ Concentrar moldes sanitizados ligados a dados declarativos, tema, pacote visual 
   </Properties>
 </Object>
 
-` 
+```
 
 ### Molde sanitizado de ColorPalette - `PaletteExemplo`
 
