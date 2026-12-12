@@ -26,7 +26,7 @@ Separar observação direta de leitura heurística preliminar.
 
 - Evidência direta: frequências calculadas a partir dos XMLs extraídos em C:\SANITIZED\ObjetosDaKbEmXml.
 - Inferência forte: a classificação preliminar abaixo usa presença e vazios recorrentes como heurística do acervo, não teste de importação.
-- Nota de consolidação: em todas as tabelas abaixo, o `Part type="babf62c5-0111-49e9-a1c3-cc004d90900a"` corresponde ao bloco de Documentation (`<Properties>` preservadas e `<InnerHtml>` opcional), o que explica sua alta porcentagem de vazio nos tipos em que `<InnerHtml>` não foi preenchido.
+- Nota de consolidação: em todas as tabelas abaixo, o `Part type="babf62c5-0111-49e9-a1c3-cc004d90900a"` corresponde ao bloco de Documentation (`<Properties>` preservadas e `<InnerHtml>` opcional). Inferência forte: isso explica sua alta porcentagem de vazio nos tipos em que `<InnerHtml>` não foi preenchido.
 
 ## API
 

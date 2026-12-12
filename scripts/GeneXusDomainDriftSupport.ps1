@@ -693,7 +693,8 @@ function Compare-GeneXusDomainEnum {
         }
 
         # Troca de valor armazenado não chega aqui: as chaves são o próprio storedValue (Ordinal),
-        # então ela aparece como 'remove' (acima) + 'add' (laço seguinte), ambos tratados como bloqueio.
+        # então ela aparece como 'remove' (acima, sempre bloqueia) + 'add' (laço seguinte, bloqueia só se reutilizar
+        # identificador); o resultado final é bloqueio por causa da remoção.
         $newRow = $frontByStored[$stored]
         if ([string]$oldRow.identifier -cne [string]$newRow.identifier) {
             $otherChanges = $true
