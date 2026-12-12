@@ -108,23 +108,31 @@ function Resolve-GrokExe {
     return $exe
 }
 
-# Extrai a linha de erro acionavel. O ruido do shim (.promote-lock) e descartado ANTES da
+# Linhas acionaveis de erro (todas). O ruido do shim (.promote-lock) e descartado ANTES da
 # varredura: ele aparece em toda chamada com exit 0 e nao e erro do CLI. `credential` sozinho
 # fica fora de proposito (fluxo normal pode cita-lo); o que interessa e login/auth/token/quota.
-function Get-GrokErrorMessage {
+# A classificacao tipada usa o conjunto completo; so o detalhe exibido e truncado.
+function Get-GrokInterestingErrorLines {
     param([string]$StdoutText, [string]$StderrText)
 
     $combined = @($StderrText, $StdoutText) -join "`n"
-    if ([string]::IsNullOrWhiteSpace($combined)) { return $null }
+    if ([string]::IsNullOrWhiteSpace($combined)) { return @() }
 
     $lines = @($combined -split "`r?`n")
     $lines = @($lines | Where-Object {
         $_ -notmatch '(?i)promote-lock|FullyQualifiedErrorId\s*:\s*PathNotFound|Get-Item\s*:'
     })
 
-    $interesting = @($lines | Where-Object {
+    return @($lines | Where-Object {
         $_ -match '(?i)(unauthori[sz]ed|forbidden|not\s+logged\s+in|please\s+(log|sign)\s*in|api[-\s_]?key|invalid\s+(token|api[-\s_]?key|credential)|token\s+(expired|invalid)|(?<![A-Za-z])quota(?!tion)|rate[-\s_]?limit|too\s+many\s+requests|\b(?:402|429)\b|Payment Required|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|saldo insuficiente|usage\s+limit|out\s+of\s+(credits|tokens|requests)|limit\s+reached|insufficient\s+(credits|quota)\b|authenticat\w*|authoriz\w*|\bsign[-\s]?in\b|\blog[-\s]?in\b|\berror\b|\bfailed\b|\bdenied\b|not\s+available)'
     })
+}
+
+# Detalhe exibido: no maximo as 8 primeiras linhas acionaveis (nao alimenta a classificacao).
+function Get-GrokErrorMessage {
+    param([string]$StdoutText, [string]$StderrText)
+
+    $interesting = @(Get-GrokInterestingErrorLines -StdoutText $StdoutText -StderrText $StderrText)
     if ($interesting.Count -gt 0) {
         return (($interesting | Select-Object -First 8) -join "`n").Trim()
     }
@@ -151,8 +159,10 @@ function Get-GrokErrorReason {
 
     $parts = [System.Collections.Generic.List[string]]::new()
     if (-not [string]::IsNullOrWhiteSpace($Message)) { [void]$parts.Add($Message.Trim()) }
-    $extracted = Get-GrokErrorMessage -StdoutText $StdoutText -StderrText $StderrText
-    if (-not [string]::IsNullOrWhiteSpace($extracted)) { [void]$parts.Add($extracted.Trim()) }
+    # Classifica sobre TODAS as linhas interesting; o teto de 8 linhas e so do detalhe
+    # exibido (Get-GrokErrorMessage). Auth na 9a linha nao pode perder para 429 no topo.
+    $interesting = @(Get-GrokInterestingErrorLines -StdoutText $StdoutText -StderrText $StderrText)
+    if ($interesting.Count -gt 0) { [void]$parts.Add(($interesting -join "`n").Trim()) }
     if ($parts.Count -eq 0) { return $null }
     $msg = ($parts -join "`n")
 

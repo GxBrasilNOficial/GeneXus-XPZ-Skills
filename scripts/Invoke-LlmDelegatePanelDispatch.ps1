@@ -1044,9 +1044,16 @@ for ($i = 0; $i -lt $reviewers.Count; $i++) {
         }
         # D2painel: o grok CLI tem default implicito (`default`, medido no 2.0.15) que furaria a
         # chave declarada; o destino do painel precisa de modelo explicito e nao-default.
+        # Vazio apos strip de grok/ (ex.: `grok/`) tambem e recusado AQUI, antes do gate — a
+        # locality/adapter barra, mas o contrato do painel e fail-closed pre-gate (SKILL D2painel).
         if ($backend -eq 'grok') {
             $invModelId = $invModel.Trim()
             if ($invModelId -ilike 'grok/*') { $invModelId = ($invModelId -split '/', 2)[1].Trim() }
+            if ([string]::IsNullOrWhiteSpace($invModelId)) {
+                $rec.state = 'error'
+                $rec.reason = "invokeArgs.model '$invModel' recusado para backend grok: modelo vazio apos remover prefixo grok/ nao declara destino auditavel"
+                $records.Add($rec); continue
+            }
             if ($invModelId -ieq 'auto' -or $invModelId -ieq 'default') {
                 $rec.state = 'error'
                 $rec.reason = "invokeArgs.model '$invModel' recusado para backend grok: auto/default caem no modelo implicito do CLI e nao declaram destino auditavel"

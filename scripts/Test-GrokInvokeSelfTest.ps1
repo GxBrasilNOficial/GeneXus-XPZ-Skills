@@ -218,15 +218,50 @@ exit /b 0
     $env:FAKE_GROK_MODE = 'noise'
     Assert-Equal (& $script -Message 'x' -Model 'grok-4.7' -RoundId 'r6' -GrokExe $fake) 'FAKE-OK' 'ruido do shim nao vira falha'
 
-    # (7) Modelo obrigatorio e sem auto/default.
+    # (7) Modelo obrigatorio e sem auto/default/vazio apos strip.
     $env:FAKE_GROK_MODE = 'ok'
     Assert-ThrowsMatch { & $script -Message 'x' -Model 'auto' -RoundId 'r7' -GrokExe $fake } 'recusado' 'auto recusado no adapter'
     Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok/default' -RoundId 'r8' -GrokExe $fake } 'recusado' 'default com prefixo recusado no adapter'
+    Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok/' -RoundId 'r8e' -GrokExe $fake } 'vazio' 'grok/ (vazio apos strip) recusado no adapter'
+
+    # (8) TEMP com espacos: ProcessStartInfo.ArgumentList preserva -File/-RequestPath.
+    $spaceTemp = Join-Path $root 'temp with spaces'
+    [void][System.IO.Directory]::CreateDirectory($spaceTemp)
+    $prevTemp = $env:TEMP
+    $prevTmp = $env:TMP
+    try {
+        $env:TEMP = $spaceTemp
+        $env:TMP = $spaceTemp
+        $env:FAKE_GROK_MODE = 'ok'
+        $spaceOut = & $script -Message 'espacos' -Model 'grok-4.7' -RoundId 'r9spaces' -PromptIndex 1 -GrokExe $fake
+        Assert-Equal $spaceOut 'FAKE-OK' 'TEMP com espacos: adapter inicia e devolve resultado'
+        $spaceScratchRoot = Join-Path $spaceTemp 'xpz-grok-prompt'
+        Assert-equal (Test-Path -LiteralPath (Join-Path $spaceScratchRoot 'r9spaces')) $false 'TEMP com espacos: scratch limpo no finally'
+    } finally {
+        $env:TEMP = $prevTemp
+        $env:TMP = $prevTmp
+        Remove-Item -LiteralPath (Join-Path $spaceTemp 'xpz-grok-prompt') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    # (9) Guarda estrutural: prep do prompt dentro do try/finally; ArgumentList.Add (nao
+    # Start-Process -ArgumentList array, que corta paths com espacos).
+    $srcText = Get-Content -LiteralPath $script -Raw -Encoding utf8
+    Assert-True ($srcText -match 'ProcessStartInfo') 'fonte usa ProcessStartInfo'
+    Assert-True ($srcText -match 'ArgumentList\.Add\(') 'fonte usa ArgumentList.Add'
+    Assert-True ($srcText -notmatch 'Start-Process\s+-FilePath\s+''pwsh''\s+-ArgumentList') 'fonte nao usa Start-Process -ArgumentList array'
+    $writeIdx = $srcText.IndexOf('[System.IO.File]::WriteAllText($promptFile')
+    $tryIdx = $srcText.IndexOf("try {`r`n    [void][System.IO.Directory]::CreateDirectory(`$scratch)")
+    if ($tryIdx -lt 0) {
+        $tryIdx = $srcText.IndexOf("try {`n    [void][System.IO.Directory]::CreateDirectory(`$scratch)")
+    }
+    $finallyIdx = $srcText.LastIndexOf('finally {')
+    Assert-True ($writeIdx -gt 0 -and $tryIdx -gt 0 -and $finallyIdx -gt $writeIdx) 'WriteAllText do prompt e finally existem'
+    Assert-True ($writeIdx -gt $tryIdx -and $writeIdx -lt $finallyIdx) 'WriteAllText do prompt esta dentro do try/finally'
 } finally {
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

@@ -104,6 +104,19 @@ $mixed = @('ruido', 'Get-Item: .promote-lock', 'Error: quota exceeded') -join "`
 $msg = Get-GrokErrorMessage -StdoutText '' -StderrText $mixed
 Assert-equal 'erro acionavel sobrevive ao filtro' ($msg -like '*quota exceeded*') $true
 
+# Truncamento so no detalhe: 8 linhas de 429 + auth na 9a. Classificar sobre o conjunto
+# completo (auth vence); Get-GrokErrorMessage continua limitado a 8 linhas.
+$quotaThenAuthLines = [System.Collections.Generic.List[string]]::new()
+for ($i = 1; $i -le 8; $i++) { [void]$quotaThenAuthLines.Add("Error: 429 Too Many Requests line $i") }
+[void]$quotaThenAuthLines.Add('Error: not logged in. Please sign in.')
+$quotaThenAuth = ($quotaThenAuthLines -join "`n")
+Assert-equal 'auth apos 8 linhas de cota -> unauthenticated' (
+    Get-GrokErrorReason -StdoutText '' -StderrText $quotaThenAuth
+) 'unauthenticated'
+$displayTrunc = Get-GrokErrorMessage -StdoutText '' -StderrText $quotaThenAuth
+Assert-equal 'detalhe exibido trunca em 8 linhas' (@($displayTrunc -split "`n").Count) 8
+Assert-equal 'detalhe truncado nao inclui a 9a (auth)' ($displayTrunc -notmatch '(?i)logged\s+in') $true
+
 # Fonte .exe ja e o binario real: Get-GrokPreferredExe nao troca.
 Assert-equal 'exe real preservado' (Get-GrokPreferredExe -Source 'C:\fake\grok.exe') 'C:\fake\grok.exe'
 

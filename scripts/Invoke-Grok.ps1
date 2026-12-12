@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -92,29 +92,33 @@ $exe = Resolve-GrokExe -Override $GrokExe
 $scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'xpz-grok-prompt'
 $roundDir = Join-Path $scratchRoot $RoundId
 $scratch = Join-Path $roundDir ('{0:D2}' -f $PromptIndex)
-[void][System.IO.Directory]::CreateDirectory($scratch)
-
 $promptFile = Join-Path $scratch 'prompt.md'
-$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-[System.IO.File]::WriteAllText($promptFile, $Message, $utf8NoBom)
-
 # Artefatos do runner ficam FORA do cwd do agente (na pasta da rodada), para o scratch conter
 # apenas o prompt-file que o `--prompt-file` le.
 $out = Join-Path $roundDir ('{0:D2}.stdout.txt' -f $PromptIndex)
 $err = Join-Path $roundDir ('{0:D2}.stderr.txt' -f $PromptIndex)
 $req = Join-Path $roundDir ('{0:D2}.request.json' -f $PromptIndex)
 $runner = Join-Path $roundDir ('{0:D2}.runner.ps1' -f $PromptIndex)
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$p = $null
 
-$request = [ordered]@{
-    exe        = $exe
-    promptFile = $promptFile
-    model      = $modelId
-    stdoutPath = $out
-    stderrPath = $err
-}
-$request | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $req -Encoding utf8
+# try cobre desde a primeira gravacao: se request/runner falharem apos o prompt, o finally
+# ainda limpa o scratch. ProcessStartInfo.ArgumentList.Add preserva -File/-RequestPath com
+# espacos em TEMP (Start-Process -ArgumentList array corta no primeiro espaco → exit 64).
+try {
+    [void][System.IO.Directory]::CreateDirectory($scratch)
+    [System.IO.File]::WriteAllText($promptFile, $Message, $utf8NoBom)
 
-@'
+    $request = [ordered]@{
+        exe        = $exe
+        promptFile = $promptFile
+        model      = $modelId
+        stdoutPath = $out
+        stderrPath = $err
+    }
+    $request | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $req -Encoding utf8
+
+    @'
 param([Parameter(Mandatory)][string]$RequestPath)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -135,9 +139,17 @@ $null | & ([string]$req.exe) @gkArgs 1> ([string]$req.stdoutPath) 2> ([string]$r
 exit $LASTEXITCODE
 '@ | Set-Content -LiteralPath $runner -Encoding utf8
 
-try {
-    $p = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', $runner, '-RequestPath', $req) `
-        -WorkingDirectory $scratch -NoNewWindow -PassThru
+    $psi = [System.Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName = 'pwsh'
+    $psi.ArgumentList.Add('-NoProfile')
+    $psi.ArgumentList.Add('-File')
+    $psi.ArgumentList.Add($runner)
+    $psi.ArgumentList.Add('-RequestPath')
+    $psi.ArgumentList.Add($req)
+    $psi.WorkingDirectory = $scratch
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
     if (-not $p.WaitForExit($TimeoutSec * 1000)) {
         try { $p.Kill($true) } catch { try { $p.Kill() } catch { } }
         throw "BLOCK: Grok CLI excedeu ${TimeoutSec}s e foi encerrado."
@@ -201,6 +213,10 @@ try {
     throw 'BLOCK: Grok CLI nao produziu resultado no envelope JSON.'
 }
 finally {
+    if ($null -ne $p) {
+        try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
+        try { $p.Dispose() } catch { }
+    }
     Remove-Item -LiteralPath $out, $err, $req, $runner -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
     # Remove a pasta da rodada apenas se vazia (RoundId compartilhado com outros indices).

@@ -1273,19 +1273,23 @@ $($timeoutAst.Extent.Text)
     Assert-True (@($rvGk.securityBlockedArgs) -contains 'cd') 'grok: invokeArgs.cd e chave de contencao recusada (CdCapable=false)'
     Assert-True ((Get-Content -LiteralPath $rvGk.verdictPath -Raw -Encoding utf8) -match 'GROK cwd=') 'grok despacho: verdict deveria conter a resposta final do envelope JSON'
 
-    # 8d-2) D2painel: auto/default e modelo implicito sao recusados antes do gate.
+    # 8d-2) D2painel: auto/default/vazio-apos-strip e modelo implicito sao recusados antes do gate.
     $r = Invoke-Harness -Reviewers @(
         @{ backend = 'grok'; targetModelKey = 'grok/auto'; invokeArgs = @{ model = 'auto' } },
         @{ backend = 'grok'; targetModelKey = 'grok/default'; invokeArgs = @{ model = 'grok/default' } },
-        @{ backend = 'grok'; targetModelKey = 'grok/grok-4.7'; invokeArgs = @{} }
+        @{ backend = 'grok'; targetModelKey = 'grok/grok-4.7'; invokeArgs = @{} },
+        @{ backend = 'grok'; targetModelKey = 'grok/'; invokeArgs = @{ model = 'grok/' } }
     ) -Sensitivity 'public'
     $gD2a = Get-Reviewer $r.json 0
     $gD2b = Get-Reviewer $r.json 1
     $gD2c = Get-Reviewer $r.json 2
+    $gD2d = Get-Reviewer $r.json 3
     Assert-True ($gD2a.state -eq 'error' -and [string]$gD2a.reason -match 'auto/default') "D2painel auto: esperado error citando auto/default; got $($gD2a.state) reason=$($gD2a.reason)"
     Assert-True ($gD2b.state -eq 'error' -and [string]$gD2b.reason -match 'auto/default') "D2painel grok/default: esperado error citando auto/default; got $($gD2b.state) reason=$($gD2b.reason)"
     Assert-True ($gD2c.state -eq 'error' -and [string]$gD2c.reason -match 'invokeArgs.model obrigatorio') "D2painel sem modelo: esperado error de modelo obrigatorio; got $($gD2c.state) reason=$($gD2c.reason)"
-    Assert-True (-not $gD2a.dispatchAttempted -and -not $gD2b.dispatchAttempted -and -not $gD2c.dispatchAttempted) 'D2painel: nenhum dos tres deveria despachar'
+    Assert-True ($gD2d.state -eq 'error' -and [string]$gD2d.reason -match 'modelo vazio' -and [string]$gD2d.reason -notmatch 'gate lancou') "D2painel grok/: esperado error pre-gate de modelo vazio (nao gate lancou); got $($gD2d.state) reason=$($gD2d.reason)"
+    Assert-True ($null -eq $gD2d.gateVerdict) 'D2painel grok/: gateVerdict deve permanecer nulo (recusa antes do gate)'
+    Assert-True (-not $gD2a.dispatchAttempted -and -not $gD2b.dispatchAttempted -and -not $gD2c.dispatchAttempted -and -not $gD2d.dispatchAttempted) 'D2painel: nenhum dos quatro deveria despachar'
 
     # 8d-3) D2fam+: familia explicita divergente do D2map e recusada antes do gate; a resolvida e aceita.
     $r = Invoke-Harness -Reviewers @(
