@@ -111,6 +111,11 @@ if /I "%FAKE_GROK_MODE%"=="slow" (
   echo {"type":"result","subtype":"success","is_error":false,"result":"FAKE-OK"}
   exit /b 0
 )
+if /I "%FAKE_GROK_MODE%"=="readonly" (
+  attrib +R "%~2"
+  echo {"type":"result","subtype":"success","is_error":false,"result":"FAKE-OK"}
+  exit /b 0
+)
 echo {"type":"result","subtype":"success","is_error":false,"result":"FAKE-OK"}
 exit /b 0
 :ver
@@ -272,6 +277,10 @@ exit /b 0
     Assert-Equal $parallel.Count 2 'duas chamadas paralelas'
     Assert-Equal $parallel[0] 'FAKE-OK' 'primeira chamada paralela devolve resultado'
     Assert-Equal $parallel[1] 'FAKE-OK' 'segunda chamada paralela devolve resultado'
+    $env:FAKE_GROK_MODE = 'readonly'
+    $ro = & $script -Message 'somente-leitura' -Model 'grok-4.7' -RoundId 'rro' -PromptIndex 1 -GrokExe $fake
+    Assert-Equal $ro 'FAKE-OK' 'prompt somente leitura ainda devolve resultado'
+    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'rro')) $false 'pasta exclusiva com prompt somente leitura e removida'
     $env:FAKE_GROK_MODE = 'ok'
 
     # (11) Guarda estrutural: prep do prompt dentro do try/finally; ArgumentList.Add (nao
@@ -284,9 +293,10 @@ exit /b 0
     Assert-True ($srcText -notmatch 'createdFiles\.Add') 'fonte nao reserva caminho antes de criar o arquivo'
     $finallyText = $srcText.Substring($srcText.LastIndexOf('finally {'))
     $finallyCode = [regex]::Replace($finallyText, '(?m)#.*$', '')
-    Assert-True ($finallyText -match '\[System\.IO\.Directory\]::Delete\(\$callRoot, \$true\)') 'pasta exclusiva sai com Directory.Delete recursivo'
-    Assert-True ($finallyText -match '\[System\.IO\.Directory\]::Delete\(\$roundDir, \$false\)') 'pasta da rodada sai com Directory.Delete nao recursivo'
-    Assert-True ($finallyCode -notmatch 'Remove-Item') 'finally nao chama Remove-Item'
+    Assert-True ($finallyCode -match 'Remove-Item -LiteralPath \$callRoot -Recurse -Force') 'pasta exclusiva sai com Remove-Item -Recurse -Force'
+    Assert-True ($finallyCode -notmatch 'Delete\(\$callRoot') 'pasta exclusiva nao usa Directory.Delete'
+    Assert-True ($finallyCode -match '\[System\.IO\.Directory\]::Delete\(\$roundDir, \$false\)') 'pasta da rodada sai com Directory.Delete nao recursivo'
+    Assert-True ($finallyCode -notmatch 'Remove-Item -LiteralPath \$roundDir') 'pasta compartilhada nao usa Remove-Item'
     Assert-True ($finallyCode -notmatch 'Get-ChildItem') 'finally nao lista a pasta compartilhada antes de apagar'
 
     $occupiedRound = Join-Path $root 'occupied-round'
@@ -311,7 +321,7 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rownfile', 'rrace')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rownfile', 'rrace', 'rro')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

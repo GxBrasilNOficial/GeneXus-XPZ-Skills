@@ -15,9 +15,9 @@
 
     Cwd do processo: `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>-<guid>\work\`, o mesmo
     diretorio do prompt-file. Pedido, runner e fluxos ficam na pasta da chamada, fora de
-    `work`. A pasta da chamada e exclusiva e sai com Directory.Delete recursivo. A pasta
-    compartilhada da rodada sai so com Directory.Delete(caminho, false), sem listar os filhos
-    antes: Remove-Item pediria confirmacao e apagaria a chamada vizinha.
+    `work`. A pasta exclusiva sai com Remove-Item -Recurse -Force, que remove arquivo
+    somente leitura. A pasta compartilhada da rodada sai so com Directory.Delete(caminho,
+    false), sem listar os filhos antes.
 
     -Model e OBRIGATORIO e sem default (excecao deliberada frente aos demais adapters CLI,
     que aceitam -Model opcional com default): o default implicito do CLI e `default`, que o
@@ -246,11 +246,11 @@ finally {
         try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
         try { $p.Dispose() } catch { }
     }
-    # Recursivo so na pasta exclusiva desta chamada. A pasta da rodada e compartilhada:
-    # Delete(path, false) recusa se outra chamada criou um filho entre o fim desta e a
-    # remocao, sem o aviso do Remove-Item. Nao ha listagem previa de vazio.
+    # Pasta exclusiva: Remove-Item -Recurse -Force tira somente leitura. Directory.Delete
+    # recursivo deixa prompt.md somente leitura no disco. Pasta da rodada, compartilhada:
+    # Delete(path, false) recusa diretorio ocupado, sem aviso e sem listagem previa.
     if ($callRootOwned) {
-        try { [System.IO.Directory]::Delete($callRoot, $true) } catch { }
+        Remove-Item -LiteralPath $callRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($roundDirOwned) {
         try { [System.IO.Directory]::Delete($roundDir, $false) } catch { }
