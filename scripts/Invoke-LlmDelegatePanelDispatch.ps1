@@ -1069,8 +1069,10 @@ for ($i = 0; $i -lt $reviewers.Count; $i++) {
     # backends mantem o contrato de family inalterado.
     if ($backend -eq 'grok') {
         if ($invModel -and $inputKey) {
-            $modelKey = if ($invModel -ilike 'grok/*') { $invModel.Trim() } else { "grok/$($invModel.Trim())" }
-            $inputFamilyKey = if ($inputKey -ilike 'grok/*') { $inputKey.Trim() } else { "grok/$($inputKey.Trim())" }
+            $invModelNorm = $invModel.Trim()
+            $inputKeyNorm = $inputKey.Trim()
+            $modelKey = if ($invModelNorm -ilike 'grok/*') { $invModelNorm } else { "grok/$invModelNorm" }
+            $inputFamilyKey = if ($inputKeyNorm -ilike 'grok/*') { $inputKeyNorm } else { "grok/$inputKeyNorm" }
             $familyFromModel = Get-LlmDelegateTargetFamily -TargetModelKey $modelKey
             $familyFromKey = Get-LlmDelegateTargetFamily -TargetModelKey $inputFamilyKey
             $familiesDiffer = if ($null -eq $familyFromModel -and $null -eq $familyFromKey) {

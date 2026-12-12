@@ -1316,6 +1316,16 @@ $($timeoutAst.Extent.Text)
     Assert-True ($gSplit.family -eq 'anysphere') "ledger deve gravar a familia do modelo (anysphere); got $($gSplit.family)"
     Assert-True ($gSplit.dispatchAttempted -eq $false -and $gSplit.attempts -eq 0 -and $null -eq $gSplit.gateVerdict) 'divergencia chave/modelo nao despacha nem chega ao gate'
 
+    # 8d-3c) espaco antes do prefixo nao muda a familia: equivalentes passam, criadores diferentes nao chegam ao gate.
+    $r = Invoke-Harness -Reviewers @(
+        @{ backend = 'grok'; targetModelKey = ' grok/grok-4.7'; invokeArgs = @{ model = 'grok-4.7' } },
+        @{ backend = 'grok'; targetModelKey = ' grok/grok-4.7'; invokeArgs = @{ model = ' composer-2.5' } }
+    ) -Sensitivity 'public'
+    $gSpEq = Get-Reviewer $r.json 0
+    $gSpDiff = Get-Reviewer $r.json 1
+    Assert-True ($gSpEq.state -eq 'responded' -and $gSpEq.family -eq 'xai') "espaco so na chave equivalente: esperado responded/xai; got $($gSpEq.state)/$($gSpEq.family) reason=$($gSpEq.reason)"
+    Assert-True ($gSpDiff.state -eq 'error' -and $gSpDiff.reason -eq 'key-model-family-divergent' -and $null -eq $gSpDiff.gateVerdict) "espaco nos dois campos com criadores diferentes: esperado recusa antes do gate; got $($gSpDiff.state)/$($gSpDiff.reason) gate=$($gSpDiff.gateVerdict)"
+
     # 8d-4) D6: kb-sensitive com politica allow preserva allow do gate e recusa no pre-despacho.
     $grokCallsBeforeD6 = if (Test-Path $grokCallLog) { @(Get-Content $grokCallLog).Count } else { 0 }
     $r = Invoke-Harness -Reviewers @(@{

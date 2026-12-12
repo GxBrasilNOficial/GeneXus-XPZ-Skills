@@ -1248,6 +1248,22 @@
         "opencode"
       ],
       "excerpt": "O gate de confidencialidade continua obrigatório. Copilot/Gemini seguem o veredito por destino; Antigravity public-review e Grok v1 são adicionalmente público-only ..."
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "ec147575689c848e04a14e22703133f6b4d214a197a1f862279e8e1a26dc5f29",
+      "listedMembers": [
+        "claude-code",
+        "gemini",
+        "grok"
+      ],
+      "verdict": "non-gap",
+      "reason": "O trecho lista prefixos de modelo do mapa de família do Grok (claude-*, gemini-*, grok-*). Esses nomes não enumeram o conjunto de backends de delegação.",
+      "triagedAt": "2026-12-12",
+      "triagedBy": "Cursor, com autorização do usuário",
+      "kind": "closed",
+      "excerpt": "**Mapa de família do Grok (D2map) e limites da v1.** `Get-LlmDelegateTargetFamily` resolve `grok/<id>` pelo prefixo do slug"
     }
   ]
 }
