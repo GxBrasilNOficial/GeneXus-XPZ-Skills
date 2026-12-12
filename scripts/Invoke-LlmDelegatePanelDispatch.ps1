@@ -298,10 +298,10 @@ function Get-FallbackItems {
     return @($fallbackItems)
 }
 
-# D2fam+ (somente backend grok): resolve a familia que o D2map daria ao DESTINO efetivo, para
-# comparar com a familia explicita antes do gate. A chave de destino e grok/<modelo>: quando
-# invokeArgs.model vem nu, ela e reconstruida; quando o targetModelKey declara o destino, ele
-# prevalece. Destino irresolvivel -> $null (qualquer familia explicita diverge).
+# D2fam+ (somente backend grok): resolve a familia do destino efetivo. invokeArgs.model,
+# quando presente, e a fonte; targetModelKey so entra se o modelo nao veio. Destino
+# irresolvivel -> $null (qualquer familia explicita diverge). Se as duas chaves existem e
+# apontam para criadores diferentes, a recusa e outra: key-model-family-divergent, antes do gate.
 function Get-GrokResolvedFamilyForReviewer {
     param($Reviewer, [string]$InputKey)
     $modelRaw = [string](Get-Prop (Get-Prop $Reviewer 'invokeArgs') 'model')
@@ -1068,6 +1068,28 @@ for ($i = 0; $i -lt $reviewers.Count; $i++) {
     # ledger registra a familia resolvida (ou $null), nunca a explicita rejeitada. Demais
     # backends mantem o contrato de family inalterado.
     if ($backend -eq 'grok') {
+        if ($invModel -and $inputKey) {
+            $modelKey = if ($invModel -ilike 'grok/*') { $invModel.Trim() } else { "grok/$($invModel.Trim())" }
+            $inputFamilyKey = if ($inputKey -ilike 'grok/*') { $inputKey.Trim() } else { "grok/$($inputKey.Trim())" }
+            $familyFromModel = Get-LlmDelegateTargetFamily -TargetModelKey $modelKey
+            $familyFromKey = Get-LlmDelegateTargetFamily -TargetModelKey $inputFamilyKey
+            $familiesDiffer = if ($null -eq $familyFromModel -and $null -eq $familyFromKey) {
+                $false
+            } elseif ($null -eq $familyFromModel -or $null -eq $familyFromKey) {
+                $true
+            } else {
+                -not ([string]$familyFromModel).Equals([string]$familyFromKey, [System.StringComparison]::OrdinalIgnoreCase)
+            }
+            if ($familiesDiffer) {
+                $rec.state = 'error'
+                $rec.reason = 'key-model-family-divergent'
+                $rec.attempts = 0
+                $rec.dispatchAttempted = $false
+                $rec.countsForDiversity = $false
+                $rec.family = $familyFromModel
+                $records.Add($rec); continue
+            }
+        }
         $resolvedGrokFamily = Get-GrokResolvedFamilyForReviewer -Reviewer $r -InputKey $inputKey
         if ($familyExplicit) {
             $explicitNorm = $familyExplicit.Trim()

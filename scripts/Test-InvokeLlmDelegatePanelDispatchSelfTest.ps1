@@ -1307,6 +1307,15 @@ $($timeoutAst.Extent.Text)
     Assert-True ($gFc.state -eq 'error' -and $gFc.reason -eq 'family-divergent') "D2fam+ modelo fora do mapa: esperado family-divergent; got $($gFc.state)/$($gFc.reason)"
     Assert-True ($null -eq $gFc.family) "D2fam+ modelo fora do mapa: familia resolvida deve ser nula; got '$($gFc.family)'"
 
+    # 8d-3b) targetModelKey e invokeArgs.model com criadores diferentes: recusa antes do gate.
+    $r = Invoke-Harness -Reviewers @(
+        @{ backend = 'grok'; targetModelKey = 'grok/grok-4.7'; invokeArgs = @{ model = 'composer-2.5' } }
+    ) -Sensitivity 'public'
+    $gSplit = Get-Reviewer $r.json 0
+    Assert-True ($gSplit.state -eq 'error' -and $gSplit.reason -eq 'key-model-family-divergent') "chave grok-4.7 e modelo composer-2.5: esperado key-model-family-divergent; got $($gSplit.state)/$($gSplit.reason)"
+    Assert-True ($gSplit.family -eq 'anysphere') "ledger deve gravar a familia do modelo (anysphere); got $($gSplit.family)"
+    Assert-True ($gSplit.dispatchAttempted -eq $false -and $gSplit.attempts -eq 0 -and $null -eq $gSplit.gateVerdict) 'divergencia chave/modelo nao despacha nem chega ao gate'
+
     # 8d-4) D6: kb-sensitive com politica allow preserva allow do gate e recusa no pre-despacho.
     $grokCallsBeforeD6 = if (Test-Path $grokCallLog) { @(Get-Content $grokCallLog).Count } else { 0 }
     $r = Invoke-Harness -Reviewers @(@{
