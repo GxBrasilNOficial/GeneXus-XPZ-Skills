@@ -58,12 +58,17 @@ function Assert-ThrowsMatch([scriptblock]$Block, [string]$Pattern, [string]$Mess
 }
 
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('xpz-grok-invoke-selftest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-[void][System.IO.Directory]::CreateDirectory($root)
+$privateTemp = Join-Path $root 'private-temp'
+[void][System.IO.Directory]::CreateDirectory($privateTemp)
+$savedTemp = $env:TEMP
+$savedTmp = $env:TMP
+$env:TEMP = $privateTemp
+$env:TMP = $privateTemp
 $fake = Join-Path $root 'fake-grok.cmd'
 $env:FAKE_CWD_FILE = Join-Path $root 'cwd.txt'
 $env:FAKE_ARGS_FILE = Join-Path $root 'args.txt'
 $env:FAKE_PROMPT_COPY = Join-Path $root 'prompt-copy.md'
-$scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'xpz-grok-prompt'
+$scratchRoot = Join-Path $privateTemp 'xpz-grok-prompt'
 
 try {
     @'
@@ -323,8 +328,8 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    Remove-Item -LiteralPath (Join-Path $scratchRoot 'keep-dir') -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $scratchRoot 'active.xpz-grok-round') -Force -ErrorAction SilentlyContinue
+    $env:TEMP = $savedTemp
+    $env:TMP = $savedTmp
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 
