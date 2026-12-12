@@ -781,32 +781,6 @@
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "09-inventario-e-rastreabilidade-publica.md",
-      "unitHash": "f234d3f635432a1a98995c3b68f78ab447a46bd721d7ba1e7d2ba67d7e577484",
-      "listedMembers": [
-        "antigravity",
-        "copilot",
-        "gemini",
-        "grok"
-      ],
-      "verdict": "non-gap",
-      "reason": "Contrato vivo: a entrada do motor Build-PrePushReviewDossier.ps1 classifica transportes por backend (stdin nos stdin-dossier-capable; file-prompt Grok via --prompt-file; argv-limited Copilot/Gemini/Antigravity). Reavaliar quando o conjunto de backends ou o transporte de algum deles mudar.",
-      "triagedAt": "2026-12-11",
-      "triagedBy": "Cursor/Grok Build, com autorização do usuário (correção pós pré-push)",
-      "kind": "live-contract",
-      "canonicalMembers": [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "copilot",
-        "gemini",
-        "grok",
-        "opencode"
-      ],
-      "excerpt": "- `scripts/Build-PrePushReviewDossier.ps1` (motor) — monta o dossiê do modo assistido por dossiê da pré-push reforçada (revisor semantic-only): Seção A (git bruto) + Seção B (container do `-AsJson` do orquestrador mecânico"
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
       "unitHash": "7c145223f67fcdbb97be2ef4e94eecccc5abae0dd9d0f61a7a0dd9821b43845e",
       "listedMembers": [
@@ -1092,22 +1066,6 @@
       "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
       "kind": "closed",
       "excerpt": "Copilot: incluir ~/.copilot/AGENTS.md no contrato de Test-XpzGlobalInstructions.ps1 ... Grok: abrir somente quando houver caminho de instruções confirmado ..."
-    },
-    {
-      "code": "BACKEND_ENUMERATION_SUBSET",
-      "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "0810a6389b1aad87b97e4fdd755c12b6c55e1c3bf39dab272c1c2caf64bc8b04",
-      "listedMembers": [
-        "claude-code",
-        "gemini",
-        "grok"
-      ],
-      "verdict": "non-gap",
-      "reason": "Mapa de prefixos do D2map: os nomes são prefixos de modelos atrás do gateway do Grok, não uma enumeração do conjunto de backends de delegação. O mapa e o drop proposital fazem parte do contrato do backend.",
-      "triagedAt": "2026-12-11",
-      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
-      "kind": "closed",
-      "excerpt": "**Mapa de família do Grok (D2map) e limites da v1.** Get-LlmDelegateTargetFamily resolve grok/<id> pelo prefixo do slug ..."
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
