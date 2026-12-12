@@ -43,12 +43,12 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 <a id="xsd-smokes-pendentes-20261212"></a>
 
-## Smokes pendentes de serialização XML/XSD (`Nil Tag`, coleção vazia, Java, `complexContent`, `choice` aninhado, `idXmlIncludeAlways`) — 2026-12-12
+## Smokes pendentes de serialização XML/XSD (`Nil Tag`, Java, `complexContent`, `choice` aninhado, `idXmlIncludeAlways`) — 2026-12-12
 
 - **Importância** — média (construções não medidas permanecem bloqueadas no contrato ou restritas ao escopo .NET).
 - **Maturidade** — ideia (requer KB de teste com import/build/ToXml controlado).
 
-**Contexto.** O estudo em KB externa GeneXus 18 (.NET, 2026-12-11/12) não mediu em runtime/XML real: (1) literal XML de `Nil Tag` e `nillable` (`IsNullable=true`); (2) `ToXml()` de coleção vazia com `idXmlIncludeNotNull`; (3) comportamento equivalente no gerador Java; (4) `complexContent` (`extension`/`restriction`); (5) `choice` aninhado ou com `maxOccurs > 1`; (6) o único caso observado de `idXmlIncludeAlways`.
+**Contexto.** O estudo em KB externa GeneXus 18 (.NET, 2026-12-11/12) não mediu em runtime/XML real: (1) literal XML de `Nil Tag` e `nillable` (`IsNullable=true`); (2) comportamento equivalente no gerador Java; (3) `complexContent` (`extension`/`restriction`); (4) `choice` aninhado ou com `maxOccurs > 1`; (5) o único caso observado de `idXmlIncludeAlways`. A coleção vazia com `idXmlIncludeNotNull` saiu desta lista em 2026-12-12: a leitura do `.cs` gerado (E4 do satélite) mostrou que ela é omitida (`Count > 0`).
 
 **Direção.** Executar bateria controlada de smokes para cada item e atualizar a seção «Prova e evidência» de `xpz-builder/xsd-to-domain-sdt.md` antes de liberar qualquer dessas construções no contrato.
 
