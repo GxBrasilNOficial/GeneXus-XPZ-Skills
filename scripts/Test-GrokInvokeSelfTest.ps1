@@ -139,9 +139,10 @@ exit /b 0
     $out = & $script -Message $promptText -Model 'grok/grok-4.7' -RoundId 'r1' -PromptIndex 7 -GrokExe $fake
     Assert-Equal $out 'FAKE-OK' 'sucesso devolve o field result do envelope'
     $cwd = (Get-Content -LiteralPath $env:FAKE_CWD_FILE -Raw).Trim()
-    $cwdPrefix = Join-Path $scratchRoot 'r1\07-'
-    Assert-True ($cwd.StartsWith($cwdPrefix, [System.StringComparison]::OrdinalIgnoreCase)) 'cwd fica sob RoundId e NN-'
+    $cwdPrefix = Join-Path $scratchRoot '07-'
+    Assert-True ($cwd.StartsWith($cwdPrefix, [System.StringComparison]::OrdinalIgnoreCase)) 'cwd fica sob NN- na pasta do scratch'
     Assert-True ($cwd.EndsWith('\work') -or $cwd.EndsWith('/work')) 'cwd e a pasta work da chamada'
+    Assert-True ($cwd.IndexOf('\r1\') -lt 0 -and $cwd.IndexOf('/r1/') -lt 0) 'cwd nao usa RoundId'
     Assert-True (-not ((Get-Content -LiteralPath $env:FAKE_CWD_FILE -Raw).Trim()).StartsWith((Get-Location).Path)) 'cwd efetivo != repo'
 
     $args = (Get-Content -LiteralPath $env:FAKE_ARGS_FILE -Raw).Trim()
@@ -162,7 +163,9 @@ exit /b 0
     Assert-Equal $hasBom $false 'prompt-file gravado sem BOM'
     $copyText = [System.IO.File]::ReadAllText($env:FAKE_PROMPT_COPY, [System.Text.UTF8Encoding]::new($false))
     Assert-Equal $copyText $promptText 'prompt-file preserva o texto exato'
-    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'r1')) $false 'scratch da rodada removido no finally'
+    $callGone = Split-Path -Parent $cwd
+    Assert-Equal (Test-Path -LiteralPath $callGone) $false 'pasta exclusiva removida no finally'
+    Assert-True (Test-Path -LiteralPath $scratchRoot) 'pasta pai xpz-grok-prompt permanece'
 
     # (2) -MessagePath com BOM na origem: normaliza para sem BOM.
     $src = Join-Path $root 'origem-bom.md'
@@ -248,31 +251,30 @@ exit /b 0
         $env:FAKE_GROK_MODE = 'ok'
         $spaceOut = & $script -Message 'espacos' -Model 'grok-4.7' -RoundId 'r9spaces' -PromptIndex 1 -GrokExe $fake
         Assert-Equal $spaceOut 'FAKE-OK' 'TEMP com espacos: adapter inicia e devolve resultado'
-        $spaceScratchRoot = Join-Path $spaceTemp 'xpz-grok-prompt'
-        Assert-equal (Test-Path -LiteralPath (Join-Path $spaceScratchRoot 'r9spaces')) $false 'TEMP com espacos: scratch limpo no finally'
+        $spaceCwd = (Get-Content -LiteralPath $env:FAKE_CWD_FILE -Raw).Trim()
+        Assert-Equal (Test-Path -LiteralPath (Split-Path -Parent $spaceCwd)) $false 'TEMP com espacos: pasta exclusiva removida'
     } finally {
         $env:TEMP = $prevTemp
         $env:TMP = $prevTmp
         Remove-Item -LiteralPath (Join-Path $spaceTemp 'xpz-grok-prompt') -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    # (9b) Pasta vazia preexistente, que o adaptador nao criou, permanece.
-    $pre = Join-Path $scratchRoot 'preempty'
-    [void][System.IO.Directory]::CreateDirectory($pre)
+    # (9) Itens ja presentes em xpz-grok-prompt sobrevivem, inclusive um nome que antes era marcador.
+    $keepDir = Join-Path $scratchRoot 'keep-dir'
+    $keepPrompt = Join-Path $keepDir 'prompt.md'
+    $keepMarker = Join-Path $scratchRoot 'active.xpz-grok-round'
+    [void][System.IO.Directory]::CreateDirectory($keepDir)
+    Set-Content -LiteralPath $keepPrompt -Value 'KEEP-PROMPT' -Encoding ascii
+    Set-Content -LiteralPath $keepMarker -Value 'KEEP-MARKER' -Encoding ascii
     $env:FAKE_GROK_MODE = 'ok'
-    $preOut = & $script -Message 'preexistente' -Model 'grok-4.7' -RoundId 'preempty' -PromptIndex 1 -GrokExe $fake
-    Assert-Equal $preOut 'FAKE-OK' 'chamada em pasta preexistente devolve resultado'
-    Assert-True (Test-Path -LiteralPath $pre) 'pasta vazia preexistente permanece'
-    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'preempty.xpz-grok-round')) $false 'pasta preexistente nao ganha marcador do adaptador'
+    $keepA = & $script -Message 'a' -Model 'grok-4.7' -RoundId 'active' -PromptIndex 4 -GrokExe $fake
+    $keepB = & $script -Message 'b' -Model 'grok-4.7' -RoundId 'active.xpz-grok-round' -PromptIndex 5 -GrokExe $fake
+    Assert-Equal $keepA 'FAKE-OK' 'RoundId active conclui'
+    Assert-Equal $keepB 'FAKE-OK' 'RoundId active.xpz-grok-round conclui'
+    Assert-Equal (Get-Content -LiteralPath $keepPrompt -Raw).Trim() 'KEEP-PROMPT' 'prompt preexistente no scratch permanece'
+    Assert-Equal (Get-Content -LiteralPath $keepMarker -Raw).Trim() 'KEEP-MARKER' 'arquivo no nome antigo do marcador permanece'
 
-    # (9) Arquivo preexistente no caminho da rodada nao e apagado.
-    $blocker = Join-Path $scratchRoot 'rownfile'
-    Set-Content -LiteralPath $blocker -Value 'KEEP-FILE' -Encoding ascii
-    Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'rownfile' -PromptIndex 1 -GrokExe $fake } 'ja e um arquivo' 'arquivo no caminho da rodada recusado'
-    Assert-True (Test-Path -LiteralPath $blocker) 'arquivo preexistente no caminho da rodada sobrevive'
-    Assert-Equal (Get-Content -LiteralPath $blocker -Raw).Trim() 'KEEP-FILE' 'conteudo do arquivo preexistente preservado'
-
-    # (10) Duas chamadas com o mesmo RoundId e PromptIndex nao apagam o scratch uma da outra.
+    # (10) Duas chamadas paralelas nao deixam a propria pasta nem apagam um sentinela.
     $env:FAKE_GROK_MODE = 'slow'
     $parallel = @(1..2 | ForEach-Object -Parallel {
             $localScript = $using:script
@@ -286,12 +288,13 @@ exit /b 0
     Assert-Equal $parallel.Count 2 'duas chamadas paralelas'
     Assert-Equal $parallel[0] 'FAKE-OK' 'primeira chamada paralela devolve resultado'
     Assert-Equal $parallel[1] 'FAKE-OK' 'segunda chamada paralela devolve resultado'
-    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'rrace')) $false 'pasta da rodada rrace nao fica vazia depois das duas chamadas'
-    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'rrace.xpz-grok-round')) $false 'marcador da rodada rrace sai junto com a pasta'
+    $leftParallel = @(Get-ChildItem -LiteralPath $scratchRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '03-*' })
+    Assert-Equal $leftParallel.Count 0 'chamadas paralelas removem as proprias pastas'
     $env:FAKE_GROK_MODE = 'readonly'
     $ro = & $script -Message 'somente-leitura' -Model 'grok-4.7' -RoundId 'rro' -PromptIndex 1 -GrokExe $fake
     Assert-Equal $ro 'FAKE-OK' 'prompt somente leitura ainda devolve resultado'
-    Assert-Equal (Test-Path -LiteralPath (Join-Path $scratchRoot 'rro')) $false 'pasta exclusiva com prompt somente leitura e removida'
+    $roCwd = (Get-Content -LiteralPath $env:FAKE_CWD_FILE -Raw).Trim()
+    Assert-Equal (Test-Path -LiteralPath (Split-Path -Parent $roCwd)) $false 'pasta exclusiva com prompt somente leitura e removida'
     $env:FAKE_GROK_MODE = 'ok'
 
     # (11) Guarda estrutural: prep do prompt dentro do try/finally; ArgumentList.Add (nao
@@ -305,25 +308,13 @@ exit /b 0
     $finallyText = $srcText.Substring($srcText.LastIndexOf('finally {'))
     $finallyCode = [regex]::Replace($finallyText, '(?m)#.*$', '')
     Assert-True ($finallyCode -match 'Remove-Item -LiteralPath \$callRoot -Recurse -Force') 'pasta exclusiva sai com Remove-Item -Recurse -Force'
-    Assert-True ($finallyCode -notmatch 'Delete\(\$callRoot') 'pasta exclusiva nao usa Directory.Delete'
-    Assert-True ($finallyCode -match '\[System\.IO\.Directory\]::Delete\(\$roundDir, \$false\)') 'pasta da rodada sai com Directory.Delete nao recursivo'
-    Assert-True ($finallyCode -notmatch 'Remove-Item -LiteralPath \$roundDir') 'pasta compartilhada nao usa Remove-Item'
-    Assert-True ($finallyCode -notmatch 'Get-ChildItem') 'finally nao lista a pasta compartilhada antes de apagar'
-
-    $occupiedRound = Join-Path $root 'occupied-round'
-    $occupiedChild = Join-Path $occupiedRound 'other-call'
-    $occupiedPrompt = Join-Path $occupiedChild 'prompt.md'
-    [void][System.IO.Directory]::CreateDirectory($occupiedChild)
-    Set-Content -LiteralPath $occupiedPrompt -Value 'KEEP-PROMPT' -Encoding ascii
-    $deleteRefused = $false
-    try { [System.IO.Directory]::Delete($occupiedRound, $false) } catch { $deleteRefused = $true }
-    Assert-True $deleteRefused 'Directory.Delete nao recursivo recusa diretorio ocupado'
-    Assert-True (Test-Path -LiteralPath $occupiedPrompt) 'prompt da outra chamada sobrevive ao Delete nao recursivo'
-    Assert-Equal (Get-Content -LiteralPath $occupiedPrompt -Raw).Trim() 'KEEP-PROMPT' 'conteudo do prompt vizinho preservado'
+    Assert-True ($finallyCode -notmatch 'Directory\]::Delete') 'finally nao usa Directory.Delete'
+    Assert-True ($finallyCode -notmatch 'roundDir|roundMarker|xpz-grok-round') 'finally nao cita pasta de rodada nem marcador'
+    Assert-True ($finallyCode -notmatch 'Remove-Item -LiteralPath \$scratchRoot\b') 'finally nao apaga a pasta pai'
     $writeIdx = $srcText.IndexOf('[System.IO.File]::WriteAllText($promptFile')
-    $tryIdx = $srcText.IndexOf("try {`n    if (Test-Path -LiteralPath `$roundDir -PathType Leaf)")
+    $tryIdx = $srcText.IndexOf("try {`n    [void][System.IO.Directory]::CreateDirectory(`$scratchRoot)")
     if ($tryIdx -lt 0) {
-        $tryIdx = $srcText.IndexOf("try {`r`n    if (Test-Path -LiteralPath `$roundDir -PathType Leaf)")
+        $tryIdx = $srcText.IndexOf("try {`r`n    [void][System.IO.Directory]::CreateDirectory(`$scratchRoot)")
     }
     $finallyIdx = $srcText.LastIndexOf('finally {')
     Assert-True ($writeIdx -gt 0 -and $tryIdx -gt 0 -and $finallyIdx -gt $writeIdx) 'WriteAllText do prompt e finally existem'
@@ -332,10 +323,8 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rownfile', 'rrace', 'rro', 'preempty')) {
-        Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath (Join-Path $scratchRoot ($r + '.xpz-grok-round')) -Force -ErrorAction SilentlyContinue
-    }
+    Remove-Item -LiteralPath (Join-Path $scratchRoot 'keep-dir') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $scratchRoot 'active.xpz-grok-round') -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 

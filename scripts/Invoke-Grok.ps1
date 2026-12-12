@@ -13,11 +13,11 @@
     adapter NAO expoe -PermissionMode, -Tools, -Cd, -ScratchPath, -ReceiptPath nem
     -SimulateCleanupFailure. `--sandbox` fica residual na v1 (ver SKILL).
 
-    Cwd do processo: `%TEMP%\xpz-grok-prompt\<RoundId-or-guid>\<NN>-<guid>\work\`, o mesmo
-    diretorio do prompt-file. Pedido, runner e fluxos ficam na pasta da chamada, fora de
-    `work`. A pasta exclusiva sai com Remove-Item -Recurse -Force, que remove arquivo
-    somente leitura. A pasta compartilhada da rodada so sai com Directory.Delete(caminho,
-    false) quando o adaptador a criou (marcador `<RoundId>.xpz-grok-round`).
+    Cwd do processo: `%TEMP%\xpz-grok-prompt\<NN>-<guid>\work\`, o mesmo diretorio do
+    prompt-file. Pedido, runner e fluxos ficam nessa pasta, fora de `work`. O finally apaga
+    somente essa pasta, com Remove-Item -Recurse -Force, e somente se esta chamada a criou.
+    A pasta pai `xpz-grok-prompt` nao e apagada. Nao ha pasta compartilhada de rodada nem
+    marcador.
 
     -Model e OBRIGATORIO e sem default (excecao deliberada frente aos demais adapters CLI,
     que aceitam -Model opcional com default): o default implicito do CLI e `default`, que o
@@ -36,10 +36,11 @@
     Modelo efetivo. Obrigatorio. Aceita `grok/<id>` (o prefixo e removido) ou `<id>`.
     `auto`, `default` e vazio sao recusados fail-closed.
 .PARAMETER RoundId
-    Identificador da rodada usado no scratch. Opcional; ausente -> guid. Seguro apenas
-    letras, numeros, ponto, hifen e underscore.
+    Aceito por compatibilidade e validado, mas nao compoe caminho nem entra na limpeza.
+    Se informado, so letras, numeros, ponto, hifen e underscore.
 .PARAMETER PromptIndex
-    Indice do revisor no painel, vira o prefixo `<NN>-<guid>` da pasta da chamada. Default 1.
+    Indice do revisor. Vira o prefixo `<NN>-<guid>` da pasta exclusiva desta chamada.
+    Default 1. Nao ha pasta compartilhada entre indices.
 .PARAMETER GrokExe
     SOMENTE TESTE: forca o caminho do executavel grok. Nunca via invokeArgs do painel.
 .PARAMETER TimeoutSec
@@ -82,20 +83,18 @@ if ($PSCmdlet.ParameterSetName -eq 'FromFile') {
 }
 if ($null -eq $Message) { $Message = '' }
 
-# RoundId entra em path: mesmo fail-closed do dispatcher.
-if ([string]::IsNullOrWhiteSpace($RoundId)) {
-    $RoundId = [guid]::NewGuid().ToString('N')
-}
-if ($RoundId -match '[^A-Za-z0-9._-]' -or $RoundId -match '\.\.' -or $RoundId -match '[/\\]') {
-    throw "BLOCK: RoundId inseguro: '$RoundId'. Use apenas letras, numeros, ponto, hifen e underscore."
+# -RoundId nao compoe caminho. A validacao permanece para nao aceitar lixo silencioso.
+if (-not [string]::IsNullOrWhiteSpace($RoundId)) {
+    if ($RoundId -match '[^A-Za-z0-9._-]' -or $RoundId -match '\.\.' -or $RoundId -match '[/\\]') {
+        throw "BLOCK: RoundId inseguro: '$RoundId'. Use apenas letras, numeros, ponto, hifen e underscore."
+    }
 }
 
 $exe = Resolve-GrokExe -Override $GrokExe
 
 $scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'xpz-grok-prompt'
-$roundDir = Join-Path $scratchRoot $RoundId
 $callName = '{0:D2}-{1}' -f $PromptIndex, ([guid]::NewGuid().ToString('N'))
-$callRoot = Join-Path $roundDir $callName
+$callRoot = Join-Path $scratchRoot $callName
 $scratch = Join-Path $callRoot 'work'
 $promptFile = Join-Path $scratch 'prompt.md'
 # Artefatos do runner ficam FORA do cwd do agente, na pasta exclusiva da chamada.
@@ -104,48 +103,19 @@ $err = Join-Path $callRoot 'stderr.txt'
 $req = Join-Path $callRoot 'request.json'
 $runner = Join-Path $callRoot 'runner.ps1'
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-$roundMarker = Join-Path $scratchRoot ($RoundId + '.xpz-grok-round')
 $p = $null
 $callRootOwned = $false
-$roundCreated = $false
 
-# try cobre desde a primeira gravacao. A pasta <NN>-<guid> so entra na limpeza depois que
-# New-Item a cria. Arquivo preexistente no caminho da rodada nao e apagado.
-# O marcador ao lado da pasta da rodada so nasce quando o adaptador a cria. Sem ele,
-# Directory.Delete(caminho, false) nao roda e uma pasta vazia preexistente permanece.
+# try cobre desde a primeira gravacao. So a pasta <NN>-<guid> criada agora entra na
+# limpeza. A pasta pai xpz-grok-prompt nao e apagada.
 # ProcessStartInfo.ArgumentList.Add preserva -File/-RequestPath com espacos em TEMP.
 try {
-    if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
-        throw "BLOCK: scratch recusado porque o caminho da rodada ja e um arquivo: $roundDir"
+    [void][System.IO.Directory]::CreateDirectory($scratchRoot)
+    if ([string]::IsNullOrWhiteSpace($callName) -or (Test-Path -LiteralPath $callRoot)) {
+        throw "BLOCK: scratch recusado porque a pasta da chamada ja existe: $callRoot"
     }
-    if (-not (Test-Path -LiteralPath $roundDir -PathType Container)) {
-        try {
-            $null = New-Item -ItemType Directory -Path $roundDir -ErrorAction Stop
-            $roundCreated = $true
-            $markerStream = $null
-            try {
-                $markerStream = [System.IO.File]::Open(
-                    $roundMarker,
-                    [System.IO.FileMode]::CreateNew,
-                    [System.IO.FileAccess]::Write,
-                    [System.IO.FileShare]::Read)
-            } catch { }
-            finally {
-                if ($null -ne $markerStream) { $markerStream.Dispose() }
-            }
-        } catch {
-            if (Test-Path -LiteralPath $roundDir -PathType Leaf) {
-                throw "BLOCK: scratch recusado porque o caminho da rodada ja e um arquivo: $roundDir"
-            }
-            if (-not (Test-Path -LiteralPath $roundDir -PathType Container)) { throw }
-        }
-    }
-    try {
-        $null = New-Item -ItemType Directory -Path $callRoot -ErrorAction Stop
-        $callRootOwned = $true
-    } catch {
-        throw "BLOCK: scratch recusado porque a pasta da chamada ja existe e nao sera apagada: $callRoot"
-    }
+    $null = New-Item -ItemType Directory -Path $callRoot -ErrorAction Stop
+    $callRootOwned = $true
     $null = New-Item -ItemType Directory -Path $scratch -ErrorAction Stop
 
     [System.IO.File]::WriteAllText($promptFile, $Message, $utf8NoBom)
@@ -258,18 +228,15 @@ finally {
         try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
         try { $p.Dispose() } catch { }
     }
-    # Pasta exclusiva: Remove-Item -Recurse -Force tira somente leitura. Directory.Delete
-    # recursivo deixa prompt.md somente leitura no disco. Pasta da rodada: Delete(path,
-    # false) so se o adaptador a criou. Diretorio ocupado e recusado; o marcador sai
-    # depois que a pasta some.
-    if ($callRootOwned) {
+    # So a pasta desta chamada. O pai xpz-grok-prompt fica. -Force tira somente leitura.
+    $callParent = ''
+    $rootFull = ''
+    try {
+        $callParent = [System.IO.Path]::GetFullPath((Split-Path -Parent $callRoot))
+        $rootFull = [System.IO.Path]::GetFullPath($scratchRoot)
+    } catch { }
+    if ($callRootOwned -and -not [string]::IsNullOrWhiteSpace($callName) -and
+        [string]::Equals($callParent, $rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
         Remove-Item -LiteralPath $callRoot -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    $adapterRound = $roundCreated -or (Test-Path -LiteralPath $roundMarker -PathType Leaf)
-    if ($adapterRound) {
-        try { [System.IO.Directory]::Delete($roundDir, $false) } catch { }
-        if (-not (Test-Path -LiteralPath $roundDir)) {
-            Remove-Item -LiteralPath $roundMarker -Force -ErrorAction SilentlyContinue
-        }
     }
 }
