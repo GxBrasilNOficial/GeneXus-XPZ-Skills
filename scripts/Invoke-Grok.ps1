@@ -1,4 +1,4 @@
-﻿#requires -Version 7.4
+#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -101,12 +101,30 @@ $req = Join-Path $roundDir ('{0:D2}.request.json' -f $PromptIndex)
 $runner = Join-Path $roundDir ('{0:D2}.runner.ps1' -f $PromptIndex)
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $p = $null
+$scratchOwned = $false
+$roundDirOwned = $false
+$createdFiles = [System.Collections.Generic.List[string]]::new()
 
-# try cobre desde a primeira gravacao: se request/runner falharem apos o prompt, o finally
-# ainda limpa o scratch. ProcessStartInfo.ArgumentList.Add preserva -File/-RequestPath com
-# espacos em TEMP (Start-Process -ArgumentList array corta no primeiro espaco → exit 64).
+# try cobre desde a primeira gravacao. O finally so remove o que ESTA execucao criou:
+# arquivo preexistente no caminho do diretorio, ou irmao (stdout/request/runner), fica.
+# ProcessStartInfo.ArgumentList.Add preserva -File/-RequestPath com espacos em TEMP.
 try {
+    if (Test-Path -LiteralPath $scratch -PathType Leaf) {
+        throw "BLOCK: scratch recusado porque o caminho ja e um arquivo: $scratch"
+    }
+    $roundDirExisted = Test-Path -LiteralPath $roundDir -PathType Container
+    $scratchExisted = Test-Path -LiteralPath $scratch -PathType Container
     [void][System.IO.Directory]::CreateDirectory($scratch)
+    $roundDirOwned = -not $roundDirExisted
+    $scratchOwned = -not $scratchExisted
+
+    foreach ($occupied in @($promptFile, $req, $runner, $out, $err)) {
+        if (Test-Path -LiteralPath $occupied) {
+            throw "BLOCK: artefato de scratch ja existe e nao sera apagado: $occupied"
+        }
+        [void]$createdFiles.Add($occupied)
+    }
+
     [System.IO.File]::WriteAllText($promptFile, $Message, $utf8NoBom)
 
     $request = [ordered]@{
@@ -217,11 +235,15 @@ finally {
         try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
         try { $p.Dispose() } catch { }
     }
-    Remove-Item -LiteralPath $out, $err, $req, $runner -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
-    # Remove a pasta da rodada apenas se vazia (RoundId compartilhado com outros indices).
+    foreach ($created in $createdFiles) {
+        Remove-Item -LiteralPath $created -Force -ErrorAction SilentlyContinue
+    }
+    if ($scratchOwned) {
+        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    # Pasta da rodada so se esta execucao a criou e ela ficou vazia (RoundId compartilhado).
     try {
-        if ((Test-Path -LiteralPath $roundDir -PathType Container) -and
+        if ($roundDirOwned -and (Test-Path -LiteralPath $roundDir -PathType Container) -and
             @(Get-ChildItem -LiteralPath $roundDir -Force).Count -eq 0) {
             Remove-Item -LiteralPath $roundDir -Force -ErrorAction SilentlyContinue
         }

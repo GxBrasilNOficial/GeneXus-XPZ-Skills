@@ -243,16 +243,31 @@ exit /b 0
         Remove-Item -LiteralPath (Join-Path $spaceTemp 'xpz-grok-prompt') -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    # (9) Guarda estrutural: prep do prompt dentro do try/finally; ArgumentList.Add (nao
+    # (9) Arquivo preexistente no caminho do diretorio e irmao nao sao apagados quando
+    # CreateDirectory falha.
+    $ownedRound = Join-Path $scratchRoot 'rown'
+    [void][System.IO.Directory]::CreateDirectory($ownedRound)
+    $blocker = Join-Path $ownedRound '01'
+    $sibling = Join-Path $ownedRound '01.stdout.txt'
+    Set-Content -LiteralPath $blocker -Value 'KEEP-FILE' -Encoding ascii
+    Set-Content -LiteralPath $sibling -Value 'KEEP-STDOUT' -Encoding ascii
+    Assert-ThrowsMatch { & $script -Message 'x' -Model 'grok-4.7' -RoundId 'rown' -PromptIndex 1 -GrokExe $fake } 'ja e um arquivo' 'arquivo no caminho do scratch recusado'
+    Assert-True (Test-Path -LiteralPath $blocker) 'arquivo preexistente no caminho do scratch sobrevive'
+    Assert-Equal (Get-Content -LiteralPath $blocker -Raw).Trim() 'KEEP-FILE' 'conteudo do arquivo preexistente preservado'
+    Assert-True (Test-Path -LiteralPath $sibling) 'irmao preexistente sobrevive'
+    Assert-Equal (Get-Content -LiteralPath $sibling -Raw).Trim() 'KEEP-STDOUT' 'conteudo do irmao preexistente preservado'
+
+    # (10) Guarda estrutural: prep do prompt dentro do try/finally; ArgumentList.Add (nao
     # Start-Process -ArgumentList array, que corta paths com espacos).
     $srcText = Get-Content -LiteralPath $script -Raw -Encoding utf8
     Assert-True ($srcText -match 'ProcessStartInfo') 'fonte usa ProcessStartInfo'
     Assert-True ($srcText -match 'ArgumentList\.Add\(') 'fonte usa ArgumentList.Add'
     Assert-True ($srcText -notmatch 'Start-Process\s+-FilePath\s+''pwsh''\s+-ArgumentList') 'fonte nao usa Start-Process -ArgumentList array'
+    Assert-True ($srcText -match '\$scratchOwned') 'finally so remove scratch criado nesta execucao'
     $writeIdx = $srcText.IndexOf('[System.IO.File]::WriteAllText($promptFile')
-    $tryIdx = $srcText.IndexOf("try {`r`n    [void][System.IO.Directory]::CreateDirectory(`$scratch)")
+    $tryIdx = $srcText.IndexOf("try {`n    if (Test-Path -LiteralPath `$scratch -PathType Leaf)")
     if ($tryIdx -lt 0) {
-        $tryIdx = $srcText.IndexOf("try {`n    [void][System.IO.Directory]::CreateDirectory(`$scratch)")
+        $tryIdx = $srcText.IndexOf("try {`r`n    if (Test-Path -LiteralPath `$scratch -PathType Leaf)")
     }
     $finallyIdx = $srcText.LastIndexOf('finally {')
     Assert-True ($writeIdx -gt 0 -and $tryIdx -gt 0 -and $finallyIdx -gt $writeIdx) 'WriteAllText do prompt e finally existem'
@@ -261,7 +276,7 @@ exit /b 0
     foreach ($name in @('FAKE_GROK_MODE', 'FAKE_CWD_FILE', 'FAKE_ARGS_FILE', 'FAKE_PROMPT_COPY')) {
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces')) {
+    foreach ($r in @('r1', 'r2', 'r3', 'r3b', 'r3c', 'r3d', 'r4', 'r4b', 'r5', 'r6', 'r7', 'r8', 'r8e', 'r9spaces', 'rown')) {
         Remove-Item -LiteralPath (Join-Path $scratchRoot $r) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
