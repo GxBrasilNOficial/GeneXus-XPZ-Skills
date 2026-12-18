@@ -36,6 +36,7 @@
    24. closure type  - closureRecordPattern de tipo nao texto -> idem 23; chave ausente nao avisa; regex valida propria vale.
    25. closure ren   - registro renomeado na arvore -> detected pelo caminho de origem.
    26. refs drift    - HEAD ou BaseRef muda durante a execucao -> G0 unknown -> blocked; hashes do inicio.
+   27. base ABA      - BaseRef movida e restaurada durante a execucao -> G1 segue o hash capturado.
 #>
 
 Set-StrictMode -Version Latest
@@ -450,6 +451,35 @@ try {
     Assert-True ($o26.json.headSha -eq $r26Head -and $o26.json.baseSha -eq $r26.Base) "26: hashes do inicio esperados com '$drift26'."
   }
   Assert-True (@($o1.json.gates | Where-Object { $_.id -eq 'G0' }).Count -eq 0) '26: sem mudanca de ref, nao deve haver gate G0.'
+
+  # --- 27: BaseRef movida so durante cada rev-list/diff e restaurada em seguida ---
+  $r27 = New-OrchBase
+  $r27New = New-XpzPrePushSelfTestCommit -Root $r27.Root -Message '27: base nova'
+  & git -C $r27.Root branch base-aba $r27New 2>$null
+  & git -C $r27.Root checkout -q --detach $r27.Base 2>$null
+  [void](New-XpzPrePushSelfTestCommit -Root $r27.Root -Message '27: HEAD atras da base')
+  $driverDir27 = Join-Path ([System.IO.Path]::GetTempPath()) ("xpz-prepush-aba-{0}" -f ([guid]::NewGuid().ToString('N')))
+  $repos.Add($driverDir27)
+  Set-XpzPrePushSelfTestFile -Root $driverDir27 -RelPath 'driver.ps1' -Content @'
+param([string]$Engine, [string]$Repo, [string]$Old, [string]$New)
+$global:abaGit = @(Get-Command git -CommandType Application)[0].Source
+$global:abaRepo = $Repo; $global:abaOld = $Old; $global:abaNew = $New
+function global:git {
+  $move = "$args" -match ' (rev-list|diff) '
+  if ($move) { & $global:abaGit -C $global:abaRepo branch -f base-aba $global:abaOld 2>$null | Out-Null }
+  & $global:abaGit @args
+  $code = $LASTEXITCODE
+  if ($move) { & $global:abaGit -C $global:abaRepo branch -f base-aba $global:abaNew 2>$null | Out-Null }
+  $global:LASTEXITCODE = $code
+}
+& $Engine -RepoRoot $Repo -BaseRef 'base-aba' -SkipFetch
+exit $LASTEXITCODE
+'@
+  $o27 = Invoke-XpzSelfTestScript -ScriptPath (Join-Path $driverDir27 'driver.ps1') -ScriptArgs @('-Engine', $orch, '-Repo', $r27.Root, '-Old', $r27.Base, '-New', $r27New)
+  Assert-True ($o27.json.baseSha -eq $r27New) "27: baseSha da base nova esperado; obtido $($o27.json.baseSha)"
+  Assert-True ($o27.json.commitsBehind -eq 1) "27: commitsBehind=1 esperado pelo hash capturado; obtido $($o27.json.commitsBehind)"
+  Assert-True ((@($o27.json.gates | Where-Object { $_.id -eq 'G1' })[0]).status -eq 'block') '27: G1 block esperado.'
+  Assert-True ($o27.json.range -eq 'base-aba..HEAD') "27: range de saida deve continuar simbolico; obtido $($o27.json.range)"
 
   'XPZ_KB_PREPUSH_PHASE1_SELFTEST_OK'
 }

@@ -283,15 +283,21 @@ function Resolve-CommitSha {
 }
 $baseSha = Resolve-CommitSha -Ref $BaseRef
 $headSha = Resolve-CommitSha -Ref 'HEAD'
+# Operacoes sobre commits usam os hashes capturados, para que um movimento temporario
+# da BaseRef nao altere o resultado. Ref que nao resolve segue pelo nome, e o erro do
+# git chega aos gates. $range continua simbolico: e so rotulo de saida.
+$baseRev = if ($null -ne $baseSha) { $baseSha } else { $BaseRef }
+$headRev = if ($null -ne $headSha) { $headSha } else { 'HEAD' }
+$revRange = "$baseRev..$headRev"
 
 # ---- G1: commitsBehind ----
-$ahead = [int](git -C $RepoRoot rev-list --count "$BaseRef..HEAD" 2>$null)
+$ahead = [int](git -C $RepoRoot rev-list --count $revRange 2>$null)
 $revExit = $LASTEXITCODE
 if ($revExit -ne 0) {
   Add-Gate 'G1' 'unknown' "rev-list falhou (exit $revExit) para BaseRef '$BaseRef' -- ref inexistente?"
   $behind = $null
 } else {
-  $behind = [int](git -C $RepoRoot rev-list --count "HEAD..$BaseRef" 2>$null)
+  $behind = [int](git -C $RepoRoot rev-list --count "$headRev..$baseRev" 2>$null)
   if ($behind -gt 0) { Add-Gate 'G1' 'block' "commitsBehind=$behind -- push proibido ate integrar o remoto" }
   else { Add-Gate 'G1' 'ok' "commitsAhead=$ahead; commitsBehind=0" }
 }
@@ -319,9 +325,9 @@ else { Add-Gate 'G3' 'ok' "working tree limpo ($indexDirName/ untracked ignorado
 # modificado na frente e demais caminhos continuam block.
 # Stringifica a saida (incl. stderr via 2>&1): evita ErrorRecord profundo no
 # detail, que truncaria o JSON de maquina; mantem o -match por linha funcionando.
-$diffCheck = @(git -C $RepoRoot -c core.quotePath=false diff --no-color --no-renames --check $range 2>&1 | ForEach-Object { $_.ToString() })
+$diffCheck = @(git -C $RepoRoot -c core.quotePath=false diff --no-color --no-renames --check $revRange 2>&1 | ForEach-Object { $_.ToString() })
 $diffCheckExit = $LASTEXITCODE
-$addedPathsRaw = @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only --diff-filter=A $range 2>$null | ForEach-Object { $_.ToString() })
+$addedPathsRaw = @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only --diff-filter=A $revRange 2>$null | ForEach-Object { $_.ToString() })
 $addedPathSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($addedPath in $addedPathsRaw) {
   $normalizedAddedPath = Normalize-GitPathForG4 -Path $addedPath
@@ -381,7 +387,7 @@ else { Add-Gate 'G5' 'ok' "$($psFiles.Count) .ps1 locais parseados sem erros" }
 
 # ---- K1/K2 ----
 try {
-  $k1k2 = & (Join-Path $sharedScripts 'Test-XpzKbDangerousPaths.ps1') -BaseRef $BaseRef -RepoRoot $RepoRoot -TempDirNames $tempDirNames -NativeKbRootPattern $nativeKbRootPattern | ConvertFrom-Json
+  $k1k2 = & (Join-Path $sharedScripts 'Test-XpzKbDangerousPaths.ps1') -BaseRef $baseRev -RepoRoot $RepoRoot -TempDirNames $tempDirNames -NativeKbRootPattern $nativeKbRootPattern | ConvertFrom-Json
   if ($k1k2.status -eq 'unknown') {
     # Motor falhou (ex.: git) e retorna gates vazio -> ler o status top-level
     # (anti-fail-open): senao o gate sumiria da consolidacao (isso seria fail-open);
@@ -397,7 +403,7 @@ try {
 
 # ---- K3/K4 ----
 try {
-  $k3k4 = & (Join-Path $sharedScripts 'Test-XpzKbLayerDiff.ps1') -BaseRef $BaseRef -RepoRoot $RepoRoot -IndexDirName $indexDirName -AcervoDirName $acervoDirName -MetadataFileName $metadataFileName | ConvertFrom-Json
+  $k3k4 = & (Join-Path $sharedScripts 'Test-XpzKbLayerDiff.ps1') -BaseRef $baseRev -RepoRoot $RepoRoot -IndexDirName $indexDirName -AcervoDirName $acervoDirName -MetadataFileName $metadataFileName | ConvertFrom-Json
   if ($k3k4.status -eq 'unknown') {
     Add-Gate 'K3/K4' 'unknown' (@($k3k4.blockingReasons) -join '; ')
   } else {
@@ -469,7 +475,7 @@ if (-not $k9w.ok) {
 
 # ---- K11 ----
 try {
-  $k11 = & (Join-Path $sharedScripts 'Test-XpzNotNotIsAntipattern.ps1') -BaseRef $BaseRef -RepoRoot $RepoRoot -AcervoDirName $acervoDirName | ConvertFrom-Json
+  $k11 = & (Join-Path $sharedScripts 'Test-XpzNotNotIsAntipattern.ps1') -BaseRef $baseRev -RepoRoot $RepoRoot -AcervoDirName $acervoDirName | ConvertFrom-Json
   switch ($k11.status) {
     'block'   { Add-Gate 'K11' 'block' "$($k11.findings.Count) achado(s) de antipattern not-not em $($k11.scanned) XML(s)" $k11.findings }
     'unknown' { Add-Gate 'K11' 'unknown' (@($k11.blockingReasons) -join '; ') }
@@ -481,7 +487,7 @@ try {
 # Deteccao SO POR NOME: nunca le conteudo dos registros.
 $closureInRange = [System.Collections.Generic.List[string]]::new()
 if ($null -ne $baseSha) {
-  $rangeNames = @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only $range 2>$null | ForEach-Object { $_.ToString() })
+  $rangeNames = @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only $revRange 2>$null | ForEach-Object { $_.ToString() })
   foreach ($n in $rangeNames) {
     if (Test-ClosureRecordPath -Path $n) { $closureInRange.Add((Normalize-GitPathForG4 -Path $n)) }
   }
@@ -510,8 +516,8 @@ $closureReview = [pscustomobject]@{
 }
 
 # ---- Referencias mudaram durante a execucao? ----
-# Os gates usam refs simbolicas; com BaseRef ou HEAD movidos no meio, os resultados
-# nao pertencem com certeza aos hashes informados -> unknown (fail-closed).
+# K1-K4/K11 ainda usam HEAD, e varios gates leem o disco; com BaseRef ou HEAD movidos,
+# os resultados nao pertencem com certeza ao estado atual -> unknown (fail-closed).
 $baseShaEnd = Resolve-CommitSha -Ref $BaseRef
 $headShaEnd = Resolve-CommitSha -Ref 'HEAD'
 if ($baseShaEnd -ne $baseSha -or $headShaEnd -ne $headSha) {
