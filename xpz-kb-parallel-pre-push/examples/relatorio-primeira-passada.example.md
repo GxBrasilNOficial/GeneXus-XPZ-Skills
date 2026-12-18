@@ -69,7 +69,8 @@
 
 ## Fechamento de versão (só quando houver gatilho de fechamento)
 
-- Delta lido nesta sessão (cada diff por inteiro; o orçamento da Fase 2c não se aplica): `<objetos e arquivos lidos>`  ·  fora da leitura ou lidos só em parte, com o motivo concreto: `<lista ou nenhum>`
+- Cobertura conferida arquivo a arquivo contra `git diff --name-only`: `<n lidos por inteiro>` + `<n registros só por nome>` + `<n com impossibilidade concreta>` = `<n total do delta>`. Se a soma não fechar, a leitura não terminou: continuar lendo, sem entregar este parecer.
+- Delta lido nesta sessão (cada diff por inteiro; o orçamento da Fase 2c não se aplica): `<objetos e arquivos lidos>`  ·  fora da leitura ou lidos só em parte, com a impossibilidade concreta (saída truncada, tamanho e tempo não valem): `<lista ou nenhum>`
 - Registros de fechamento no delta, só por nome (conteúdo reservado ao confronto; não conta como leitura parcial): `<lista ou nenhum>`
 - G4: `<warn reportado com evidência de origem desta sessão; aceite anterior será conferido no confronto>`
 - Suspeitas da primeira passada: `<lista ou nenhuma>`

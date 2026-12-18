@@ -454,6 +454,16 @@ try {
   $o25bText = Invoke-Orch -Root $r25b.Root -BaseRef $base25b -AsText
   Assert-True ($o25bText.stdout -notmatch 'CONCLUSAO-SECRETA-RENOME') '25b: conteudo do registro renomeado nao pode vazar no -AsText.'
 
+  # --- 25c: registro renomeado + XML do acervo com whitespace -> contexto do XML preservado; registro e arquivo nao XML do acervo seguem omitidos ---
+  Set-XpzPrePushSelfTestFile -Root $r25b.Root -RelPath 'ObjetosDaKbEmXml/Procedure/Objeto.xml' -Content "<Object>`nCONTEXTO-DO-ACERVO `n</Object>`n"
+  Set-XpzPrePushSelfTestFile -Root $r25b.Root -RelPath 'ObjetosDaKbEmXml/Nota.md' -Content "CONCLUSAO-SECRETA-RENOME `n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r25b.Root -Message '25c: acervo com whitespace')
+  $o25c = Invoke-Orch -Root $r25b.Root -BaseRef $base25b
+  $g4_25c = (@($o25c.json.gates | Where-Object { $_.id -eq 'G4' })[0])
+  Assert-True ($g4_25c.message -match '^1 whitespace' -and $g4_25c.status -eq 'block') "25c: bloqueio por 1 achado fora do acervo esperado; obtido $($g4_25c.status) $($g4_25c.message)"
+  Assert-True (@($g4_25c.detail | Where-Object { $_.message -match 'CONTEXTO-DO-ACERVO' }).Count -eq 1) '25c: contexto do XML do acervo deveria ser preservado.'
+  Assert-True ($o25c.stdout -notmatch 'CONCLUSAO-SECRETA-RENOME') '25c: conteudo fora de XML do acervo nao pode vazar no JSON.'
+
   # --- 26: HEAD/BaseRef movido durante a execucao (stub do K8 move a ref) -> G0 unknown ---
   foreach ($drift26 in @('commit --allow-empty -q -m drift', 'branch -f base-movel HEAD')) {
     $r26 = New-OrchBase

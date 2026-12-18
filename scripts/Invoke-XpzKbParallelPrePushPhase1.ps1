@@ -347,9 +347,12 @@ if ($diffCheckExit -ne 0) {
   # repetem o trecho do arquivo. Quando o achado e um registro de fechamento,
   # omitir esse trecho (o agente nao pode ver conclusoes antes do parecer).
   # Fail-closed: se o intervalo tem registro de fechamento por nome (inclusive como
-  # origem de renome, pelo --no-renames), omitir todo contexto do G4. A mascara por
+  # origem de renome, pelo --no-renames), omitir o contexto do G4. A mascara por
   # caminho do achado nao basta: num renome o achado aponta o destino, que pode nao
-  # casar closureRecordPattern.
+  # casar closureRecordPattern. Excecao: XML sob o acervo oficial mantem o contexto,
+  # usado para conferir o aceite de whitespace no fechamento; registro de fechamento
+  # nao e XML do acervo.
+  $acervoXmlPattern = "(?i)^$([regex]::Escape((Normalize-GitPathForG4 -Path $acervoDirName)))/.*\.xml$"
   $rangeHasClosureRecord = $false
   foreach ($rangeName in @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only $revRange 2>$null | ForEach-Object { $_.ToString() })) {
     if (Test-ClosureRecordPath -Path $rangeName) { $rangeHasClosureRecord = $true; break }
@@ -357,7 +360,8 @@ if ($diffCheckExit -ne 0) {
   $insideClosureRecord = $rangeHasClosureRecord
   foreach ($pl in $parsedLines) {
     if ($pl.classification -ne 'unparsed') {
-      $insideClosureRecord = $rangeHasClosureRecord -or (Test-ClosureRecordPath -Path $pl.path)
+      $isAcervoXml = [regex]::IsMatch((Normalize-GitPathForG4 -Path $pl.path), $acervoXmlPattern)
+      $insideClosureRecord = (Test-ClosureRecordPath -Path $pl.path) -or ($rangeHasClosureRecord -and -not $isAcervoXml)
     } elseif ($insideClosureRecord) {
       $pl.message = '[trecho de registro de fechamento omitido]'
     }
@@ -520,7 +524,7 @@ foreach ($s in $statusAll) {
 $closureDetected = ($closureInRange.Count + $closureInWorkingTree.Count) -gt 0
 $closureNextStep = $null
 if ($closureDetected) {
-  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha desta saida; ler o delta inteiro, exceto o conteudo dos registros de fechamento, que entram so por nome e sao lidos no confronto (todos os demais arquivos, cada diff por inteiro; o orcamento da Fase 2c nao se aplica no fechamento); terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
+  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha desta saida; ler o delta inteiro, exceto o conteudo dos registros de fechamento, que entram so por nome e sao lidos no confronto (todos os demais arquivos, cada diff por inteiro; o orcamento da Fase 2c nao se aplica no fechamento); saida truncada nao conta como leitura: reler em partes; conferir a cobertura arquivo a arquivo e nao entregar o parecer com leitura pendente sem impossibilidade concreta; terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
 }
 $closureReview = [pscustomobject]@{
   detected             = $closureDetected
