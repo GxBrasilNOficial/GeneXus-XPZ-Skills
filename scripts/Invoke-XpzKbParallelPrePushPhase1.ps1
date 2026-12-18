@@ -36,8 +36,12 @@
   detectado, emite nextStep apontando o roteiro de fechamento. Nao altera
   pushReadiness. Linhas de contexto do G4 que ecoariam conteudo de registro de
   fechamento sao omitidas, para nao contaminar a primeira passada.
-  closureRecordPattern vazio ou invalido cai no padrao da casa, com aviso em
-  closureReview.patternWarning.
+  closureRecordPattern vazio, de tipo nao texto ou com regex invalida cai no
+  padrao da casa, com aviso em closureReview.patternWarning.
+
+  baseSha/headSha sao resolvidos antes dos gates e conferidos no fim; se a
+  BaseRef ou o HEAD mudar durante a execucao, um gate G0 unknown bloqueia a
+  rodada, que deve ser repetida.
 
 .PARAMETER BaseRef
   Referencia git base (default: origin/main).
@@ -103,17 +107,28 @@ $acervoDirName       = [string](Get-LayerToken 'acervoDirName' 'ObjetosDaKbEmXml
 $frontDirName        = [string](Get-LayerToken 'frontDirName' 'ObjetosGeradosParaImportacaoNaKbNoGenexus')
 $metadataFileName    = [string](Get-LayerToken 'metadataFileName' 'kb-source-metadata.md')
 $closureRecordPatternDefault = '(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.md$'
-$closureRecordPattern = [string](Get-LayerToken 'closureRecordPattern' $closureRecordPatternDefault)
-# Padrao invalido desligaria a deteccao e a omissao do G4; padrao vazio casaria
-# qualquer arquivo. Nos dois casos: usar o padrao da casa e avisar na saida.
+$closureRecordPattern = $closureRecordPatternDefault
+# Padrao invalido ou de outro tipo (ex.: numero) desligaria a deteccao e a omissao
+# do G4; padrao vazio casaria qualquer arquivo. So texto nao vazio com regex valida
+# substitui o padrao da casa; outro valor explicito gera aviso. Chave ausente nao
+# avisa. Nao usa Get-LayerToken, que nao distingue chave ausente de null/[].
 $closurePatternWarning = $null
-if ([string]::IsNullOrWhiteSpace($closureRecordPattern)) {
-  $closurePatternWarning = 'layerTokens.closureRecordPattern vazio na config; usado o padrao da casa'
-} else {
-  try { [void][regex]::new($closureRecordPattern) }
-  catch { $closurePatternWarning = "layerTokens.closureRecordPattern invalido na config ('$closureRecordPattern'); usado o padrao da casa" }
+$layerTokensRaw = Get-CfgProp $config 'layerTokens'
+if ($null -ne $layerTokensRaw -and ($layerTokensRaw.PSObject.Properties.Name -contains 'closureRecordPattern')) {
+  $closurePatternRaw = $layerTokensRaw.closureRecordPattern
+  if ($closurePatternRaw -isnot [string]) {
+    $closurePatternWarning = 'layerTokens.closureRecordPattern nao e texto na config; usado o padrao da casa'
+  } elseif ([string]::IsNullOrWhiteSpace($closurePatternRaw)) {
+    $closurePatternWarning = 'layerTokens.closureRecordPattern vazio na config; usado o padrao da casa'
+  } else {
+    try {
+      [void][regex]::new($closurePatternRaw)
+      $closureRecordPattern = $closurePatternRaw
+    } catch {
+      $closurePatternWarning = "layerTokens.closureRecordPattern invalido na config ('$closurePatternRaw'); usado o padrao da casa"
+    }
+  }
 }
-if ($null -ne $closurePatternWarning) { $closureRecordPattern = $closureRecordPatternDefault }
 
 $gates = [System.Collections.Generic.List[object]]::new()
 function Add-Gate {
@@ -258,6 +273,16 @@ if (-not $SkipFetch) {
 }
 
 $range = "$BaseRef..HEAD"
+
+# ---- Hashes do estado avaliado: resolvidos antes dos gates, conferidos no fim ----
+function Resolve-CommitSha {
+  param([Parameter(Mandatory)][string]$Ref)
+  $shaRaw = git -C $RepoRoot rev-parse --verify --quiet "$Ref^{commit}" 2>$null
+  if ($LASTEXITCODE -eq 0 -and $shaRaw) { return ([string]$shaRaw).Trim() }
+  return $null
+}
+$baseSha = Resolve-CommitSha -Ref $BaseRef
+$headSha = Resolve-CommitSha -Ref 'HEAD'
 
 # ---- G1: commitsBehind ----
 $ahead = [int](git -C $RepoRoot rev-list --count "$BaseRef..HEAD" 2>$null)
@@ -452,14 +477,7 @@ try {
   }
 } catch { Add-Gate 'K11' 'unknown' "falha ao executar Test-XpzNotNotIsAntipattern: $($_.Exception.Message)" }
 
-# ---- Hashes e sinal de fechamento de versao (informativo; nao altera pushReadiness) ----
-$baseSha = $null
-$headSha = $null
-$baseShaRaw = git -C $RepoRoot rev-parse --verify --quiet "$BaseRef^{commit}" 2>$null
-if ($LASTEXITCODE -eq 0 -and $baseShaRaw) { $baseSha = ([string]$baseShaRaw).Trim() }
-$headShaRaw = git -C $RepoRoot rev-parse --verify --quiet 'HEAD^{commit}' 2>$null
-if ($LASTEXITCODE -eq 0 -and $headShaRaw) { $headSha = ([string]$headShaRaw).Trim() }
-
+# ---- Sinal de fechamento de versao (informativo; nao altera pushReadiness) ----
 # Deteccao SO POR NOME: nunca le conteudo dos registros.
 $closureInRange = [System.Collections.Generic.List[string]]::new()
 if ($null -ne $baseSha) {
@@ -469,18 +487,18 @@ if ($null -ne $baseSha) {
   }
 }
 $closureInWorkingTree = [System.Collections.Generic.List[string]]::new()
-$statusAll = @(git -C $RepoRoot -c core.quotePath=false status --porcelain --untracked-files=all 2>$null | ForEach-Object { $_.ToString() })
+$statusAll = @(git -C $RepoRoot -c core.quotePath=false status --porcelain --no-renames --untracked-files=all 2>$null | ForEach-Object { $_.ToString() })
 foreach ($s in $statusAll) {
+  # --no-renames: renome sai como remocao + adicao, entao o caminho de origem conta,
+  # como no intervalo commitado.
   if ($s.Length -lt 4) { continue }
   $p = $s.Substring(3)
-  $arrow = $p.IndexOf(' -> ')
-  if ($arrow -ge 0) { $p = $p.Substring($arrow + 4) }
   if (Test-ClosureRecordPath -Path $p) { $closureInWorkingTree.Add((Normalize-GitPathForG4 -Path $p)) }
 }
 $closureDetected = ($closureInRange.Count + $closureInWorkingTree.Count) -gt 0
 $closureNextStep = $null
 if ($closureDetected) {
-  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha desta saida; ler o delta inteiro (todos os arquivos, cada diff por inteiro; o orcamento da Fase 2c nao se aplica no fechamento); terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
+  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha desta saida; ler o delta inteiro, exceto o conteudo dos registros de fechamento, que entram so por nome e sao lidos no confronto (todos os demais arquivos, cada diff por inteiro; o orcamento da Fase 2c nao se aplica no fechamento); terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
 }
 $closureReview = [pscustomobject]@{
   detected             = $closureDetected
@@ -489,6 +507,15 @@ $closureReview = [pscustomobject]@{
   recordsInRange       = @($closureInRange)
   recordsInWorkingTree = @($closureInWorkingTree)
   nextStep             = $closureNextStep
+}
+
+# ---- Referencias mudaram durante a execucao? ----
+# Os gates usam refs simbolicas; com BaseRef ou HEAD movidos no meio, os resultados
+# nao pertencem com certeza aos hashes informados -> unknown (fail-closed).
+$baseShaEnd = Resolve-CommitSha -Ref $BaseRef
+$headShaEnd = Resolve-CommitSha -Ref 'HEAD'
+if ($baseShaEnd -ne $baseSha -or $headShaEnd -ne $headSha) {
+  Add-Gate 'G0' 'unknown' "BaseRef ou HEAD mudou durante a execucao (base $baseSha -> $baseShaEnd; head $headSha -> $headShaEnd) -- repita a rodada"
 }
 
 # ---- Consolidacao ----

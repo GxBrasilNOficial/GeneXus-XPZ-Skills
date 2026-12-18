@@ -70,6 +70,7 @@
 ## Fechamento de versão (só quando houver gatilho de fechamento)
 
 - Delta lido nesta sessão (cada diff por inteiro; o orçamento da Fase 2c não se aplica): `<objetos e arquivos lidos>`  ·  fora da leitura ou lidos só em parte, com o motivo concreto: `<lista ou nenhum>`
+- Registros de fechamento no delta, só por nome (conteúdo reservado ao confronto; não conta como leitura parcial): `<lista ou nenhum>`
 - G4: `<warn reportado com evidência de origem desta sessão; aceite anterior será conferido no confronto>`
 - Suspeitas da primeira passada: `<lista ou nenhuma>`
 

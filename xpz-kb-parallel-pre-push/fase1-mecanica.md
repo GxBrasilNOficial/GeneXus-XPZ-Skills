@@ -20,10 +20,10 @@ pwsh -File <repo-skills>\scripts\Invoke-XpzKbParallelPrePushPhase1.ps1 -RepoRoot
 
 JSON de máquina por padrão no stdout, com os campos: `range`, `baseRef`, `baseSha`, `headSha`, `repoRoot`, `pushReadiness`, `fetchStatus`, `configFound`, `commitsAhead`, `commitsBehind`, `gates[]` (cada gate: `id`, `status`, `message`, `detail`) e `closureReview`.
 
-- **`baseSha` / `headSha`**: hashes completos de `BaseRef` e `HEAD` (`null` se a ref não resolver). São os hashes que o [roteiro de fechamento](fechamento-de-versao.md) manda registrar.
-- **`closureReview`**: sinal informativo de fechamento de versão; **não** altera `pushReadiness` nem o exit code. Detecta, **só pelo nome** (sem ler conteúdo), caminhos que casam o token `closureRecordPattern` no intervalo (`recordsInRange`) ou pendentes na árvore de trabalho, inclusive não rastreados (`recordsInWorkingTree`). Com `detected=true`, traz `nextStep` mandando ler o roteiro de fechamento antes da Fase 2. `detected=false` não descarta fechamento: o pedido do usuário continua sendo gatilho. `patternWarning` é nulo no caso normal; quando `closureRecordPattern` vem vazio ou com regex inválida na config, traz o aviso, e o motor usa o padrão da casa. Se os registros da KB tiverem nome fora desse padrão, `detected=false` não é confiável e a omissão de trecho no G4 não os protege; ver o passo 3 do [`SKILL.md`](SKILL.md).
+- **`baseSha` / `headSha`**: hashes completos de `BaseRef` e `HEAD` (`null` se a ref não resolver), resolvidos antes dos gates e conferidos no fim. São os hashes que o [roteiro de fechamento](fechamento-de-versao.md) manda registrar.
+- **`closureReview`**: sinal informativo de fechamento de versão; **não** altera `pushReadiness` nem o exit code. Detecta, **só pelo nome** (sem ler conteúdo), caminhos que casam o token `closureRecordPattern` no intervalo (`recordsInRange`) ou pendentes na árvore de trabalho, inclusive não rastreados (`recordsInWorkingTree`); num renome, o caminho de origem também conta. Com `detected=true`, traz `nextStep` mandando ler o roteiro de fechamento antes da Fase 2. `detected=false` não descarta fechamento: o pedido do usuário continua sendo gatilho. `patternWarning` é nulo no caso normal; quando `closureRecordPattern` vem vazio, com tipo que não é texto ou com regex inválida na config (chave ausente não conta), traz o aviso, e o motor usa o padrão da casa. Se os registros da KB tiverem nome fora desse padrão, `detected=false` não é confiável e a omissão de trecho no G4 não os protege; ver o passo 3 do [`SKILL.md`](SKILL.md).
 
-- **`fetchStatus`**: `skipped` (com `-SkipFetch`) | `ok` (fetch bem-sucedido) | `failed` (fetch falhou → gate G0 `unknown`). `skipped` e `ok` **não** são erro e não adicionam gate G0.
+- **`fetchStatus`**: `skipped` (com `-SkipFetch`) | `ok` (fetch bem-sucedido) | `failed` (fetch falhou → gate G0 `unknown`). `skipped` e `ok` **não** são erro e, por si sós, não adicionam gate G0.
 - **`configFound`**: `true`/`false` — se o `kb-parallel-pre-push.config.json` foi lido.
 
 ### Severidade consolidada (`pushReadiness`)
@@ -43,7 +43,7 @@ Os gates emitem `ok` / `warn` / `block` / `unknown`. A consolidação é **fail-
 
 | Gate | Severidade | O que valida | Notas de contrato |
 |---|---|---|---|
-| **G0** fetch | `unknown` se falhar | `git fetch origin` (a menos de `-SkipFetch`) | só adiciona gate quando o fetch **falha**; `fetchStatus` registra `skipped`/`ok`/`failed` |
+| **G0** fetch/refs | `unknown` | `git fetch origin` (a menos de `-SkipFetch`) | só adiciona gate quando o fetch **falha** ou quando `BaseRef` ou `HEAD` muda durante a execução (repetir a rodada); `fetchStatus` registra `skipped`/`ok`/`failed` |
 | **G1** commitsBehind | `block` (>0) · `unknown` (BaseRef inválido) | remoto à frente | `rev-list` falho (ex.: `BaseRef` inexistente) → `unknown`, `commitsBehind=null`; `commitsBehind>0` → `block` |
 | **G2** branch | `warn` | branch ≠ `main` | detached HEAD → `branch=''` → `warn` (guarda StrictMode) |
 | **G3** working tree | `warn` | mudanças não commitadas | **ignora só `<indexDirName>/` (default `KbIntelligence/`) quando UNTRACKED** (`?? KbIntelligence/`); arquivo do índice rastreado/modificado ainda alerta |
@@ -94,6 +94,6 @@ O orquestrador lê tokens de camada do `kb-parallel-pre-push.config.json` (bloco
 | `acervoDirName` | `ObjetosDaKbEmXml` | G4 (override de whitespace), K3/K4, K11 |
 | `frontDirName` | `ObjetosGeradosParaImportacaoNaKbNoGenexus` | G4 (override de whitespace em XML novo/adicionado da frente) |
 | `metadataFileName` | `kb-source-metadata.md` | K3/K4 (evidência de camada/sync) |
-| `closureRecordPattern` | `(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.md$` | `closureReview` e omissão de trecho no G4 (regex .NET sobre caminho relativo com `/`; vazio ou inválido → padrão da casa + `closureReview.patternWarning`) |
+| `closureRecordPattern` | `(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.md$` | `closureReview` e omissão de trecho no G4 (regex .NET sobre caminho relativo com `/`; vazio, não texto ou inválido → padrão da casa + `closureReview.patternWarning`) |
 
 Só declarar `layerTokens` na config quando a pasta paralela usar nomes **não-padrão**; caso contrário os defaults bastam (ver `examples/kb-parallel-pre-push.config.json.example`).

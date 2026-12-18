@@ -33,6 +33,9 @@
    21. G4 ctx closure - trecho do registro na forma 'texto:numero: texto' nao vaza nem infla a contagem.
    22. G4 ctx acervo - trecho do acervo nessa forma continua warn; caminho iniciado por '+' continua achado.
    23. closure regex - closureRecordPattern invalido ou vazio -> padrao da casa + patternWarning.
+   24. closure type  - closureRecordPattern de tipo nao texto -> idem 23; chave ausente nao avisa; regex valida propria vale.
+   25. closure ren   - registro renomeado na arvore -> detected pelo caminho de origem.
+   26. refs drift    - HEAD ou BaseRef muda durante a execucao -> G0 unknown -> blocked; hashes do inicio.
 #>
 
 Set-StrictMode -Version Latest
@@ -396,6 +399,57 @@ try {
     $o23Text = Invoke-Orch -Root $r23.Root -BaseRef $r23.Base -AsText
     Assert-True ($o23Text.stdout -match 'AVISO: layerTokens\.closureRecordPattern') "23: -AsText deveria avisar para '$badPattern'."
   }
+
+  # --- 24: valor explicito de tipo nao texto -> padrao da casa + aviso; ausente nao avisa; regex propria vale ---
+  $cases24 = @(
+    @{ Json = '{"layerTokens":{"closureRecordPattern":null}}'; Warn = $true },
+    @{ Json = '{"layerTokens":{"closureRecordPattern":[]}}'; Warn = $true },
+    @{ Json = '{"layerTokens":{"closureRecordPattern":{"a":1}}}'; Warn = $true },
+    @{ Json = '{"layerTokens":{"closureRecordPattern":5}}'; Warn = $true },
+    @{ Json = '{"layerTokens":{"closureRecordPattern":true}}'; Warn = $true },
+    @{ Json = '{"layerTokens":{"acervoDirName":"ObjetosDaKbEmXml"}}'; Warn = $false },
+    @{ Json = '{"layerTokens":null}'; Warn = $false },
+    @{ Json = '{"layerTokens":{"closureRecordPattern":"(?i)^Revisoes/"}}'; Warn = $false }
+  )
+  $r24 = New-OrchBase
+  & git -C $r24.Root config core.whitespace blank-at-eol 2>$null
+  & git -C $r24.Root config core.autocrlf false 2>$null
+  Set-XpzPrePushSelfTestFile -Root $r24.Root -RelPath $closureRel -Content $closureLeakContent
+  [void](New-XpzPrePushSelfTestCommit -Root $r24.Root -Message '24: registro')
+  foreach ($c24 in $cases24) {
+    Set-XpzPrePushSelfTestFile -Root $r24.Root -RelPath 'kb-parallel-pre-push.config.json' -Content $c24.Json
+    $o24 = Invoke-Orch -Root $r24.Root -BaseRef $r24.Base
+    $hasWarn24 = -not [string]::IsNullOrWhiteSpace([string]$o24.json.closureReview.patternWarning)
+    Assert-True ($hasWarn24 -eq $c24.Warn) "24: patternWarning=$($c24.Warn) esperado para $($c24.Json)."
+    Assert-True ($o24.json.closureReview.detected -eq $true) "24: detected true esperado para $($c24.Json)."
+    Assert-True ($o24.stdout -notmatch 'VAZOU') "24: conteudo vazou com $($c24.Json)."
+  }
+  Assert-True ($o24.json.closureReview.recordPattern -eq '(?i)^Revisoes/') '24: regex valida propria deveria ser usada.'
+
+  # --- 25: registro renomeado na arvore -> detectado pelo caminho de origem ---
+  $r25 = New-OrchBase
+  Set-XpzPrePushSelfTestFile -Root $r25.Root -RelPath $closureRel -Content "a`nb`nc`nd`n"
+  $r25Head = New-XpzPrePushSelfTestCommit -Root $r25.Root -Message '25: registro commitado'
+  & git -C $r25.Root mv $closureRel 'Nota.md' 2>$null
+  $o25 = Invoke-Orch -Root $r25.Root -BaseRef $r25Head
+  Assert-True ($o25.json.closureReview.detected -eq $true) '25: renome na arvore deveria ser detectado pela origem.'
+  Assert-True (@($o25.json.closureReview.recordsInWorkingTree) -contains $closureRel) '25: caminho de origem esperado em recordsInWorkingTree.'
+  Assert-True ($o25.json.pushReadiness -eq 'warn') "25: pushReadiness warn (so G3) esperado; obtido $($o25.json.pushReadiness)"
+
+  # --- 26: HEAD/BaseRef movido durante a execucao (stub do K8 move a ref) -> G0 unknown ---
+  foreach ($drift26 in @('commit --allow-empty -q -m drift', 'branch -f base-movel HEAD')) {
+    $r26 = New-OrchBase
+    $stub26 = "param([switch]`$AsJson)`n[void](& git -C (Split-Path -Parent `$PSScriptRoot) $drift26 2>&1)`n'{`"estado_operacional_sugerido`":`"materializado_e_indice_validado`"}'`n"
+    Set-XpzPrePushSelfTestFile -Root $r26.Root -RelPath 'scripts/Test-FixKbSetupAudit.ps1' -Content $stub26
+    $r26Head = New-XpzPrePushSelfTestCommit -Root $r26.Root -Message '26: stub que move ref'
+    & git -C $r26.Root branch base-movel $r26.Base 2>$null
+    $o26 = Invoke-Orch -Root $r26.Root -BaseRef 'base-movel'
+    $g0_26 = @($o26.json.gates | Where-Object { $_.id -eq 'G0' })
+    Assert-True ($g0_26.Count -eq 1 -and $g0_26[0].status -eq 'unknown') "26: G0 unknown esperado com '$drift26'."
+    Assert-True ($o26.json.pushReadiness -eq 'blocked' -and $o26.exit -eq 1) "26: blocked esperado com '$drift26'."
+    Assert-True ($o26.json.headSha -eq $r26Head -and $o26.json.baseSha -eq $r26.Base) "26: hashes do inicio esperados com '$drift26'."
+  }
+  Assert-True (@($o1.json.gates | Where-Object { $_.id -eq 'G0' }).Count -eq 0) '26: sem mudanca de ref, nao deve haver gate G0.'
 
   'XPZ_KB_PREPUSH_PHASE1_SELFTEST_OK'
 }

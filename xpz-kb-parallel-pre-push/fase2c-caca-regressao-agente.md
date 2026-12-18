@@ -54,7 +54,7 @@ Antes de rotular **suspeita**: consultar o **catálogo de padrões aceitos por-K
 - Prioridade: Procedure/WebPanel com Source não-`SAME`; Domain/Table só se o regime 2b pedir.
 - Cobertura **parcial** exige listar **nominalmente** o que ficou de fora.
 - O orçamento conta objetos. Um objeto só conta como lido quando o diff dele foi lido por inteiro; leitura de trechos de um diff longo é cobertura parcial daquele objeto e entra na lista do que ficou de fora.
-- Na [revisão de fechamento de versão](fechamento-de-versao.md#primeira-passada-no-delta), o orçamento e o recorte desta fase não se aplicam: a primeira passada lê o delta inteiro conforme o roteiro, inclusive objetos fora do filtro desta fase.
+- Na [revisão de fechamento de versão](fechamento-de-versao.md#primeira-passada-no-delta), o orçamento e o recorte desta fase não se aplicam: a primeira passada lê o delta inteiro conforme o roteiro, inclusive objetos fora do filtro desta fase; só o conteúdo dos registros de fechamento fica para o confronto.
 
 ## Checklist (agente)
 
