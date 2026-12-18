@@ -1,11 +1,13 @@
 # Relatório de pré-push de pasta paralela — RE-VALIDAÇÃO (molde)
 
-> Molde de relatório de **re-validação** (segunda passada após o usuário aplicar correções de uma primeira passada — estilo do experimento-002). Registre o que mudou desde a passada anterior. A rodada termina com a entrega do relatório. Se houver pedido de fechamento de versão, [prossiga com a revisão](../fechamento-de-versao.md).
+> Molde de relatório de **re-validação** (segunda passada após o usuário aplicar correções de uma primeira passada — estilo do experimento-002). Registre o que mudou desde a passada anterior. A rodada termina com a entrega do relatório. Se houver gatilho de fechamento de versão (pedido do usuário ou `closureReview.detected=true`), [prossiga com a revisão](../fechamento-de-versao.md).
 
 ## Identificação da rodada
 
 - **Pasta paralela (KB):** `<caminho>`
 - **Range:** `<BaseRef..HEAD>`  ·  **fetch:** `<ok|skipped|failed>`
+- **baseSha:** `<hash completo>`  ·  **headSha:** `<hash completo>` (copiados da saída da Fase 1 desta passada)
+- **closureReview:** `<detected=true|false>`  ·  registros por nome: `<lista ou n/a>`  ·  patternWarning: `<aviso ou n/a>`
 - **Passada anterior:** `<referência/horário do relatório de primeira passada>`
 - **Correções aplicadas pelo usuário desde então:** `<resumo>`
 

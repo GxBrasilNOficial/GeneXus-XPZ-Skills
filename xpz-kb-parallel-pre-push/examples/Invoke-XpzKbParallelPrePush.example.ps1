@@ -11,8 +11,9 @@ injetando a raiz local da pasta paralela (-RepoRoot) e repassando os parametros.
 Simetrico aos demais wrappers locais (que delegam aos motores compartilhados).
 
 Contrato de saida herdado do motor:
-- JSON de maquina por padrao no stdout (campos pushReadiness, fetchStatus,
-  configFound, commitsAhead, commitsBehind, gates[]). -AsText da saida humana.
+- JSON de maquina por padrao no stdout (campos range, baseRef, baseSha,
+  headSha, repoRoot, pushReadiness, fetchStatus, configFound, commitsAhead,
+  commitsBehind, gates[], closureReview). -AsText da saida humana.
 - EXIT: 0 ready, 2 warn, 1 blocked. `unknown` em qualquer gate consolida em
   blocked (fail-closed).
 

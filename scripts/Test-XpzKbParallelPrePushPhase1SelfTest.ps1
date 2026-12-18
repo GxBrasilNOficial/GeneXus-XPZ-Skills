@@ -30,6 +30,9 @@
    18. closure none  - sem registro de fechamento -> detected=false; baseSha/headSha completos.
    19. closure range - registro no intervalo -> detected; trecho do registro nao vaza no G4.
    20. closure tree  - registro so na arvore -> detected; pushReadiness so pelo G3.
+   21. G4 ctx closure - trecho do registro na forma 'texto:numero: texto' nao vaza nem infla a contagem.
+   22. G4 ctx acervo - trecho do acervo nessa forma continua warn; caminho iniciado por '+' continua achado.
+   23. closure regex - closureRecordPattern invalido ou vazio -> padrao da casa + patternWarning.
 #>
 
 Set-StrictMode -Version Latest
@@ -343,6 +346,56 @@ try {
   Assert-True ($o20.json.closureReview.detected -eq $true) "20: closureReview.detected true esperado; obtido $($o20.json.closureReview.detected)"
   Assert-True (@($o20.json.closureReview.recordsInWorkingTree) -contains 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md') '20: registro deveria aparecer em recordsInWorkingTree.'
   Assert-True ($o20.json.pushReadiness -eq 'warn') "20: pushReadiness warn (so G3) esperado; obtido $($o20.json.pushReadiness)"
+
+  # --- 21: contexto do registro com forma de achado ('texto:numero: texto') ---
+  $closureRel = 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md'
+  $closureLeakContent = "VAZOU-1 simples `n- 14:30: VAZOU-2 hora `nProc.xml:120: VAZOU-3 citacao `n"
+  $r21 = New-OrchBase
+  & git -C $r21.Root config core.whitespace blank-at-eol 2>$null
+  & git -C $r21.Root config core.autocrlf false 2>$null
+  Set-XpzPrePushSelfTestFile -Root $r21.Root -RelPath $closureRel -Content $closureLeakContent
+  [void](New-XpzPrePushSelfTestCommit -Root $r21.Root -Message '21: registro com horario e citacao')
+  $o21 = Invoke-Orch -Root $r21.Root -BaseRef $r21.Base
+  $g4_21 = (@($o21.json.gates | Where-Object { $_.id -eq 'G4' })[0])
+  Assert-True ($o21.stdout -notmatch 'VAZOU') '21: conteudo do registro nao pode vazar no JSON.'
+  Assert-True ($g4_21.message -match '^3 whitespace') "21: contagem 3 esperada; obtido $($g4_21.message)"
+  $o21Text = Invoke-Orch -Root $r21.Root -BaseRef $r21.Base -AsText
+  Assert-True ($o21Text.stdout -notmatch 'VAZOU') '21: conteudo do registro nao pode vazar no -AsText.'
+
+  # --- 22: contexto do acervo com forma de achado -> segue warn; caminho '+...' segue achado ---
+  $r22 = New-OrchBase
+  & git -C $r22.Root config core.whitespace blank-at-eol 2>$null
+  & git -C $r22.Root config core.autocrlf false 2>$null
+  Set-XpzPrePushSelfTestFile -Root $r22.Root -RelPath 'ObjetosDaKbEmXml/Procedure/Objeto.xml' -Content "<Object>`nmsg:10: texto `n</Object>`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r22.Root -Message '22: contexto do acervo')
+  $o22 = Invoke-Orch -Root $r22.Root -BaseRef $r22.Base
+  $g4_22 = (@($o22.json.gates | Where-Object { $_.id -eq 'G4' })[0])
+  Assert-True ($g4_22.status -eq 'warn') "22: G4 warn esperado; obtido $($g4_22.status)"
+  Assert-True ($g4_22.message -match '^1 whitespace') "22: contagem 1 esperada; obtido $($g4_22.message)"
+  Set-XpzPrePushSelfTestFile -Root $r22.Root -RelPath '+nota.txt' -Content "linha `n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r22.Root -Message '22: caminho iniciado por +')
+  $o22b = Invoke-Orch -Root $r22.Root -BaseRef $r22.Base
+  $g4_22b = (@($o22b.json.gates | Where-Object { $_.id -eq 'G4' })[0])
+  Assert-True ($g4_22b.status -eq 'block') "22: G4 block esperado para '+nota.txt'; obtido $($g4_22b.status)"
+  Assert-True (@($g4_22b.detail | Where-Object { $_.path -eq '+nota.txt' }).Count -eq 1) "22: '+nota.txt' deveria ser achado."
+
+  # --- 23: closureRecordPattern invalido/vazio -> padrao da casa + aviso; nada vaza ---
+  Assert-True ($null -eq $o21.json.closureReview.patternWarning) '23: patternWarning deveria ser nulo sem config.'
+  foreach ($badPattern in @('(abc', '')) {
+    $r23 = New-OrchBase
+    & git -C $r23.Root config core.whitespace blank-at-eol 2>$null
+    & git -C $r23.Root config core.autocrlf false 2>$null
+    $cfg23 = @{ layerTokens = @{ closureRecordPattern = $badPattern } } | ConvertTo-Json
+    Set-XpzPrePushSelfTestFile -Root $r23.Root -RelPath 'kb-parallel-pre-push.config.json' -Content $cfg23
+    Set-XpzPrePushSelfTestFile -Root $r23.Root -RelPath $closureRel -Content $closureLeakContent
+    [void](New-XpzPrePushSelfTestCommit -Root $r23.Root -Message '23: padrao ruim')
+    $o23 = Invoke-Orch -Root $r23.Root -BaseRef $r23.Base
+    Assert-True (-not [string]::IsNullOrWhiteSpace([string]$o23.json.closureReview.patternWarning)) "23: patternWarning esperado para '$badPattern'."
+    Assert-True (@($o23.json.closureReview.recordsInRange).Count -eq 1) "23: so o registro deveria casar com '$badPattern'."
+    Assert-True ($o23.stdout -notmatch 'VAZOU') "23: conteudo vazou com padrao '$badPattern'."
+    $o23Text = Invoke-Orch -Root $r23.Root -BaseRef $r23.Base -AsText
+    Assert-True ($o23Text.stdout -match 'AVISO: layerTokens\.closureRecordPattern') "23: -AsText deveria avisar para '$badPattern'."
+  }
 
   'XPZ_KB_PREPUSH_PHASE1_SELFTEST_OK'
 }

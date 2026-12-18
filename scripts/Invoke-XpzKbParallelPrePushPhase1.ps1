@@ -36,6 +36,8 @@
   detectado, emite nextStep apontando o roteiro de fechamento. Nao altera
   pushReadiness. Linhas de contexto do G4 que ecoariam conteudo de registro de
   fechamento sao omitidas, para nao contaminar a primeira passada.
+  closureRecordPattern vazio ou invalido cai no padrao da casa, com aviso em
+  closureReview.patternWarning.
 
 .PARAMETER BaseRef
   Referencia git base (default: origin/main).
@@ -100,7 +102,18 @@ $indexDirName        = [string](Get-LayerToken 'indexDirName' 'KbIntelligence')
 $acervoDirName       = [string](Get-LayerToken 'acervoDirName' 'ObjetosDaKbEmXml')
 $frontDirName        = [string](Get-LayerToken 'frontDirName' 'ObjetosGeradosParaImportacaoNaKbNoGenexus')
 $metadataFileName    = [string](Get-LayerToken 'metadataFileName' 'kb-source-metadata.md')
-$closureRecordPattern = [string](Get-LayerToken 'closureRecordPattern' '(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.md$')
+$closureRecordPatternDefault = '(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.md$'
+$closureRecordPattern = [string](Get-LayerToken 'closureRecordPattern' $closureRecordPatternDefault)
+# Padrao invalido desligaria a deteccao e a omissao do G4; padrao vazio casaria
+# qualquer arquivo. Nos dois casos: usar o padrao da casa e avisar na saida.
+$closurePatternWarning = $null
+if ([string]::IsNullOrWhiteSpace($closureRecordPattern)) {
+  $closurePatternWarning = 'layerTokens.closureRecordPattern vazio na config; usado o padrao da casa'
+} else {
+  try { [void][regex]::new($closureRecordPattern) }
+  catch { $closurePatternWarning = "layerTokens.closureRecordPattern invalido na config ('$closureRecordPattern'); usado o padrao da casa" }
+}
+if ($null -ne $closurePatternWarning) { $closureRecordPattern = $closureRecordPatternDefault }
 
 $gates = [System.Collections.Generic.List[object]]::new()
 function Add-Gate {
@@ -186,6 +199,28 @@ function ConvertFrom-GitDiffCheckLine {
   }
 }
 
+function ConvertFrom-GitDiffCheckOutput {
+  # Cada achado de whitespace e seguido por UMA linha '+<conteudo do arquivo>'.
+  # Essa linha e contexto, mesmo quando o conteudo tem a forma 'texto:numero: texto';
+  # le-la como achado inflaria a contagem, inventaria caminho e exporia conteudo.
+  # 'new blank line at EOF' e 'leftover conflict marker' nao trazem linha de contexto.
+  param([AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines)
+
+  $expectContext = $false
+  foreach ($raw in $Lines) {
+    if ($expectContext -and $raw.StartsWith('+', [System.StringComparison]::Ordinal)) {
+      $expectContext = $false
+      [pscustomobject]@{ path = $null; line = $null; message = $raw; classification = 'unparsed' }
+      continue
+    }
+    $parsed = ConvertFrom-GitDiffCheckLine -Line $raw
+    if ($parsed.classification -ne 'unparsed') {
+      $expectContext = $parsed.message -notmatch '^(new blank line at EOF|leftover conflict marker)'
+    }
+    $parsed
+  }
+}
+
 function Test-ClosureRecordPath {
   param([AllowEmptyString()][string]$Path)
   if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
@@ -259,7 +294,7 @@ else { Add-Gate 'G3' 'ok' "working tree limpo ($indexDirName/ untracked ignorado
 # modificado na frente e demais caminhos continuam block.
 # Stringifica a saida (incl. stderr via 2>&1): evita ErrorRecord profundo no
 # detail, que truncaria o JSON de maquina; mantem o -match por linha funcionando.
-$diffCheck = @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --check $range 2>&1 | ForEach-Object { $_.ToString() })
+$diffCheck = @(git -C $RepoRoot -c core.quotePath=false diff --no-color --no-renames --check $range 2>&1 | ForEach-Object { $_.ToString() })
 $diffCheckExit = $LASTEXITCODE
 $addedPathsRaw = @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only --diff-filter=A $range 2>$null | ForEach-Object { $_.ToString() })
 $addedPathSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -268,7 +303,7 @@ foreach ($addedPath in $addedPathsRaw) {
   if (-not [string]::IsNullOrWhiteSpace($normalizedAddedPath)) { [void]$addedPathSet.Add($normalizedAddedPath) }
 }
 if ($diffCheckExit -ne 0) {
-  $parsedLines = @($diffCheck | ForEach-Object { ConvertFrom-GitDiffCheckLine -Line $_ })
+  $parsedLines = @(ConvertFrom-GitDiffCheckOutput -Lines $diffCheck)
   # Anti-contaminacao do fechamento: as linhas 'unparsed' que seguem um achado
   # repetem o trecho do arquivo. Quando o achado e um registro de fechamento,
   # omitir esse trecho (o agente nao pode ver conclusoes antes do parecer).
@@ -450,6 +485,7 @@ if ($closureDetected) {
 $closureReview = [pscustomobject]@{
   detected             = $closureDetected
   recordPattern        = $closureRecordPattern
+  patternWarning       = $closurePatternWarning
   recordsInRange       = @($closureInRange)
   recordsInWorkingTree = @($closureInWorkingTree)
   nextStep             = $closureNextStep
@@ -505,6 +541,7 @@ if ($AsText) {
   } else {
     "Fechamento de versao: nao detectado por nome (o pedido do usuario ainda pode acionar o roteiro)"
   }
+  if ($null -ne $closurePatternWarning) { "           AVISO: $closurePatternWarning" }
   ""
   "pushReadiness: $($pushReadiness.ToUpper())"
 } else {
