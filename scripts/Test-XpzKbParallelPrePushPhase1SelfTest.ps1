@@ -438,6 +438,22 @@ try {
   Assert-True (@($o25.json.closureReview.recordsInWorkingTree) -contains $closureRel) '25: caminho de origem esperado em recordsInWorkingTree.'
   Assert-True ($o25.json.pushReadiness -eq 'warn') "25: pushReadiness warn (so G3) esperado; obtido $($o25.json.pushReadiness)"
 
+  # --- 25b: registro renomeado e commitado para nome fora do padrao, com whitespace -> detectado pela origem; trecho nao vaza ---
+  $r25b = New-OrchBase
+  & git -C $r25b.Root config core.whitespace blank-at-eol 2>$null
+  & git -C $r25b.Root config core.autocrlf false 2>$null
+  Set-XpzPrePushSelfTestFile -Root $r25b.Root -RelPath $closureRel -Content "# Registro`n"
+  $base25b = New-XpzPrePushSelfTestCommit -Root $r25b.Root -Message '25b: registro base'
+  Remove-XpzPrePushSelfTestPath -Root $r25b.Root -RelPath $closureRel
+  Set-XpzPrePushSelfTestFile -Root $r25b.Root -RelPath 'Notas/Registro.md' -Content "# Registro`nCONCLUSAO-SECRETA-RENOME  `n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r25b.Root -Message '25b: registro renomeado para nome fora do padrao')
+  $o25b = Invoke-Orch -Root $r25b.Root -BaseRef $base25b
+  Assert-True ($o25b.json.closureReview.detected -eq $true) "25b: closureReview.detected true esperado; obtido $($o25b.json.closureReview.detected)"
+  Assert-True (@($o25b.json.closureReview.recordsInRange) -contains $closureRel) '25b: caminho de origem do renome deveria aparecer em recordsInRange.'
+  Assert-True ($o25b.stdout -notmatch 'CONCLUSAO-SECRETA-RENOME') '25b: conteudo do registro renomeado nao pode vazar no JSON (G4 detail).'
+  $o25bText = Invoke-Orch -Root $r25b.Root -BaseRef $base25b -AsText
+  Assert-True ($o25bText.stdout -notmatch 'CONCLUSAO-SECRETA-RENOME') '25b: conteudo do registro renomeado nao pode vazar no -AsText.'
+
   # --- 26: HEAD/BaseRef movido durante a execucao (stub do K8 move a ref) -> G0 unknown ---
   foreach ($drift26 in @('commit --allow-empty -q -m drift', 'branch -f base-movel HEAD')) {
     $r26 = New-OrchBase

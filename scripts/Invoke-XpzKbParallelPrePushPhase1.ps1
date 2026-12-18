@@ -346,10 +346,18 @@ if ($diffCheckExit -ne 0) {
   # Anti-contaminacao do fechamento: as linhas 'unparsed' que seguem um achado
   # repetem o trecho do arquivo. Quando o achado e um registro de fechamento,
   # omitir esse trecho (o agente nao pode ver conclusoes antes do parecer).
-  $insideClosureRecord = $false
+  # Fail-closed: se o intervalo tem registro de fechamento por nome (inclusive como
+  # origem de renome, pelo --no-renames), omitir todo contexto do G4. A mascara por
+  # caminho do achado nao basta: num renome o achado aponta o destino, que pode nao
+  # casar closureRecordPattern.
+  $rangeHasClosureRecord = $false
+  foreach ($rangeName in @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only $revRange 2>$null | ForEach-Object { $_.ToString() })) {
+    if (Test-ClosureRecordPath -Path $rangeName) { $rangeHasClosureRecord = $true; break }
+  }
+  $insideClosureRecord = $rangeHasClosureRecord
   foreach ($pl in $parsedLines) {
     if ($pl.classification -ne 'unparsed') {
-      $insideClosureRecord = Test-ClosureRecordPath -Path $pl.path
+      $insideClosureRecord = $rangeHasClosureRecord -or (Test-ClosureRecordPath -Path $pl.path)
     } elseif ($insideClosureRecord) {
       $pl.message = '[trecho de registro de fechamento omitido]'
     }
