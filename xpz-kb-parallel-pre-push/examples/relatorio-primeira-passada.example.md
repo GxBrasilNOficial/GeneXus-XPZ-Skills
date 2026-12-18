@@ -10,7 +10,7 @@
 - **fetch:** `<ok|skipped|failed>`  ·  **config encontrado:** `<true|false>`
 - **commitsAhead:** `<n>`  ·  **commitsBehind:** `<n>`
 - **baseSha:** `<hash completo da saída do orquestrador>`  ·  **headSha:** `<hash completo>`
-- **closureReview:** `<detected=true|false>`; registros por nome: `<lista ou nenhum>` (com `true`, ou com pedido de fechamento, este relatório é o parecer da primeira passada do [roteiro](../fechamento-de-versao.md))
+- **closureReview:** `<detected=true|false>`; registros por nome: `<lista ou nenhum>`; patternWarning: `<aviso ou n/a>` (com `true`, ou com pedido de fechamento, este relatório é o parecer da primeira passada do [roteiro](../fechamento-de-versao.md))
 
 ## Fase 1 — mecânica (`Invoke-XpzKbParallelPrePushPhase1.ps1`)
 

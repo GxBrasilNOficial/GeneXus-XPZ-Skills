@@ -17,7 +17,8 @@
     "tempDirNames aceita lista; nativeKbRootPattern e regex .NET.",
     "frontDirName identifica a area de frentes de importacao para o G4.",
     "closureRecordPattern (regex .NET sobre caminho relativo com /) identifica, so pelo",
-    "nome, os registros de fechamento de versao para closureReview e para omitir trecho no G4."
+    "nome, os registros de fechamento de versao para closureReview e para omitir trecho no G4.",
+    "Padrao vazio ou regex invalida cai no padrao da casa, com aviso em closureReview.patternWarning."
   ],
   "setupAuditWrapper": "Test-MinhaKbSetupAudit.ps1",
   "indexGateWrapper": "Test-MinhaKbIndexGate.ps1",
