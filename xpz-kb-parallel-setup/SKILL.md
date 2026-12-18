@@ -570,6 +570,7 @@ Referencia rápida para decidir o peso operacional da ausencia de cada wrapper. 
   - resumo Git limitado ao acervo oficial quando houver mudanca material
   - limpeza localizada de residuos de objeto renomeado por `guid`, preservando o XML com nome atual e `lastUpdate` mais confiavel
   - repasse opcional de `ExpectedItems` para distinguir foco esperado e retorno oficial adicional
+  - repasse opcional de `ApprovedSdtItemGuidChurnPath` para autorizar troca de GUID de item de SDT que o sync bloqueia por padrão; wrapper local sem o parâmetro sai em `INVENTORY_SURFACE_ADVISORY` (`optional_param_missing`) e não consegue autorizar a troca até ser realinhado ao molde
   - índice derivado em `KbIntelligence\kb-intelligence.sqlite`
   - `last_index_build_run_at` gravado na tabela `metadata` do SQLite e espelhado no relatório de validação
   - consulta e regeneracao do índice por wrappers locais, sem reimplementar o motor compartilhado

@@ -71,7 +71,10 @@ escopo desta frente).
     `changes` lista `objectGuid`, `elementKind`, `groupPath`, `elementName`, `oldGuid` e
     `newGuid`. Sem autorizacao completa e sem entradas sobrando, o sync bloqueia antes de
     gravar metadata ou XML. So informar apos decisao explicita do usuario para cada
-    mudanca exata.
+    mudanca exata. SDT com `lastUpdate` mais antigo que o do arquivo de destino fica fora da
+    comparacao, porque a gravacao o ignoraria (`skipped-older-lastUpdate`). Limites: a
+    comparacao casa o objeto por GUID e o elemento por grupo+tipo+nome; objeto recriado com
+    GUID novo e item de grupo ou nome alterado nao contam como troca.
 
 .EXAMPLE
 .\Sync-GeneXusXpzToXml.ps1 -InputPath C:\Exports\MeuPacote.xpz -DestinationRoot C:\Acervo\ObjetosDaKbEmXml
@@ -703,6 +706,27 @@ function Get-GeneXusSdtAcervoBaselineIndex {
     return [pscustomobject]@{ Entries = $entries; Issues = @($issues.ToArray()) }
 }
 
+function Test-ItemSkippedByOlderLastUpdate {
+    # Mesma regra de Write-ItemToDestination: com arquivo no destino, lastUpdate entrante
+    # estritamente mais antigo nao e gravado. lastUpdate ilegivel devolve $false, para a
+    # comparacao de GUID continuar valendo. Rename por GUID (destino ainda inexistente) tambem
+    # devolve $false: naquele caminho o arquivo e movido antes da regra de lastUpdate.
+    param(
+        [Parameter(Mandatory = $true)][object]$Item,
+        [Parameter(Mandatory = $true)][string]$Root
+    )
+
+    $filePath = Resolve-ItemDestinationPath -Root $Root -FolderType $Item.FolderType -NormalizedName $Item.NormalizedName
+    if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) { return $false }
+    try {
+        $incoming = Get-LastUpdateInfoFromNode -Node $Item.Node
+        $existing = Get-LastUpdateInfoFromFile -FilePath $filePath
+        return ($incoming.ParsedValue -lt $existing.ParsedValue)
+    } catch {
+        return $false
+    }
+}
+
 function Invoke-GeneXusSdtItemGuidChurnDetection {
     param(
         [AllowEmptyCollection()][object[]]$Items = @(),
@@ -730,6 +754,7 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
 
     $findings = New-Object System.Collections.Generic.List[object]
     $evaluatedObjects = 0
+    $skippedOlderObjects = New-Object System.Collections.Generic.List[string]
     $comparedElements = 0
     $newElements = 0
     $removedElements = 0
@@ -738,6 +763,10 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
     foreach ($item in $sdtItems) {
         $objectGuid = ConvertTo-GeneXusSdtIdentityGuid -Value ([string]$item.Guid)
         if ([string]::IsNullOrWhiteSpace($objectGuid)) { continue }
+        if (Test-ItemSkippedByOlderLastUpdate -Item $item -Root $DestinationRoot) {
+            $skippedOlderObjects.Add("$($item.FolderType):$($item.LogicalName)") | Out-Null
+            continue
+        }
 
         $incomingMap = $null
         try {
@@ -902,6 +931,7 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
         Status = $status
         Blocked = $blocked
         EvaluatedObjects = $evaluatedObjects
+        SkippedOlderObjects = @($skippedOlderObjects.ToArray())
         ComparedElements = $comparedElements
         NewElements = $newElements
         RemovedElements = $removedElements
@@ -1386,6 +1416,7 @@ try {
         SdtItemGuidChurnStatus = [string]$sdtGuidChurnResult.Status
         SdtItemGuidChurnBlocked = [bool]$sdtGuidChurnBlocked
         SdtItemGuidChurnObjectsEvaluated = [int]$sdtGuidChurnResult.EvaluatedObjects
+        SdtItemGuidChurnObjectsSkippedOlder = @($sdtGuidChurnResult.SkippedOlderObjects).Count
         SdtItemGuidChurnElementsCompared = [int]$sdtGuidChurnResult.ComparedElements
         SdtItemGuidChurnElementsChanged = [int]$sdtGuidChurnResult.ChurnElements
         SdtItemGuidChurnElementsApproved = @($sdtGuidChurnResult.ApprovedFindings).Count

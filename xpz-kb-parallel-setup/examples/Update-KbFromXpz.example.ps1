@@ -57,6 +57,12 @@ compartilhado para comparar foco esperado versus retorno oficial da KB. Ao
 invocar via `pwsh -File` a partir de Bash/CMD, prefira string única separada
 por vírgula para evitar ambiguidade de parser entre shells.
 
+.PARAMETER ApprovedSdtItemGuidChurnPath
+Caminho opcional de JSON UTF-8 sem BOM, repassado ao motor, com a autorização exata
+de cada troca de GUID de Item/LevelInfo de SDT. Sem ele, uma troca detectada bloqueia
+o sync antes de gravar metadata ou XML. Informar só após decisão explícita do usuário
+sobre cada troca; formato em xpz-sync/SKILL.md.
+
 .PARAMETER SharedSkillsRoot
 Raiz local da base compartilhada `GeneXus-XPZ-Skills`. Use este parâmetro quando
 o wrapper sanitizado for adaptado para um ambiente com outro caminho local.
@@ -102,6 +108,8 @@ param(
     [switch]$AllowMaskDegraded,
 
     [string[]]$ExpectedItems = @(),
+
+    [string]$ApprovedSdtItemGuidChurnPath,
 
     [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills",
 
@@ -404,6 +412,11 @@ if ($KeepReport) {
 
 if ($ExpectedItems.Count -gt 0) {
     $params.ExpectedItems = @($ExpectedItems)
+}
+
+# Repassar também quando vier vazio de forma explícita: o motor recusa caminho vazio.
+if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
+    $params.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
 }
 
 # O motor emite no stdout uma unica linha JSON (-Compress). Invocado in-process via &,

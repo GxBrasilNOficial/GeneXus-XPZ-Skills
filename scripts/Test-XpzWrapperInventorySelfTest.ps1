@@ -749,6 +749,17 @@ param(
     Assert-Contains -Text $output -Pattern 'INVENTORY_SURFACE_ADVISORY:.*Query-DemoKbIntelligence\.ps1\(reason=optional_param_missing: -Opt\)' -Message 'E2E-1 opcional ausente emitido como INVENTORY_SURFACE_ADVISORY'
     Assert-NotContains -Text $output -Pattern '\bINVENTORY_OK\b' -Message 'E2E-1 wrapper com surface_mismatch nao pode retornar OK'
 
+    # E2E-1b: molde REAL do sync. Wrapper local anterior ao -ApprovedSdtItemGuidChurnPath nao consegue
+    # autorizar troca de GUID de item de SDT; deve sair como advisory, e o molde deve repassar o parametro.
+    $realUpdateMold = [System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-setup\examples\Update-KbFromXpz.example.ps1'))
+    Assert-Contains -Text $realUpdateMold -Pattern '\$params\.ApprovedSdtItemGuidChurnPath\s*=' -Message 'E2E-1b molde do sync deve repassar ApprovedSdtItemGuidChurnPath ao motor'
+    $staleUpdate = $realUpdateMold.Replace('    [string]$ApprovedSdtItemGuidChurnPath,', '')
+    Set-Content -LiteralPath (Join-Path $examplesPath 'Update-KbFromXpz.example.ps1') -Value $realUpdateMold -Encoding utf8NoBOM
+    Set-Content -LiteralPath $updateStandardPath -Value $staleUpdate -Encoding utf8NoBOM
+    $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
+        ForEach-Object { $_.ToString() }) -join ' '
+    Assert-Contains -Text $output -Pattern 'Update-DemoKbFromXpz\.ps1\(reason=optional_param_missing: -ApprovedSdtItemGuidChurnPath\)' -Message 'E2E-1b wrapper de sync sem ApprovedSdtItemGuidChurnPath deve sair como advisory'
+
     # E2E-2: advisory-so (ValidateSet reduzido) -> INVENTORY_SURFACE_ADVISORY sem surface_mismatch, e sem INVENTORY_OK
     @'
 #requires -Version 7.4

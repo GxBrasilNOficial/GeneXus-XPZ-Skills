@@ -19,7 +19,10 @@
       8. SDT novo sem baseline no acervo -> cria normalmente, sem bloqueio;
       9. adicao/remocao de itens sem troca de GUIDs existentes -> atualiza sem bloqueio;
       10. rename por GUID com itens preservados (-FullSnapshot) -> renomeia sem bloqueio;
-      11. baseline SDT ilegivel no acervo -> bloqueia por falha de confianca da comparacao.
+      11. baseline SDT ilegivel no acervo -> bloqueia por falha de confianca da comparacao;
+      12. pacote com lastUpdate mais antigo que o acervo e troca de GUID -> nao bloqueia; o item
+          sai como skipped-older-lastUpdate e o arquivo nao muda;
+      13. lastUpdate igual ao do acervo e troca de GUID -> bloqueia (a gravacao ocorreria).
 
     Token de sucesso no stdout + exit 0: GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK
 #>
@@ -393,6 +396,36 @@ try {
     Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso11: Blocked deveria ser true.'
     Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnIssues).Count -eq 1) 'Caso11: deveria haver 1 issue de baseline.'
     Assert (-not (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtNovo.xml'))) 'Caso11: nao deveria criar arquivo algum.'
+
+    # --- Caso 12 ---
+    $w = New-CaseRoot -Name 'olderpackage'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $hashBefore = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2025-06-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -eq 0) "Caso12: exit=$($r.ExitCode), esperado 0. Stderr: $($r.StdErr)"
+    Assert ($null -ne $r.Summary -and $r.Summary.SkippedOlderLastUpdate -eq 1) 'Caso12: SkippedOlderLastUpdate deveria ser 1.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'clean') 'Caso12: status deveria ser clean.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnObjectsSkippedOlder -eq 1) 'Caso12: ObjectsSkippedOlder deveria ser 1.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso12: acervo nao deveria mudar.'
+
+    # --- Caso 13 ---
+    $w = New-CaseRoot -Name 'samelastupdate'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $hashBefore = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -ne 0) 'Caso13: lastUpdate igual com troca deveria bloquear.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'blocked') 'Caso13: status deveria ser blocked.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso13: acervo nao deveria mudar.'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
