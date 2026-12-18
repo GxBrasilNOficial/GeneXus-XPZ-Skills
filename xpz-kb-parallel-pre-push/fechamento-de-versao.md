@@ -19,11 +19,17 @@ Até entregar esse parecer, evite que buscas e comandos exibam conteúdo dos reg
 
 Antes de abrir o registro anterior, examine o conteúdo do delta acumulado pendente de publicação. Leia por inteiro todos os arquivos do delta, inclusive diffs longos, documentação, SDT e WorkWith, com uma única exceção: os registros de fechamento presentes no delta entram nesta passada só por nome, e o conteúdo deles é lido no confronto. Essa exclusão não torna a revisão parcial. Para os demais arquivos, o orçamento e o recorte da Fase 2c não limitam esta passada. Tamanho ou custo de leitura não justificam leitura parcial; só uma impossibilidade concreta, declarada com o motivo. A listagem de arquivos, o `git diff --stat` e a classificação por checksum ajudam a escolher o que ler. Se não for possível completar a leitura, liste os arquivos ou trechos não examinados e apresente a revisão como parcial.
 
-Entregue ao responsável o parecer da primeira passada, com o intervalo revisado, os objetos e arquivos efetivamente lidos, o que ficou de fora e as dúvidas ou suspeitas encontradas. Se a lista de suspeitas estiver vazia, informe isso. Termine a resposta perguntando: «Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?» Aguarde a confirmação antes de abrir as perguntas e respostas.
+Nessa leitura:
+
+- **Ordem:** leia primeiro os objetos e o código; deixe pendências, planos e outros documentos que possam trazer conclusões anteriores para o fim. Antes de abri-los, anote as suspeitas já formadas. Se eles expuserem conclusões, declare a contaminação como indicado acima.
+- **Truncamento:** saída cortada pela ferramenta não conta como leitura. Releia o trecho em partes até cobri-lo por inteiro, inclusive dentro de linhas muito longas, ou declare o que faltou.
+- **Binários:** quando houver meio seguro, extraia e leia o conteúdo (em planilha, as células); se não houver, declare o arquivo fora da leitura, com o motivo. Nome, tamanho ou hash não contam como leitura.
+
+Entregue ao responsável o parecer da primeira passada, com o intervalo revisado, os objetos e arquivos efetivamente lidos, o que ficou de fora e as dúvidas ou suspeitas encontradas. Identifique cada suspeita pela rodada e pelo assunto, porque a numeração pode recomeçar em outra rodada. Se a lista de suspeitas estiver vazia, informe isso. Termine a resposta perguntando: «Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?» Aguarde a confirmação antes de abrir as perguntas e respostas.
 
 ## Confrontar com o registro anterior
 
-Após a confirmação, retome cada dúvida da primeira passada. Para cada uma, apresente o que foi perguntado, a evidência ou decisão anterior relacionada e explique se ela responde ao ponto no estado revisado. Indique o que foi esclarecido e o que continua pendente. Se o responsável decidir encerrar com uma pendência, registre essa decisão junto ao item.
+Após a confirmação, retome cada dúvida da primeira passada. Relacione-a ao registro pelo conteúdo, nunca só pelo número. Para cada uma, apresente o que foi perguntado, a evidência ou decisão anterior relacionada e explique se ela responde ao ponto no estado revisado. Indique o que foi esclarecido e o que continua pendente. Se o responsável decidir encerrar com uma pendência, registre essa decisão junto ao item.
 
 Se uma dúvida tiver mais de um ponto, indique o resultado de cada ponto. Uma resposta parcial deixa os demais em aberto. Antes de propor a atualização do registro, apresente ao responsável todas as dúvidas que continuam abertas e, ao gravar, registre também as pendências que ele decidir manter.
 
@@ -53,6 +59,8 @@ Exemplo de registro:
 - Estado operacional, pendências e decisão sobre a revisão
 - Builds e testes confirmados, com ambiente, resultado e estado coberto, se conhecido
 ```
+
+Se uma decisão ou um encerramento já gravado estiver errado, acrescente uma retificação que identifique o trecho corrigido, sem apagar nem reescrever o original.
 
 O registro aponta para o estado revisado. Enquanto pendente, pode causar `warn` no G3. Se for commitado, entra no diff e erros de whitespace no Markdown podem causar `block` no G4. Quando só o registro mudar, confira o delta documental e revalide a aptidão para push, preservando a referência ao código revisado.
 
