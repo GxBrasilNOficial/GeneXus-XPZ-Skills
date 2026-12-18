@@ -445,7 +445,7 @@ foreach ($s in $statusAll) {
 $closureDetected = ($closureInRange.Count + $closureInWorkingTree.Count) -gt 0
 $closureNextStep = $null
 if ($closureDetected) {
-  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha desta saida; ler o delta inteiro; terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
+  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha desta saida; ler o delta inteiro (todos os arquivos, cada diff por inteiro; o orcamento da Fase 2c nao se aplica no fechamento); terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
 }
 $closureReview = [pscustomobject]@{
   detected             = $closureDetected
