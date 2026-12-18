@@ -27,6 +27,9 @@
    15. G4 other      - whitespace fora de acervo/frente -> block.
    16. G4 path a/b   - caminho real iniciando por a/b nao e reclassificado.
    17. G4 unknown    - saida nao parseavel de git diff --check permanece unknown.
+   18. closure none  - sem registro de fechamento -> detected=false; baseSha/headSha completos.
+   19. closure range - registro no intervalo -> detected; trecho do registro nao vaza no G4.
+   20. closure tree  - registro so na arvore -> detected; pushReadiness so pelo G3.
 #>
 
 Set-StrictMode -Version Latest
@@ -307,6 +310,39 @@ try {
   Assert-True ($g4_17.status -eq 'unknown') "17: G4 unknown esperado; obtido $($g4_17.status)"
   $g4_17UnparsedDetails = @($g4_17.detail | Where-Object { $_.classification -eq 'unparsed' })
   Assert-True ($g4_17UnparsedDetails.Count -gt 0) '17: G4 deveria preservar linha nao parseada como detalhe unparsed.'
+
+  # --- 18: sem registro de fechamento -> closureReview nao detectado + hashes completos ---
+  $o18 = $o1
+  Assert-True ($o18.json.closureReview.detected -eq $false) "18: closureReview.detected false esperado; obtido $($o18.json.closureReview.detected)"
+  Assert-True ($null -eq $o18.json.closureReview.nextStep) '18: nextStep deveria ser nulo sem fechamento detectado.'
+  $r1Head = ((& git -C $r1.Root rev-parse HEAD) | Out-String).Trim()
+  Assert-True ($o18.json.baseSha -eq $r1.Base) "18: baseSha deveria ser o hash completo da BaseRef; obtido $($o18.json.baseSha)"
+  Assert-True ($o18.json.headSha -eq $r1Head) "18: headSha deveria ser o hash completo do HEAD; obtido $($o18.json.headSha)"
+
+  # --- 19: registro de fechamento no intervalo, com whitespace -> detectado; trecho nao vaza ---
+  $r19 = New-OrchBase
+  & git -C $r19.Root config core.whitespace blank-at-eol 2>$null
+  & git -C $r19.Root config core.autocrlf false 2>$null
+  Set-XpzPrePushSelfTestFile -Root $r19.Root -RelPath 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md' -Content "# Registro`nCONCLUSAO-SECRETA-FIXTURE  `n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r19.Root -Message '19: registro de fechamento no intervalo')
+  $o19 = Invoke-Orch -Root $r19.Root -BaseRef $r19.Base
+  Assert-True ($o19.json.closureReview.detected -eq $true) "19: closureReview.detected true esperado; obtido $($o19.json.closureReview.detected)"
+  Assert-True (@($o19.json.closureReview.recordsInRange) -contains 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md') '19: registro deveria aparecer em recordsInRange.'
+  Assert-True ([string]$o19.json.closureReview.nextStep -match 'fechamento-de-versao\.md') '19: nextStep deveria apontar o roteiro de fechamento.'
+  Assert-True ($o19.stdout -notmatch 'CONCLUSAO-SECRETA-FIXTURE') '19: conteudo do registro de fechamento nao pode vazar no JSON (G4 detail).'
+  $o19Text = Invoke-Orch -Root $r19.Root -BaseRef $r19.Base -AsText
+  Assert-True ($o19Text.stdout -notmatch 'CONCLUSAO-SECRETA-FIXTURE') '19: conteudo do registro de fechamento nao pode vazar no -AsText.'
+  Assert-True ($o19Text.stdout -match 'Fechamento de versao: DETECTADO') '19: -AsText deveria anunciar fechamento detectado.'
+
+  # --- 20: registro de fechamento so na arvore (untracked) -> detectado; pushReadiness inalterado alem do G3 ---
+  $r20 = New-OrchBase
+  Set-XpzPrePushSelfTestFile -Root $r20.Root -RelPath 'README.md' -Content "fixture v2`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r20.Root -Message '20: neutro')
+  Set-XpzPrePushSelfTestFile -Root $r20.Root -RelPath 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md' -Content "# Registro pendente`n"
+  $o20 = Invoke-Orch -Root $r20.Root -BaseRef $r20.Base
+  Assert-True ($o20.json.closureReview.detected -eq $true) "20: closureReview.detected true esperado; obtido $($o20.json.closureReview.detected)"
+  Assert-True (@($o20.json.closureReview.recordsInWorkingTree) -contains 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md') '20: registro deveria aparecer em recordsInWorkingTree.'
+  Assert-True ($o20.json.pushReadiness -eq 'warn') "20: pushReadiness warn (so G3) esperado; obtido $($o20.json.pushReadiness)"
 
   'XPZ_KB_PREPUSH_PHASE1_SELFTEST_OK'
 }

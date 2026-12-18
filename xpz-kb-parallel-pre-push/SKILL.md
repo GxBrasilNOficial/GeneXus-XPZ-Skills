@@ -1,6 +1,6 @@
 ---
 name: xpz-kb-parallel-pre-push
-description: Valida a pré-push de uma pasta paralela de KB GeneXus (Fase 1 mecânica, 2a higiene, 2b classificação, 2c triagem de regressão). Inclui revisão de fechamento de versão da KB sob pedido explícito ou por pergunta de gap/aptidão de uma versão em fechamento. A pré-push do repositório de skills segue o documento 13.
+description: Valida a pré-push de uma pasta paralela de KB GeneXus (Fase 1 mecânica, 2a higiene, 2b classificação, 2c triagem de regressão). Inclui revisão de fechamento de versão da KB sob pedido explícito, por pergunta de gap/aptidão de uma versão em fechamento, por pedido de pré-push que mencione versão em fechamento ou por registro de fechamento detectado na Fase 1. A pré-push do repositório de skills segue o documento 13.
 ---
 
 # xpz-kb-parallel-pre-push
@@ -37,9 +37,9 @@ Use esta skill para:
 - Rodar a Fase 1 mecânica (orquestrador de gates) sobre uma pasta paralela
 - Fazer a triagem estrutural (Fase 2a), a classificação de regime (Fase 2b) e a caça a regressão óbvia (Fase 2c, triagem de agente) de um conjunto de mudanças da pasta paralela antes do push
 - Interpretar o `pushReadiness` e os gates de uma rodada já executada
-- Conduzir a [revisão de fechamento de versão da KB](fechamento-de-versao.md) quando pedida explicitamente, ou quando a pergunta identificar uma versão em fechamento de pasta paralela de KB e pedir gaps/erros/regressões/aptidão para publicar — nesse caso, anunciar e seguir o roteiro, em vez de responder como consulta rápida
+- Conduzir a [revisão de fechamento de versão da KB](fechamento-de-versao.md) quando pedida explicitamente, quando a pergunta identificar uma versão em fechamento de pasta paralela de KB e pedir gaps/erros/regressões/aptidão para publicar, quando o pedido de pré-push mencionar uma versão em fechamento (ex.: «rotina pré-push… estamos revisando a versão X, preparando seu fechamento»), ou quando a Fase 1 devolver `closureReview.detected=true` — nesses casos, anunciar e seguir o roteiro, em vez de responder como consulta rápida ou pré-push comum
 
-Ao receber um pedido de fechamento de versão, leia primeiro o roteiro vinculado. Identifique a versão pelo pedido e o intervalo pelo Git; se a base da versão estiver ambígua, pergunte ao responsável. Se o registro da versão em revisão não existir, proponha criá-lo com o intervalo e o parecer da primeira passada; o registro da versão anterior é histórico e não substitui o da versão atual. Entregue o parecer da primeira passada, encerre a resposta e aguarde a confirmação antes de abrir o registro anterior, inclusive seu cabeçalho. Se o corpo do registro já tiver sido exibido, informe isso e trate a passada como assistida pelo histórico.
+Ao receber um pedido de fechamento de versão, leia primeiro o roteiro vinculado, por inteiro, antes da Fase 2; citar o roteiro não substitui lê-lo. Cada sessão nova começa pela primeira passada, mesmo que o registro já traga passadas ou confrontos de sessões anteriores. Identifique a versão pelo pedido e o intervalo pelo Git; se a base da versão estiver ambígua, pergunte ao responsável. Se o registro da versão em revisão não existir, proponha criá-lo com o intervalo e o parecer da primeira passada; o registro da versão anterior é histórico e não substitui o da versão atual. Entregue o parecer da primeira passada, encerre a resposta e aguarde a confirmação antes de abrir o registro anterior, inclusive seu cabeçalho. Se o corpo do registro já tiver sido exibido, informe isso e trate a passada como assistida pelo histórico.
 
 Até entregar esse parecer, delimite buscas e comandos Git para que nenhuma saída exiba conteúdo dos registros de fechamento, inclusive de outras versões. A regra e os procedimentos estão no [roteiro](fechamento-de-versao.md#primeira-passada-no-delta).
 
@@ -60,7 +60,7 @@ Do NOT use esta skill para:
 - Para os gates **K8/K9**, reconhecer que a resolução do wrapper local tem 4 desfechos (`config` / `config` apontando arquivo inexistente=block / `convention` com exatamente 1 candidato=ok / `none` ou `ambiguous`=block) e encaminhar correção de wrapper à `xpz-kb-parallel-setup`.
 - Não declarar push liberado quando `pushReadiness` ≠ `ready`; `warn` exige decisão consciente do usuário, `blocked` proíbe push até saneamento.
 - Após a Fase 2b, executar a Fase 2c (caça a regressão óbvia — ver `fase2c-caca-regressao-agente.md`): triagem de agente no relatório; **não** altera `pushReadiness` e **não** substitui Fase 1, build nem teste funcional.
-- Apresentar o relatório da rodada (ver moldes em `examples/`). Quando houver pedido de fechamento — explícito ou pela pergunta descrita no `TRIGGERS` —, seguir o [roteiro de revisão](fechamento-de-versao.md).
+- Apresentar o relatório da rodada (ver moldes em `examples/`). Quando houver fechamento — por qualquer gatilho do `TRIGGERS` —, seguir o [roteiro de revisão](fechamento-de-versao.md).
 
 ---
 
@@ -68,17 +68,17 @@ Do NOT use esta skill para:
 
 1. Confirmar que o alvo é uma **pasta paralela de KB** (não o repositório de skills → nesse caso, usar o documento 13). Se a pasta ainda não estiver montada/validada, parar e usar `xpz-kb-parallel-setup`.
 2. Usar o fetch padrão do orquestrador ou escolher conscientemente `-SkipFetch`, assumindo a `BaseRef` local.
-3. Rodar o orquestrador: `pwsh -File <repo-skills>\scripts\Invoke-XpzKbParallelPrePushPhase1.ps1 -RepoRoot <pasta-paralela>` (JSON de máquina por padrão; `-AsText` para leitura humana).
+3. Rodar o orquestrador: `pwsh -File <repo-skills>\scripts\Invoke-XpzKbParallelPrePushPhase1.ps1 -RepoRoot <pasta-paralela>` (JSON de máquina por padrão; `-AsText` para leitura humana). Registrar `baseSha`/`headSha` da saída. Ler `closureReview`: com `detected=true`, ou se o pedido já for de fechamento, seguir o `nextStep` e ler o [roteiro](fechamento-de-versao.md) inteiro antes da Fase 2.
 4. Ler `pushReadiness`:
    - `ready` (exit 0) → Fase 1 mecânica sem bloqueio; seguir para a triagem 2a/2b/2c.
-   - `warn` (exit 2) → há gate warn (ex.: branch≠main, working tree sujo, whitespace só no acervo ou em XML novo/adicionado da frente); reportar e obter decisão consciente do usuário. Para G4, consulte a política de preservação na [Fase 1](fase1-mecanica.md#tabela-de-gates); no fechamento, siga também o [roteiro de aceite](fechamento-de-versao.md#decidir-sobre-whitespace-do-acervo), inclusive para reaproveitar decisão anterior aplicável. A triagem 2a/2b/2c ainda pode correr como diagnóstico; não desbloqueia push.
+   - `warn` (exit 2) → há gate warn (ex.: branch≠main, working tree sujo, whitespace só no acervo ou em XML novo/adicionado da frente); reportar e obter decisão consciente do usuário. Para G4, consulte a política de preservação na [Fase 1](fase1-mecanica.md#tabela-de-gates); no fechamento, siga também o [roteiro de aceite](fechamento-de-versao.md#decidir-sobre-whitespace-do-acervo); antes do parecer da primeira passada, reporte o `warn` só com a evidência de origem levantada nesta sessão (commit de materialização, arquivo inalterado) e deixe a conferência do aceite anterior para o confronto, porque ela exige abrir o registro. A triagem 2a/2b/2c ainda pode correr como diagnóstico; não desbloqueia push.
    - `blocked` (exit 1) → há gate `block` **ou** `unknown`; push proibido até saneamento. Diagnosticar cada gate por `fase1-mecanica.md`. A triagem 2a/2b/2c ainda pode correr como diagnóstico; não desbloqueia push.
 5. Para gates **K8/K9** em `block`: se a causa for wrapper local ausente/ambíguo/defasado (`resolvedBy` = `none`/`ambiguous`, ou `resolvedBy='config'` apontando arquivo inexistente, ou contrato `-AsJson` não emitido), encaminhar à `xpz-kb-parallel-setup` (`atualizar_bootstrap_local`/`corrigir_wrapper_local`). Não editar o wrapper aqui.
    - Se **K9** bloquear por falha de rebuild/índice e o acervo tiver `Menubar/` com `type="gxlegacy/Menubar"` residual, tratar como migração pós-reclassificação (`01k` / `xpz-sync` / passo 8.g de `xpz-kb-parallel-setup`): re-sync ou limpeza **antes** de insistir no gate. Não é bug do orquestrador.
 6. Fase 2a estrutural: rodar `Test-XpzKbFrenteHygiene.ps1` (higiene de frente/pacote) — ver `fase2a-estrutural.md`. A correção dos `warn` (remover frentes não-conformes / pacotes órfãos) é a **forma canônica** via `Remove-XpzKbFrenteHygieneFindings.ps1` (dry-run com `-PlanPath`, depois `-Apply -JsonPath` sob decisão humana; envio à Lixeira por padrão; consome o JSON do motor como fonte de verdade) — **NUNCA** um passo automático desta rotina nem deleção ad-hoc.
 7. Fase 2b: classificar o regime das mudanças (`Compare-XpzChecksums` descarta `SAME` como sinal de representação — não prova conteúdo igual; roteamento por regime, build como autoridade) — ver `fase2b-classificador-de-regime.md`. É **classificador**, não selo determinístico.
 8. Fase 2c: caça a regressão óbvia (checklist de agente sobre DIFF/NEW com Source relevante; herda roteamento da 2b) — ver `fase2c-caca-regressao-agente.md`. Triagem no relatório; **não** altera `pushReadiness`; **não** prova ausência de regressão.
-9. Apresentar o relatório da rodada (molde em `examples/`, com seção 2c obrigatória). A pré-push comum termina aqui. Se a revisão de fechamento foi pedida — explícita ou pela pergunta descrita no `TRIGGERS` —, prossiga com a [análise e as perguntas](fechamento-de-versao.md). Correções e push exigem autorização explícita.
+9. Apresentar o relatório da rodada (molde em `examples/`, com seção 2c obrigatória). A pré-push comum termina aqui. No fechamento — qualquer gatilho do `TRIGGERS` —, o relatório é o parecer da primeira passada descrito no [roteiro](fechamento-de-versao.md): inclui `baseSha`/`headSha`, o que foi lido, o que ficou de fora e as suspeitas, e a última linha da resposta é exatamente «Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?». Não substituir essa pergunta por outra, nem por pergunta sobre as suspeitas. Correções e push exigem autorização explícita.
 
 ---
 
@@ -88,7 +88,7 @@ Do NOT use esta skill para:
 - [`fase2a-estrutural.md`](fase2a-estrutural.md) — `Test-XpzKbFrenteHygiene` (diagnóstico) + executor de faxina `Remove-XpzKbFrenteHygieneFindings` (correção em dois passos, Lixeira por padrão, fora da pré-push) + checklist de agente; nuance cabeça-detalhe do F1.
 - [`fase2b-classificador-de-regime.md`](fase2b-classificador-de-regime.md) — classificador de regime (F1 → roteamento → build como autoridade), catálogo de padrões aceitos por-KB.
 - [`fase2c-caca-regressao-agente.md`](fase2c-caca-regressao-agente.md) — caça a regressão óbvia (triagem de agente pós-2b; não prova; não altera `pushReadiness`).
-- [`fechamento-de-versao.md`](fechamento-de-versao.md) — roteiro complementar de revisão e registro de decisões da versão da KB, sob pedido de fechamento (explícito ou pela pergunta descrita no `TRIGGERS`).
+- [`fechamento-de-versao.md`](fechamento-de-versao.md) — roteiro complementar de revisão e registro de decisões da versão da KB, acionado por qualquer gatilho de fechamento do `TRIGGERS`; leitura obrigatória e integral antes da Fase 2.
 
 ---
 
@@ -104,3 +104,4 @@ Do NOT use esta skill para:
 - NUNCA aplicar correções nem fazer push entre o relatório e a autorização explícita do usuário, independentemente do tamanho ou obviedade do gap.
 - NUNCA rodar esta rotina numa pasta paralela ainda não montada/validada; usar `xpz-kb-parallel-setup` antes.
 - NUNCA delegar o veredito de gate a subagente/LLM secundário.
+- NUNCA, no fechamento, abrir conteúdo de registro de fechamento (de qualquer versão) antes de entregar o parecer da primeira passada, nem para conferir aceite de G4; nem encerrar esse parecer com pergunta diferente da pergunta literal do roteiro.

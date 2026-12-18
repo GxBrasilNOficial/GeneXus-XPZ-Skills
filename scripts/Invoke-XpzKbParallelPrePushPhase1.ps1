@@ -30,6 +30,13 @@
   CONTRATO DE SAIDA: JSON de maquina por padrao no stdout. -AsText da saida humana;
   -AsJson e no-op (JSON ja e o default). EXIT CODE: 0 ready, 2 warn, 1 blocked.
 
+  Alem dos gates, a saida traz baseSha/headSha (hashes completos) e o bloco
+  closureReview: deteccao, SO POR NOME, de registros de fechamento de versao
+  (layerToken closureRecordPattern) no intervalo ou pendentes na arvore. Quando
+  detectado, emite nextStep apontando o roteiro de fechamento. Nao altera
+  pushReadiness. Linhas de contexto do G4 que ecoariam conteudo de registro de
+  fechamento sao omitidas, para nao contaminar a primeira passada.
+
 .PARAMETER BaseRef
   Referencia git base (default: origin/main).
 
@@ -93,6 +100,7 @@ $indexDirName        = [string](Get-LayerToken 'indexDirName' 'KbIntelligence')
 $acervoDirName       = [string](Get-LayerToken 'acervoDirName' 'ObjetosDaKbEmXml')
 $frontDirName        = [string](Get-LayerToken 'frontDirName' 'ObjetosGeradosParaImportacaoNaKbNoGenexus')
 $metadataFileName    = [string](Get-LayerToken 'metadataFileName' 'kb-source-metadata.md')
+$closureRecordPattern = [string](Get-LayerToken 'closureRecordPattern' '(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.md$')
 
 $gates = [System.Collections.Generic.List[object]]::new()
 function Add-Gate {
@@ -178,6 +186,12 @@ function ConvertFrom-GitDiffCheckLine {
   }
 }
 
+function Test-ClosureRecordPath {
+  param([AllowEmptyString()][string]$Path)
+  if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+  return [regex]::IsMatch((Normalize-GitPathForG4 -Path $Path), $closureRecordPattern)
+}
+
 function Get-G4WhitespaceClassification {
   param(
     [Parameter(Mandatory)][string]$Path,
@@ -255,6 +269,17 @@ foreach ($addedPath in $addedPathsRaw) {
 }
 if ($diffCheckExit -ne 0) {
   $parsedLines = @($diffCheck | ForEach-Object { ConvertFrom-GitDiffCheckLine -Line $_ })
+  # Anti-contaminacao do fechamento: as linhas 'unparsed' que seguem um achado
+  # repetem o trecho do arquivo. Quando o achado e um registro de fechamento,
+  # omitir esse trecho (o agente nao pode ver conclusoes antes do parecer).
+  $insideClosureRecord = $false
+  foreach ($pl in $parsedLines) {
+    if ($pl.classification -ne 'unparsed') {
+      $insideClosureRecord = Test-ClosureRecordPath -Path $pl.path
+    } elseif ($insideClosureRecord) {
+      $pl.message = '[trecho de registro de fechamento omitido]'
+    }
+  }
   $parseableLines = @($parsedLines | Where-Object { $_.classification -ne 'unparsed' })
   if ($parseableLines.Count -eq 0) {
     # exit != 0 sem nenhuma linha no formato de erro de whitespace = falha tecnica
@@ -392,6 +417,44 @@ try {
   }
 } catch { Add-Gate 'K11' 'unknown' "falha ao executar Test-XpzNotNotIsAntipattern: $($_.Exception.Message)" }
 
+# ---- Hashes e sinal de fechamento de versao (informativo; nao altera pushReadiness) ----
+$baseSha = $null
+$headSha = $null
+$baseShaRaw = git -C $RepoRoot rev-parse --verify --quiet "$BaseRef^{commit}" 2>$null
+if ($LASTEXITCODE -eq 0 -and $baseShaRaw) { $baseSha = ([string]$baseShaRaw).Trim() }
+$headShaRaw = git -C $RepoRoot rev-parse --verify --quiet 'HEAD^{commit}' 2>$null
+if ($LASTEXITCODE -eq 0 -and $headShaRaw) { $headSha = ([string]$headShaRaw).Trim() }
+
+# Deteccao SO POR NOME: nunca le conteudo dos registros.
+$closureInRange = [System.Collections.Generic.List[string]]::new()
+if ($null -ne $baseSha) {
+  $rangeNames = @(git -C $RepoRoot -c core.quotePath=false diff --no-renames --name-only $range 2>$null | ForEach-Object { $_.ToString() })
+  foreach ($n in $rangeNames) {
+    if (Test-ClosureRecordPath -Path $n) { $closureInRange.Add((Normalize-GitPathForG4 -Path $n)) }
+  }
+}
+$closureInWorkingTree = [System.Collections.Generic.List[string]]::new()
+$statusAll = @(git -C $RepoRoot -c core.quotePath=false status --porcelain --untracked-files=all 2>$null | ForEach-Object { $_.ToString() })
+foreach ($s in $statusAll) {
+  if ($s.Length -lt 4) { continue }
+  $p = $s.Substring(3)
+  $arrow = $p.IndexOf(' -> ')
+  if ($arrow -ge 0) { $p = $p.Substring($arrow + 4) }
+  if (Test-ClosureRecordPath -Path $p) { $closureInWorkingTree.Add((Normalize-GitPathForG4 -Path $p)) }
+}
+$closureDetected = ($closureInRange.Count + $closureInWorkingTree.Count) -gt 0
+$closureNextStep = $null
+if ($closureDetected) {
+  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha desta saida; ler o delta inteiro; terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
+}
+$closureReview = [pscustomobject]@{
+  detected             = $closureDetected
+  recordPattern        = $closureRecordPattern
+  recordsInRange       = @($closureInRange)
+  recordsInWorkingTree = @($closureInWorkingTree)
+  nextStep             = $closureNextStep
+}
+
 # ---- Consolidacao ----
 $hasBlock   = @($gates | Where-Object { $_.status -eq 'block' })
 $hasUnknown = @($gates | Where-Object { $_.status -eq 'unknown' })
@@ -404,6 +467,8 @@ $pushReadiness = if ($hasBlock.Count -gt 0) { 'blocked' }
 $result = [pscustomobject]@{
   range         = $range
   baseRef       = $BaseRef
+  baseSha       = $baseSha
+  headSha       = $headSha
   repoRoot      = $RepoRoot
   pushReadiness = $pushReadiness
   fetchStatus   = $fetchStatus
@@ -411,12 +476,15 @@ $result = [pscustomobject]@{
   commitsAhead  = $ahead
   commitsBehind = $behind
   gates         = $gates
+  closureReview = $closureReview
 }
 
 if ($AsText) {
   "=== xpz-kb-parallel-pre-push -- Fase 1 (mecanica) ==="
   "RepoRoot: $RepoRoot"
   "Range: $range   commitsAhead=$ahead  commitsBehind=$behind  fetch=$fetchStatus  config=$configFound"
+  "baseSha: $baseSha"
+  "headSha: $headSha"
   ""
   foreach ($g in $gates) {
     $sigil = switch ($g.status) { 'block' { '[BLOCK]  ' } 'unknown' { '[UNKNOWN]' } 'warn' { '[WARN]   ' } default { '[OK]     ' } }
@@ -427,6 +495,15 @@ if ($AsText) {
       foreach ($d in $shown) { "           $(Format-GateDetailForText -Detail $d)" }
       if ($detailList.Count -gt 5) { "           ... (+$($detailList.Count - 5) linha(s); use o JSON para detalhe completo)" }
     }
+  }
+  ""
+  if ($closureDetected) {
+    "Fechamento de versao: DETECTADO (so por nome)"
+    foreach ($r in $closureInRange) { "           no intervalo: $r" }
+    foreach ($r in $closureInWorkingTree) { "           na arvore: $r" }
+    "           nextStep: $closureNextStep"
+  } else {
+    "Fechamento de versao: nao detectado por nome (o pedido do usuario ainda pode acionar o roteiro)"
   }
   ""
   "pushReadiness: $($pushReadiness.ToUpper())"

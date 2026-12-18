@@ -1,6 +1,6 @@
 # Relatório de pré-push de pasta paralela — PRIMEIRA PASSADA (molde)
 
-> Molde de relatório da **primeira passada** de uma rodada de pré-push de pasta paralela de KB (estilo do experimento-001). Preencher com a saída real do orquestrador e dos motores. A rodada termina com a entrega do relatório. Se houver pedido de fechamento de versão, [prossiga com a revisão](../fechamento-de-versao.md).
+> Molde de relatório da **primeira passada** de uma rodada de pré-push de pasta paralela de KB (estilo do experimento-001). Preencher com a saída real do orquestrador e dos motores. A rodada termina com a entrega do relatório. Com gatilho de fechamento de versão (pedido ou `closureReview.detected=true`), o relatório é o parecer da primeira passada do [roteiro](../fechamento-de-versao.md) e termina com a pergunta literal da seção final deste molde.
 
 ## Identificação da rodada
 
@@ -9,6 +9,8 @@
 - **BaseRef:** `origin/main`  ·  **Range:** `<BaseRef..HEAD>`
 - **fetch:** `<ok|skipped|failed>`  ·  **config encontrado:** `<true|false>`
 - **commitsAhead:** `<n>`  ·  **commitsBehind:** `<n>`
+- **baseSha:** `<hash completo da saída do orquestrador>`  ·  **headSha:** `<hash completo>`
+- **closureReview:** `<detected=true|false>`; registros por nome: `<lista ou nenhum>` (com `true`, ou com pedido de fechamento, este relatório é o parecer da primeira passada do [roteiro](../fechamento-de-versao.md))
 
 ## Fase 1 — mecânica (`Invoke-XpzKbParallelPrePushPhase1.ps1`)
 
@@ -64,3 +66,11 @@
 - **Pendências sugeridas (aguardando autorização):** `<lista>`
 
 > Este relatório é diagnóstico. Nenhuma correção, commit ou push foi feito.
+
+## Fechamento de versão (só quando houver gatilho de fechamento)
+
+- Delta lido nesta sessão: `<objetos e arquivos lidos>`  ·  fora da leitura: `<lista ou nenhum>`
+- G4: `<warn reportado com evidência de origem desta sessão; aceite anterior será conferido no confronto>`
+- Suspeitas da primeira passada: `<lista ou nenhuma>`
+
+Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?
