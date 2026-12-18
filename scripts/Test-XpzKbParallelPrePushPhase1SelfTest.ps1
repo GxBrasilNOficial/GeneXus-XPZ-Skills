@@ -37,6 +37,7 @@
    25. closure ren   - registro renomeado na arvore -> detected pelo caminho de origem.
    26. refs drift    - HEAD ou BaseRef muda durante a execucao -> G0 unknown -> blocked; hashes do inicio.
    27. base ABA      - BaseRef movida e restaurada durante a execucao -> G1 segue o hash capturado.
+   28. base ausente  - BaseRef que so existe durante os gates -> baseSha nulo -> G0 unknown -> blocked.
 #>
 
 Set-StrictMode -Version Latest
@@ -480,6 +481,30 @@ exit $LASTEXITCODE
   Assert-True ($o27.json.commitsBehind -eq 1) "27: commitsBehind=1 esperado pelo hash capturado; obtido $($o27.json.commitsBehind)"
   Assert-True ((@($o27.json.gates | Where-Object { $_.id -eq 'G1' })[0]).status -eq 'block') '27: G1 block esperado.'
   Assert-True ($o27.json.range -eq 'base-aba..HEAD') "27: range de saida deve continuar simbolico; obtido $($o27.json.range)"
+
+  # --- 28: BaseRef ausente no inicio, criada so durante cada rev-list/diff ---
+  $r28 = New-OrchBase
+  [void](New-XpzPrePushSelfTestCommit -Root $r28.Root -Message '28: neutro')
+  Set-XpzPrePushSelfTestFile -Root $driverDir27 -RelPath 'driver28.ps1' -Content @'
+param([string]$Engine, [string]$Repo, [string]$Sha)
+$global:bornGit = @(Get-Command git -CommandType Application)[0].Source
+$global:bornRepo = $Repo; $global:bornSha = $Sha
+function global:git {
+  $move = "$args" -match ' (rev-list|diff) '
+  if ($move) { & $global:bornGit -C $global:bornRepo branch -f base-nasce $global:bornSha 2>$null | Out-Null }
+  & $global:bornGit @args
+  $code = $LASTEXITCODE
+  if ($move) { & $global:bornGit -C $global:bornRepo branch -D base-nasce 2>$null | Out-Null }
+  $global:LASTEXITCODE = $code
+}
+& $Engine -RepoRoot $Repo -BaseRef 'base-nasce' -SkipFetch
+exit $LASTEXITCODE
+'@
+  $o28 = Invoke-XpzSelfTestScript -ScriptPath (Join-Path $driverDir27 'driver28.ps1') -ScriptArgs @('-Engine', $orch, '-Repo', $r28.Root, '-Sha', $r28.Base)
+  Assert-True ((@($o28.json.gates | Where-Object { $_.id -eq 'G1' })[0]).status -eq 'ok') '28: a fixture deveria fazer a ref resolver durante o G1.'
+  Assert-True ($null -eq $o28.json.baseSha) "28: baseSha nulo esperado; obtido $($o28.json.baseSha)"
+  Assert-True (@($o28.json.gates | Where-Object { $_.id -eq 'G0' -and $_.status -eq 'unknown' }).Count -eq 1) '28: G0 unknown esperado.'
+  Assert-True ($o28.json.pushReadiness -eq 'blocked' -and $o28.exit -eq 1) "28: blocked esperado; obtido $($o28.json.pushReadiness)"
 
   'XPZ_KB_PREPUSH_PHASE1_SELFTEST_OK'
 }

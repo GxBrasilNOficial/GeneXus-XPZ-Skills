@@ -43,7 +43,7 @@ Os gates emitem `ok` / `warn` / `block` / `unknown`. A consolidação é **fail-
 
 | Gate | Severidade | O que valida | Notas de contrato |
 |---|---|---|---|
-| **G0** fetch/refs | `unknown` | `git fetch origin` (a menos de `-SkipFetch`) | só adiciona gate quando o fetch **falha** ou quando `BaseRef` ou `HEAD` muda durante a execução (repetir a rodada); `fetchStatus` registra `skipped`/`ok`/`failed` |
+| **G0** fetch/refs | `unknown` | `git fetch origin` (a menos de `-SkipFetch`) | só adiciona gate quando o fetch **falha**, quando `BaseRef` ou `HEAD` não resolve para um commit no início ou quando um deles muda durante a execução (repetir a rodada); `fetchStatus` registra `skipped`/`ok`/`failed` |
 | **G1** commitsBehind | `block` (>0) · `unknown` (BaseRef inválido) | remoto à frente | `rev-list` falho (ex.: `BaseRef` inexistente) → `unknown`, `commitsBehind=null`; `commitsBehind>0` → `block` |
 | **G2** branch | `warn` | branch ≠ `main` | detached HEAD → `branch=''` → `warn` (guarda StrictMode) |
 | **G3** working tree | `warn` | mudanças não commitadas | **ignora só `<indexDirName>/` (default `KbIntelligence/`) quando UNTRACKED** (`?? KbIntelligence/`); arquivo do índice rastreado/modificado ainda alerta |

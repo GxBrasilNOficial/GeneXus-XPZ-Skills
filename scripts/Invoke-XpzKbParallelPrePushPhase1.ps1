@@ -40,8 +40,8 @@
   padrao da casa, com aviso em closureReview.patternWarning.
 
   baseSha/headSha sao resolvidos antes dos gates e conferidos no fim; se a
-  BaseRef ou o HEAD mudar durante a execucao, um gate G0 unknown bloqueia a
-  rodada, que deve ser repetida.
+  BaseRef ou o HEAD nao resolver no inicio, ou mudar durante a execucao, um gate
+  G0 unknown bloqueia a rodada, que deve ser repetida.
 
 .PARAMETER BaseRef
   Referencia git base (default: origin/main).
@@ -284,11 +284,18 @@ function Resolve-CommitSha {
 $baseSha = Resolve-CommitSha -Ref $BaseRef
 $headSha = Resolve-CommitSha -Ref 'HEAD'
 # Operacoes sobre commits usam os hashes capturados, para que um movimento temporario
-# da BaseRef nao altere o resultado. Ref que nao resolve segue pelo nome, e o erro do
-# git chega aos gates. $range continua simbolico: e so rotulo de saida.
+# da BaseRef nao altere o resultado. Ref que nao resolve segue pelo nome so para
+# diagnostico; o G0 abaixo ja bloqueia a rodada. $range continua simbolico: e so rotulo de saida.
 $baseRev = if ($null -ne $baseSha) { $baseSha } else { $BaseRef }
 $headRev = if ($null -ne $headSha) { $headSha } else { 'HEAD' }
 $revRange = "$baseRev..$headRev"
+
+if ($null -eq $baseSha -or $null -eq $headSha) {
+  # Sem hash, a rodada nao tem estado identificado: bloqueia mesmo que a ref passe a
+  # resolver durante os gates.
+  $unresolvedRefs = @(if ($null -eq $baseSha) { "BaseRef '$BaseRef'" }; if ($null -eq $headSha) { 'HEAD' }) -join ' e '
+  Add-Gate 'G0' 'unknown' "sem commit correspondente no inicio da rodada: $unresolvedRefs -- corrija a referencia e repita"
+}
 
 # ---- G1: commitsBehind ----
 $ahead = [int](git -C $RepoRoot rev-list --count $revRange 2>$null)
