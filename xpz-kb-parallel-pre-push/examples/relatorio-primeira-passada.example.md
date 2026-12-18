@@ -18,7 +18,7 @@
 
 | Gate | Status | Mensagem |
 |---|---|---|
-| G0 fetch | `<...>` | `<...>` |
+| G0 fetch/refs | `<...>` | `<...>` |
 | G1 commitsBehind | `<...>` | `<...>` |
 | G2 branch | `<...>` | `<...>` |
 | G3 working tree | `<...>` | `<...>` |

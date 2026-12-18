@@ -15,7 +15,8 @@
   fail-closed; consumidos por CONTRATO ESTRUTURADO (-AsJson), nunca por grep de texto.
 
   Gates:
-    G0 git fetch origin                       unknown se falhar (nao silenciado)
+    G0 git fetch origin / refs                unknown se o fetch falhar (nao silenciado), se
+                                              BaseRef/HEAD nao resolver no inicio ou mudar na execucao
     G1 commitsBehind > 0                       block (unknown se BaseRef invalido)
     G2 branch != main                          warn
     G3 working tree com mudancas nao commitadas warn (ignora pasta do indice)
@@ -39,9 +40,9 @@
   closureRecordPattern vazio, de tipo nao texto ou com regex invalida cai no
   padrao da casa, com aviso em closureReview.patternWarning.
 
-  baseSha/headSha sao resolvidos antes dos gates e conferidos no fim; se a
-  BaseRef ou o HEAD nao resolver no inicio, ou mudar durante a execucao, um gate
-  G0 unknown bloqueia a rodada, que deve ser repetida.
+  baseSha/headSha sao resolvidos apos o fetch e antes dos demais gates, e
+  conferidos no fim; se a BaseRef ou o HEAD nao resolver no inicio, ou mudar
+  durante a execucao, um gate G0 unknown bloqueia a rodada, que deve ser repetida.
 
 .PARAMETER BaseRef
   Referencia git base (default: origin/main).
@@ -274,7 +275,7 @@ if (-not $SkipFetch) {
 
 $range = "$BaseRef..HEAD"
 
-# ---- Hashes do estado avaliado: resolvidos antes dos gates, conferidos no fim ----
+# ---- Hashes do estado avaliado: resolvidos apos o fetch e antes dos demais gates, conferidos no fim ----
 function Resolve-CommitSha {
   param([Parameter(Mandatory)][string]$Ref)
   $shaRaw = git -C $RepoRoot rev-parse --verify --quiet "$Ref^{commit}" 2>$null
