@@ -1,0 +1,408 @@
+#requires -Version 7.4
+
+<#
+.SYNOPSIS
+    Self-test do gate de troca de GUID de Item/LevelInfo em SDT no Sync-GeneXusXpzToXml.ps1.
+
+.DESCRIPTION
+    Exercita o motor por PROCESSO FILHO (pwsh -File), capturando stdout/stderr/exit separados.
+    Cobre:
+      1. SDT existente sem troca de GUID -> sync normal atualiza, status clean;
+      2. troca de GUID em LevelInfo raiz, Item raiz, Item de Level aninhado, com adicao e
+         remocao sem troca -> bloqueio antes de metadata/XML; stdout JSON parseavel; relatorio
+         com os pares antigos/novos; stderr com SDT_GUID_CHURN e o marcador de bloqueio;
+      3. autorizacao explicita exata cobrindo todos os pares -> sync aplica e atualiza;
+      4. autorizacao incompleta -> bloqueia;
+      5. autorizacao com entrada sobrando -> bloqueia;
+      6. autorizacao invalida (kind incorreto) -> bloqueia;
+      7. -VerifyOnly com troca -> bloqueia, nao grava XML nem metadata;
+      8. SDT novo sem baseline no acervo -> cria normalmente, sem bloqueio;
+      9. adicao/remocao de itens sem troca de GUIDs existentes -> atualiza sem bloqueio;
+      10. rename por GUID com itens preservados (-FullSnapshot) -> renomeia sem bloqueio;
+      11. baseline SDT ilegivel no acervo -> bloqueia por falha de confianca da comparacao.
+
+    Token de sucesso no stdout + exit 0: GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK
+#>
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$scriptsRoot = Split-Path -Parent $PSCommandPath
+$syncScript = Join-Path $scriptsRoot 'Sync-GeneXusXpzToXml.ps1'
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('xpz-sync-sdt-guid-churn-selftest-{0}' -f ([guid]::NewGuid().ToString('N')))
+[void](New-Item -ItemType Directory -Path $tempRoot -Force)
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Write-Utf8 {
+    param([string]$Path, [string]$Content)
+    [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
+}
+
+function New-SdtObjectXml {
+    param(
+        [Parameter(Mandatory = $true)][string]$ObjectGuid,
+        [Parameter(Mandatory = $true)][string]$ObjectName,
+        [Parameter(Mandatory = $true)][string]$LastUpdate,
+        [Parameter(Mandatory = $true)][string]$RootInfoGuid,
+        [Parameter(Mandatory = $true)][string]$CampoAGuid,
+        [Parameter(Mandatory = $true)][string]$GrupoInfoGuid,
+        [Parameter(Mandatory = $true)][string]$SubCampoGuid,
+        [string]$CampoAntigoGuid = '',
+        [string]$CampoNovoGuid = ''
+    )
+
+    $extra = ''
+    if (-not [string]::IsNullOrWhiteSpace($CampoAntigoGuid)) {
+        $extra += "<Item guid=`"$CampoAntigoGuid`" name=`"CampoAntigo`" type=`"f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3`"><Properties /></Item>"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CampoNovoGuid)) {
+        $extra += "<Item guid=`"$CampoNovoGuid`" name=`"CampoNovo`" type=`"f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3`"><Properties /></Item>"
+    }
+
+    return @"
+<?xml version="1.0" encoding="utf-8"?>
+<Object lastUpdate="$LastUpdate" guid="$ObjectGuid" name="$ObjectName" type="447527b5-9210-4523-898b-5dccb17be60a" description="$ObjectName">
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="$ObjectName">
+      <LevelInfo guid="$RootInfoGuid" name="$ObjectName" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3">
+        <Properties />
+      </LevelInfo>
+      <Item guid="$CampoAGuid" name="CampoA" type="f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3">
+        <Properties />
+      </Item>
+      <Level Name="Grupo">
+        <LevelInfo guid="$GrupoInfoGuid" name="Grupo" type="a76e9340-bdb9-445d-8f81-cfd4ddd0b0f3">
+          <Properties />
+        </LevelInfo>
+        <Item guid="$SubCampoGuid" name="SubCampo" type="f76e9340-bdb9-445d-8f81-cfd4ddd0b0f3">
+          <Properties />
+        </Item>
+      </Level>
+      $extra
+    </Level>
+  </Part>
+</Object>
+"@
+}
+
+function New-PackageFile {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$ObjectXml)
+    $innerXml = $ObjectXml -replace '(?s)^\s*<\?xml[^>]*\?>\s*', ''
+    $content = @"
+<?xml version="1.0" encoding="utf-8"?>
+<ExportFile>
+  <Objects>
+$innerXml
+  </Objects>
+</ExportFile>
+"@
+    Write-Utf8 -Path $Path -Content $content
+}
+
+function Write-BaselineSdt {
+    param([Parameter(Mandatory = $true)][string]$DestinationRoot, [Parameter(Mandatory = $true)][string]$FileName, [Parameter(Mandatory = $true)][string]$ObjectXml)
+    $sdtDir = Join-Path $DestinationRoot 'SDT'
+    [void](New-Item -ItemType Directory -Path $sdtDir -Force)
+    $path = Join-Path $sdtDir ($FileName + '.xml')
+    Write-Utf8 -Path $path -Content $ObjectXml
+    return $path
+}
+
+function New-CaseRoot {
+    param([Parameter(Mandatory = $true)][string]$Name)
+    $root = Join-Path $tempRoot $Name
+    [void](New-Item -ItemType Directory -Path $root -Force)
+    return $root
+}
+
+function Invoke-Sync {
+    param([Parameter(Mandatory = $true)][string[]]$SyncArgs)
+    $errFile = [System.IO.Path]::GetTempFileName()
+    try {
+        $allArgs = @('-NoProfile', '-File', $syncScript) + $SyncArgs
+        $stdout = & pwsh @allArgs 2>$errFile
+        $exitCode = $LASTEXITCODE
+        $stderr = Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue
+    } finally {
+        Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
+    }
+    $stdoutText = [string]($stdout | Out-String)
+    $summary = $null
+    $lines = @($stdoutText -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($lines.Count -gt 0) {
+        try { $summary = $lines[-1] | ConvertFrom-Json } catch { $summary = $null }
+    }
+    return [pscustomobject]@{
+        ExitCode = $exitCode
+        StdOut = $stdoutText
+        StdErr = [string]$stderr
+        Summary = $summary
+    }
+}
+
+function New-ApprovalFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [AllowEmptyCollection()][object[]]$Changes = @(),
+        [string]$Kind = 'sdt-item-guid-churn-approvals'
+    )
+    $payload = [pscustomobject]@{
+        kind = $Kind
+        schemaVersion = 1
+        changes = @($Changes)
+    }
+    Write-Utf8 -Path $Path -Content ($payload | ConvertTo-Json -Depth 8)
+}
+
+function New-Change {
+    param(
+        [Parameter(Mandatory = $true)][string]$ObjectGuid,
+        [Parameter(Mandatory = $true)][string]$ElementKind,
+        [AllowEmptyString()][string]$GroupPath,
+        [Parameter(Mandatory = $true)][string]$ElementName,
+        [Parameter(Mandatory = $true)][string]$OldGuid,
+        [Parameter(Mandatory = $true)][string]$NewGuid
+    )
+    return [pscustomobject]@{
+        objectGuid = $ObjectGuid
+        elementKind = $ElementKind
+        groupPath = $GroupPath
+        elementName = $ElementName
+        oldGuid = $OldGuid
+        newGuid = $NewGuid
+    }
+}
+
+$failures = New-Object System.Collections.Generic.List[string]
+function Assert {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) { $script:failures.Add($Message) | Out-Null }
+}
+
+$objGuid = 'aaaaaaaa-1111-4111-8111-111111111111'
+$objGuidNovo = 'bbbbbbbb-2222-4222-8222-222222222222'
+$rootInfoOld = '10000000-0000-4000-8000-000000000001'
+$rootInfoNew = '10000000-0000-4000-8000-000000000011'
+$campoAOld = '20000000-0000-4000-8000-000000000002'
+$campoANew = '20000000-0000-4000-8000-000000000012'
+$grupoInfo = '30000000-0000-4000-8000-000000000003'
+$subCampoOld = '40000000-0000-4000-8000-000000000004'
+$subCampoNew = '40000000-0000-4000-8000-000000000014'
+$campoAntigo = '50000000-0000-4000-8000-000000000005'
+$campoNovo = '60000000-0000-4000-8000-000000000006'
+$fantasmaOld = '70000000-0000-4000-8000-000000000007'
+$fantasmaNew = '70000000-0000-4000-8000-000000000017'
+
+try {
+    # --- Caso 1: SDT existente, mesmos GUIDs internos -> atualiza sem bloqueio ---
+    $w = New-CaseRoot -Name 'clean'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -eq 0) "Caso1: exit=$($r.ExitCode), esperado 0. Stderr: $($r.StdErr)"
+    Assert ($null -ne $r.Summary) 'Caso1: Summary ausente no stdout.'
+    Assert ($null -ne $r.Summary -and $r.Summary.Updated -eq 1) 'Caso1: Updated deveria ser 1.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'clean') 'Caso1: status deveria ser clean.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $false) 'Caso1: nao deveria bloquear.'
+    Assert ((Get-Content -LiteralPath $baselinePath -Raw) -match '2026-02-01') 'Caso1: acervo deveria ter sido atualizado.'
+
+    # --- Caso 2: troca de GUIDs em SDT existente -> bloqueia antes de metadata/XML ---
+    $w = New-CaseRoot -Name 'blocked'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld -CampoAntigoGuid $campoAntigo
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $hashBefore = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew -CampoNovoGuid $campoNovo
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $meta = Join-Path $w 'kb-source-metadata.md'
+    $rep = Join-Path $w 'report.json'
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-KbMetadataPath', $meta, '-ReportPath', $rep, '-KeepReport')
+    Assert ($r.ExitCode -ne 0) 'Caso2: deveria terminar com exit diferente de zero.'
+    Assert ($null -ne $r.Summary) 'Caso2: Summary deveria sair no stdout mesmo bloqueado.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'blocked') 'Caso2: status deveria ser blocked.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso2: Blocked deveria ser true.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnElementsChanged -eq 3) "Caso2: deveria haver 3 trocas; obtido $($r.Summary.SdtItemGuidChurnElementsChanged)."
+    Assert ($null -ne $r.Summary -and $r.Summary.Created -eq 0 -and $r.Summary.Updated -eq 0) 'Caso2: nao deveria gravar itens.'
+    Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnItems).Count -eq 3) 'Caso2: SdtItemGuidChurnItems deveria listar 3 itens.'
+    $nestedFinding = @($r.Summary.SdtItemGuidChurnItems | Where-Object { $_.ElementPath -eq 'Grupo/SubCampo' })
+    Assert ($nestedFinding.Count -eq 1 -and $nestedFinding[0].OldGuid -eq $subCampoOld -and $nestedFinding[0].NewGuid -eq $subCampoNew) 'Caso2: finding aninhado Grupo/SubCampo incorreto.'
+    Assert ($r.StdErr -match 'SDT_GUID_CHURN:') 'Caso2: stderr deveria conter SDT_GUID_CHURN:.'
+    Assert ($r.StdErr -match 'SDT_GUID_CHURN_BLOCKED_ERRORID: SdtItemGuidChurnBlocked') 'Caso2: stderr deveria conter marcador de bloqueio.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso2: arquivo do acervo nao deveria ser alterado.'
+    Assert (-not (Test-Path -LiteralPath $meta)) 'Caso2: metadata nao deveria ser criada.'
+    Assert (Test-Path -LiteralPath $rep) 'Caso2: relatorio deveria ser gravado.'
+    $repObj = Get-Content -LiteralPath $rep -Raw | ConvertFrom-Json
+    Assert (@($repObj.SdtItemGuidChurn.Findings).Count -eq 3) 'Caso2: relatorio deveria listar 3 findings.'
+    Assert (@($repObj.Writes).Count -eq 0) 'Caso2: relatorio nao deveria ter writes.'
+
+    # --- Caso 3: autorizacao explicita exata cobre todos os pares -> aplica ---
+    $w = New-CaseRoot -Name 'approved'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $approval = Join-Path $w 'approval.json'
+    New-ApprovalFile -Path $approval -Changes @(
+        (New-Change -ObjectGuid $objGuid -ElementKind 'LevelInfo' -GroupPath '' -ElementName 'SdtTeste' -OldGuid $rootInfoOld -NewGuid $rootInfoNew),
+        (New-Change -ObjectGuid $objGuid -ElementKind 'Item' -GroupPath '' -ElementName 'CampoA' -OldGuid $campoAOld -NewGuid $campoANew),
+        (New-Change -ObjectGuid $objGuid -ElementKind 'Item' -GroupPath 'Grupo' -ElementName 'SubCampo' -OldGuid $subCampoOld -NewGuid $subCampoNew)
+    )
+    $rep = Join-Path $w 'report.json'
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-ApprovedSdtItemGuidChurnPath', $approval, '-ReportPath', $rep, '-KeepReport')
+    Assert ($r.ExitCode -eq 0) "Caso3: exit=$($r.ExitCode), esperado 0. Stderr: $($r.StdErr)"
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'approved') "Caso3: status deveria ser approved; obtido $($r.Summary.SdtItemGuidChurnStatus)."
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnElementsApproved -eq 3) 'Caso3: 3 elementos deveriam estar aprovados.'
+    Assert ($null -ne $r.Summary -and $r.Summary.Updated -eq 1) 'Caso3: Updated deveria ser 1.'
+    Assert ((Get-Content -LiteralPath $baselinePath -Raw) -match $campoANew) 'Caso3: acervo deveria conter o GUID novo.'
+    $repObj = Get-Content -LiteralPath $rep -Raw | ConvertFrom-Json
+    Assert ($repObj.SdtItemGuidChurn.ApprovalStatus -eq 'valid-applied') 'Caso3: ApprovalStatus deveria ser valid-applied.'
+
+    # --- Caso 4: autorizacao incompleta -> bloqueia ---
+    $w = New-CaseRoot -Name 'incomplete'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $hashBefore = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $approval = Join-Path $w 'approval.json'
+    New-ApprovalFile -Path $approval -Changes @(
+        (New-Change -ObjectGuid $objGuid -ElementKind 'LevelInfo' -GroupPath '' -ElementName 'SdtTeste' -OldGuid $rootInfoOld -NewGuid $rootInfoNew)
+    )
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-ApprovedSdtItemGuidChurnPath', $approval)
+    Assert ($r.ExitCode -ne 0) 'Caso4: autorizacao incompleta deveria bloquear.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnApprovalStatus -eq 'incomplete') 'Caso4: ApprovalStatus deveria ser incomplete.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso4: acervo nao deveria mudar.'
+
+    # --- Caso 5: autorizacao com entrada sobrando -> bloqueia ---
+    $w = New-CaseRoot -Name 'unmatched'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml | Out-Null
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $approval = Join-Path $w 'approval.json'
+    New-ApprovalFile -Path $approval -Changes @(
+        (New-Change -ObjectGuid $objGuid -ElementKind 'LevelInfo' -GroupPath '' -ElementName 'SdtTeste' -OldGuid $rootInfoOld -NewGuid $rootInfoNew),
+        (New-Change -ObjectGuid $objGuid -ElementKind 'Item' -GroupPath '' -ElementName 'CampoA' -OldGuid $campoAOld -NewGuid $campoANew),
+        (New-Change -ObjectGuid $objGuid -ElementKind 'Item' -GroupPath 'Grupo' -ElementName 'SubCampo' -OldGuid $subCampoOld -NewGuid $subCampoNew),
+        (New-Change -ObjectGuid $objGuid -ElementKind 'Item' -GroupPath '' -ElementName 'Fantasma' -OldGuid $fantasmaOld -NewGuid $fantasmaNew)
+    )
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-ApprovedSdtItemGuidChurnPath', $approval)
+    Assert ($r.ExitCode -ne 0) 'Caso5: autorizacao com sobra deveria bloquear.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnApprovalStatus -eq 'unmatched') 'Caso5: ApprovalStatus deveria ser unmatched.'
+
+    # --- Caso 6: autorizacao invalida -> bloqueia ---
+    $w = New-CaseRoot -Name 'invalidapproval'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml | Out-Null
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $approval = Join-Path $w 'approval.json'
+    New-ApprovalFile -Path $approval -Changes @() -Kind 'kind-errado'
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-ApprovedSdtItemGuidChurnPath', $approval)
+    Assert ($r.ExitCode -ne 0) 'Caso6: autorizacao invalida deveria bloquear.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnApprovalStatus -eq 'invalid') 'Caso6: ApprovalStatus deveria ser invalid.'
+
+    # --- Caso 7: VerifyOnly com troca -> bloqueia sem tocar acervo/metadata ---
+    $w = New-CaseRoot -Name 'verifyonly'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $hashBefore = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+    $meta = Join-Path $w 'kb-source-metadata.md'
+    Write-Utf8 -Path $meta -Content "metadata-preservada`n"
+    $metaHashBefore = (Get-FileHash -LiteralPath $meta -Algorithm SHA256).Hash
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $rep = Join-Path $w 'report.json'
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-VerifyOnly', '-KbMetadataPath', $meta, '-ReportPath', $rep, '-KeepReport')
+    Assert ($r.ExitCode -ne 0) 'Caso7: VerifyOnly com troca deveria bloquear.'
+    Assert ($null -ne $r.Summary -and $r.Summary.VerifyOnly -eq $true) 'Caso7: VerifyOnly deveria ser true.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso7: Blocked deveria ser true.'
+    Assert ($null -ne $r.Summary -and $r.Summary.Created -eq 0 -and $r.Summary.Updated -eq 0) 'Caso7: nao deveria registrar escrita.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso7: acervo nao deveria mudar.'
+    Assert ((Get-FileHash -LiteralPath $meta -Algorithm SHA256).Hash -eq $metaHashBefore) 'Caso7: metadata nao deveria mudar.'
+    Assert (Test-Path -LiteralPath $rep) 'Caso7: relatorio deveria existir.'
+    $repObj = Get-Content -LiteralPath $rep -Raw | ConvertFrom-Json
+    Assert (@($repObj.Writes).Count -eq 0) 'Caso7: relatorio nao deveria ter writes.'
+    Assert ($repObj.KbMetadataStatus -eq 'not-requested') 'Caso7: VerifyOnly deveria manter KbMetadataStatus not-requested.'
+
+    # --- Caso 8: SDT novo sem baseline -> cria normalmente ---
+    $w = New-CaseRoot -Name 'new'
+    $dest = Join-Path $w 'acervo'
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuidNovo -ObjectName 'SdtNovo' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -eq 0) "Caso8: exit=$($r.ExitCode), esperado 0. Stderr: $($r.StdErr)"
+    Assert ($null -ne $r.Summary -and $r.Summary.Created -eq 1) 'Caso8: Created deveria ser 1.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'clean') 'Caso8: status deveria ser clean.'
+    Assert (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtNovo.xml')) 'Caso8: arquivo novo deveria existir.'
+
+    # --- Caso 9: adicao e remocao sem troca de GUIDs existentes -> atualiza sem bloquear ---
+    $w = New-CaseRoot -Name 'addremove'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld -CampoAntigoGuid $campoAntigo
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml | Out-Null
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld -CampoNovoGuid $campoNovo
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -eq 0) "Caso9: exit=$($r.ExitCode), esperado 0. Stderr: $($r.StdErr)"
+    Assert ($null -ne $r.Summary -and $r.Summary.Updated -eq 1) 'Caso9: Updated deveria ser 1.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'clean') 'Caso9: status deveria ser clean.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnElementsChanged -eq 0) 'Caso9: nao deveria haver troca.'
+
+    # --- Caso 10: rename por GUID com itens preservados (-FullSnapshot) -> renomeia ---
+    $w = New-CaseRoot -Name 'rename'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtAntigo' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtAntigo' -ObjectXml $baselineXml | Out-Null
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtNovo' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-FullSnapshot')
+    Assert ($r.ExitCode -eq 0) "Caso10: exit=$($r.ExitCode), esperado 0. Stderr: $($r.StdErr)"
+    Assert ($null -ne $r.Summary -and $r.Summary.RenamedByGuid -eq 1) 'Caso10: RenamedByGuid deveria ser 1.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'clean') 'Caso10: status deveria ser clean.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtAntigo.xml'))) 'Caso10: arquivo antigo deveria ter sido renomeado.'
+    Assert (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtNovo.xml')) 'Caso10: arquivo novo deveria existir.'
+
+    # --- Caso 11: baseline SDT ilegivel -> bloqueia ---
+    $w = New-CaseRoot -Name 'badbaseline'
+    $dest = Join-Path $w 'acervo'
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'Corrupto' -ObjectXml 'isto nao e XML' | Out-Null
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuidNovo -ObjectName 'SdtNovo' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -ne 0) 'Caso11: baseline ilegivel deveria bloquear.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso11: Blocked deveria ser true.'
+    Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnIssues).Count -eq 1) 'Caso11: deveria haver 1 issue de baseline.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtNovo.xml'))) 'Caso11: nao deveria criar arquivo algum.'
+} finally {
+    if (Test-Path -LiteralPath $tempRoot) {
+        Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($failures.Count -gt 0) {
+    Write-Host "FALHAS ($($failures.Count)):"
+    $failures | ForEach-Object { Write-Host " - $_" }
+    exit 1
+}
+Write-Output 'GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK'
+exit 0
