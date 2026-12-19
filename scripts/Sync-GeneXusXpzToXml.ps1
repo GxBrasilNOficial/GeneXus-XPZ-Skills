@@ -1331,6 +1331,9 @@ try {
     $preExistingOfficialXmlCount = Get-OfficialXmlCount -Root $DestinationRoot
 
     $renameResults = @()
+    # Sob -FullSnapshot, o bloqueio SDT pula a busca por renames: o contador de residuos e a
+    # lista Renames do relatorio saem null (nao avaliado), nunca zero/vazio.
+    $renameScanSkipped = [bool]$FullSnapshot -and $sdtGuidChurnBlocked
     if ($FullSnapshot -and -not $sdtGuidChurnBlocked) {
         $renameResults = Resolve-GuidAwareRenames -Items $items -Root $DestinationRoot -Warnings $warnings -Apply (-not [bool]$VerifyOnly)
     }
@@ -1431,7 +1434,7 @@ try {
         SkippedOlderLastUpdate = $skippedOlderLastUpdateCount
         NormalizedFileNames = $normalizedFileNamesCount
         RenamedByGuid = @($renameResults | Where-Object { $_.Action -eq "renamed" -or $_.Action -eq "orphan-removed" }).Count
-        RenameResidualsDetected = @($renameResults | Where-Object { $_.Action -eq "detected" }).Count
+        RenameResidualsDetected = if ($renameScanSkipped) { $null } else { @($renameResults | Where-Object { $_.Action -eq "detected" }).Count }
         MissingAfterVerification = if ($null -ne $verification) { $verification.Missing.Count } else { $null }
         MismatchesAfterVerification = if ($null -ne $verification) { $verification.Mismatch.Count } else { $null }
         FullSnapshotMissing = if ($null -ne $fullSnapshotResult) { $fullSnapshotResult.MissingKeys.Count } else { $null }
@@ -1478,6 +1481,8 @@ try {
         $reportMissing = $verification.Missing
         $reportMismatch = $verification.Mismatch
     }
+    $reportRenames = $renameResults
+    if ($renameScanSkipped) { $reportRenames = $null }
 
     $report = [pscustomobject]@{
         Summary = $summary
@@ -1485,7 +1490,7 @@ try {
         Mismatch = $reportMismatch
         FullSnapshot = $fullSnapshotResult
         ExpectedComparison = $expectedComparison
-        Renames = $renameResults
+        Renames = $reportRenames
         Writes = $writeResults
         Warnings = @($warnings)
         KbMetadataStatus = if ($null -ne $metadataResult) { $metadataResult.MetadataStatus } elseif ($sdtGuidChurnBlocked -and $shouldWriteKbMetadata) { "blocked-by-sdt-item-guid-churn" } else { "not-requested" }
@@ -1524,7 +1529,20 @@ try {
 
     if ($sdtGuidChurnBlocked) {
         $churnReasons = (@($sdtGuidChurnResult.BlockingReasons) -join '; ')
-        throw "BLOCK: $churnReasons. Materializacao/gravacao bloqueada antes de metadata/XML; detalhes em Summary.SdtItemGuidChurnItems ou no relatorio. Para excecao deliberada, informe autorizacao explicita exata por pares em -ApprovedSdtItemGuidChurnPath."
+        # Orientacao conforme o motivo: problema de leitura/estrutura nao e dispensado por autorizacao.
+        $churnGuidance = New-Object System.Collections.Generic.List[string]
+        if (@($sdtGuidChurnResult.Issues).Count -gt 0) {
+            $churnGuidance.Add("Problemas em Summary.SdtItemGuidChurnIssues ou no relatorio; autorizacao de troca nao dispensa esse bloqueio: restaurar pelo Git o arquivo do acervo indicado ou reexportar o pacote.") | Out-Null
+            if (@($sdtGuidChurnResult.Findings).Count -gt 0) {
+                $churnGuidance.Add("Trocas em Summary.SdtItemGuidChurnItems.") | Out-Null
+            }
+        } elseif ($sdtGuidChurnResult.ApprovalSupplied) {
+            $churnGuidance.Add("Trocas em Summary.SdtItemGuidChurnItems ou no relatorio; conferir a autorizacao informada, que deve listar exatamente essas trocas.") | Out-Null
+        } else {
+            $churnGuidance.Add("Trocas em Summary.SdtItemGuidChurnItems ou no relatorio. Para excecao deliberada, informe autorizacao explicita exata por pares em -ApprovedSdtItemGuidChurnPath.") | Out-Null
+        }
+        $churnMessage = "BLOCK: $churnReasons. Materializacao/gravacao bloqueada antes de metadata/XML. $($churnGuidance -join ' ')"
+        throw $churnMessage
     }
 
     if ($verification.Missing.Count -gt 0 -or $verification.Mismatch.Count -gt 0) {

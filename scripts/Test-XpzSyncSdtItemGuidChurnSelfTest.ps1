@@ -32,7 +32,11 @@
           com issue de identidade, sem gravar nem alterar o acervo;
       18. baseline SDT danificado com o mesmo nome do SDT do pacote -> bloqueio preserva JSON
           no stdout, relatorio com issues, marcador de stderr e erro BLOCK:; contadores da
-          verificacao nao executada saem null, nao zero (tambem com -VerifyOnly -FullSnapshot).
+          verificacao nao executada saem null, nao zero (tambem com -VerifyOnly -FullSnapshot);
+      19. rename de SDT sob -VerifyOnly -FullSnapshot: sem troca conta o residuo; com troca,
+          RenameResidualsDetected e Renames saem null (busca nao executada);
+      20. mensagem BLOCK conforme o motivo: troca aponta Items e autorizacao; problema de leitura
+          aponta Issues e nao sugere o parametro, mesmo com a troca autorizada.
 
     Token de sucesso no stdout + exit 0: GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK
 #>
@@ -572,6 +576,44 @@ try {
             Assert ($null -ne $s18.PSObject.Properties[$counterName] -and $null -eq $s18.$counterName) "Caso18: $counterName deveria existir e ser null sem verificacao."
         }
     }
+
+    # --- Caso 19: rename sob conferencia full -> contador real sem bloqueio, null com bloqueio ---
+    $w = New-CaseRoot -Name 'renameblocked'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtVelho' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtVelho' -ObjectXml $baselineXml | Out-Null
+    $sameXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtNovo' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $pkgSame = Join-Path $w 'pacote-sem-troca.xml'
+    New-PackageFile -Path $pkgSame -ObjectXml $sameXml
+    $r19a = Invoke-Sync -SyncArgs @('-InputPath', $pkgSame, '-DestinationRoot', $dest, '-VerifyOnly', '-FullSnapshot')
+    Assert ($null -ne $r19a.Summary -and $r19a.Summary.SdtItemGuidChurnBlocked -eq $false -and $r19a.Summary.RenameResidualsDetected -eq 1) 'Caso19a: rename sem troca deveria contar 1 residuo.'
+    $changedXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtNovo' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $pkgChanged = Join-Path $w 'pacote-com-troca.xml'
+    New-PackageFile -Path $pkgChanged -ObjectXml $changedXml
+    $rep19 = Join-Path $w 'report.json'
+    $r19b = Invoke-Sync -SyncArgs @('-InputPath', $pkgChanged, '-DestinationRoot', $dest, '-VerifyOnly', '-FullSnapshot', '-ReportPath', $rep19, '-KeepReport')
+    Assert ($null -ne $r19b.Summary -and $r19b.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso19b: rename com troca deveria bloquear.'
+    Assert ($null -ne $r19b.Summary.PSObject.Properties['RenameResidualsDetected'] -and $null -eq $r19b.Summary.RenameResidualsDetected) 'Caso19b: RenameResidualsDetected deveria ser null.'
+    $rep19Obj = Get-Content -LiteralPath $rep19 -Raw | ConvertFrom-Json
+    Assert ($null -ne $rep19Obj.PSObject.Properties['Renames'] -and $null -eq $rep19Obj.Renames) 'Caso19b: Renames do relatorio deveria ser null.'
+
+    # --- Caso 20: mensagem BLOCK conforme o motivo ---
+    Assert ($r19b.StdErr -match 'SdtItemGuidChurnItems' -and $r19b.StdErr -match '-ApprovedSdtItemGuidChurnPath') 'Caso20a: troca deveria apontar Items e a autorizacao.'
+    Assert ($r19b.StdErr -notmatch 'SdtItemGuidChurnIssues') 'Caso20a: troca sem problema de leitura nao deveria apontar Issues.'
+    Assert ($r.StdErr -match 'SdtItemGuidChurnIssues') 'Caso20b: problema de leitura deveria apontar Issues.'
+    Assert ($r.StdErr -notmatch 'SdtItemGuidChurnItems' -and $r.StdErr -notmatch '-ApprovedSdtItemGuidChurnPath') 'Caso20b: problema de leitura nao deveria apontar Items nem sugerir autorizacao.'
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtRuim' -ObjectXml 'nao xml' | Out-Null
+    $approval20 = Join-Path $w 'autorizacao.json'
+    Write-Utf8 -Path $approval20 -Content (@{
+        kind = 'sdt-item-guid-churn-approvals'
+        schemaVersion = 1
+        changes = @(@($r19b.Summary.SdtItemGuidChurnItems) | ForEach-Object {
+            @{ objectGuid = $_.ObjectGuid; elementKind = $_.ElementKind; groupPath = $_.GroupPath; elementName = $_.ElementName; oldGuid = $_.OldGuid; newGuid = $_.NewGuid }
+        })
+    } | ConvertTo-Json -Depth 5)
+    $r20 = Invoke-Sync -SyncArgs @('-InputPath', $pkgChanged, '-DestinationRoot', $dest, '-ApprovedSdtItemGuidChurnPath', $approval20)
+    Assert ($r20.ExitCode -ne 0 -and $null -ne $r20.Summary -and $r20.Summary.SdtItemGuidChurnApprovalStatus -eq 'valid-applied') 'Caso20c: autorizacao exata nao deveria dispensar o problema de leitura.'
+    Assert ($r20.StdErr -match 'SdtItemGuidChurnIssues' -and $r20.StdErr -notmatch '-ApprovedSdtItemGuidChurnPath') 'Caso20c: mensagem deveria apontar Issues sem sugerir autorizacao.'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
