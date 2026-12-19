@@ -197,6 +197,30 @@ function Write-FixtureObject {
     Write-Utf8NoBomText -Path (Join-Path $Folder "$Name.xml") -Content (New-FixtureObjectXml -Name $Name -Guid $Guid -TypeGuid $TypeGuid -LastUpdate $LastUpdate)
 }
 
+function New-FixtureSdtXml {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Guid,
+        [Parameter(Mandatory = $true)][string]$LastUpdate,
+        [Parameter(Mandatory = $true)][string]$ItemGuid,
+        [string]$LevelInfoGuid = '22222222-2222-2222-2222-222222222222'
+    )
+
+    return @"
+<Object type="447527b5-9210-4523-898b-5dccb17be60a" name="$Name" fullyQualifiedName="$Name" guid="$Guid" lastUpdate="$LastUpdate">
+  <Properties>
+    <Property><Name>Name</Name><Value>$Name</Value></Property>
+  </Properties>
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="Nivel1">
+      <LevelInfo name="Nivel1" guid="$LevelInfoGuid" />
+      <Item name="Campo1" guid="$ItemGuid" />
+    </Level>
+  </Part>
+</Object>
+"@
+}
+
 function New-FixtureDomainXml {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
@@ -943,6 +967,62 @@ try {
     $explicitDomainDuplicateCase = New-DomainGateCase -CaseName 'domain-case60-explicit-domain-duplicate-path' -FrontXml (New-FixtureDomainXml -Name 'DomainExplicitDuplicate' -Guid 'c2123456-aaaa-bbbb-cccc-123456789abc' -LastUpdate $domainNewStamp) -BaselineXml $null
     $explicitDomainDuplicate = & $gateScript -ObjectXmlPaths @($explicitDomainDuplicateCase.frontFile, $explicitDomainDuplicateCase.frontFile) -AcervoFolder $explicitDomainDuplicateCase.acervo -AsJson | ConvertFrom-Json
     Assert-True ($explicitDomainDuplicate.status -eq 'fail' -and $explicitDomainDuplicate.domainsScanned -eq 1 -and @($explicitDomainDuplicate.findings | Where-Object { $_.code -eq 'domain-input-duplicate-path' }).Count -eq 1) 'Caso 60: caminho duplicado de Domain continua bloqueado na entrada explícita.'
+
+    $sdtTypeGuid = '447527b5-9210-4523-898b-5dccb17be60a'
+    $sdtObjectGuid = '31111111-1111-1111-1111-111111111111'
+    $sdtOldItemGuid = '32222222-2222-2222-2222-222222222222'
+    $sdtNewItemGuid = '33333333-3333-3333-3333-333333333333'
+    $sdtOldLevelGuid = '34444444-4444-4444-4444-444444444444'
+    $sdtNewLevelGuid = '35555555-5555-5555-5555-555555555555'
+    $sdtBaselineFolder = Join-Path (Join-Path $tempRoot 'sdt-case61-acervo') 'SDT'
+    [void](New-Item -ItemType Directory -Path $sdtBaselineFolder -Force)
+    Write-Utf8NoBomText -Path (Join-Path $sdtBaselineFolder 'SdtTeste.xml') -Content (New-FixtureSdtXml -Name 'SdtTeste' -Guid $sdtObjectGuid -LastUpdate $oldStamp -ItemGuid $sdtOldItemGuid -LevelInfoGuid $sdtOldLevelGuid)
+    $sdtFrontClean = Join-Path $tempRoot 'sdt-case61-front'
+    Write-FixtureObjectContent -Folder $sdtFrontClean -Name 'SdtTeste' -Content (New-FixtureSdtXml -Name 'SdtTeste' -Guid $sdtObjectGuid -LastUpdate $newStamp -ItemGuid $sdtOldItemGuid -LevelInfoGuid $sdtOldLevelGuid)
+    $sdtAcervoRoot = Join-Path $tempRoot 'sdt-case61-acervo'
+    $sdtClean = & $gateScript -FrontFolder $sdtFrontClean -AcervoFolder $sdtAcervoRoot -AsJson | ConvertFrom-Json
+    Assert-True ($sdtClean.status -eq 'pass' -and -not $sdtClean.sdtItemGuidChurn.Blocked -and $sdtClean.sdtItemGuidChurn.ObjectsEvaluated -eq 1 -and $sdtClean.sdtItemGuidChurn.ComparedElements -eq 2) 'SDT limpo deveria passar com 1 objeto e 2 elementos comparados.'
+    $sdtFrontChurn = Join-Path $tempRoot 'sdt-case62-front'
+    Write-FixtureObjectContent -Folder $sdtFrontChurn -Name 'SdtTeste' -Content (New-FixtureSdtXml -Name 'SdtTeste' -Guid $sdtObjectGuid -LastUpdate $newStamp -ItemGuid $sdtNewItemGuid -LevelInfoGuid $sdtNewLevelGuid)
+    $sdtChurn = & $gateScript -FrontFolder $sdtFrontChurn -AcervoFolder $sdtAcervoRoot -AsJson | ConvertFrom-Json
+    $sdtChurnFindings = @($sdtChurn.findings | Where-Object { $_.code -eq 'sdt-item-guid-churn' })
+    Assert-True ($sdtChurn.status -eq 'fail' -and $sdtChurn.sdtItemGuidChurn.Blocked -and $sdtChurnFindings.Count -eq 2) 'Churn de Item e LevelInfo de SDT deveria bloquear com 2 findings.'
+    Assert-True ((@($sdtChurnFindings | Where-Object { $_.elementKind -eq 'Item' -and $_.oldGuid -eq $sdtOldItemGuid -and $_.newGuid -eq $sdtNewItemGuid }).Count -eq 1) -and (@($sdtChurnFindings | Where-Object { $_.elementKind -eq 'LevelInfo' -and $_.oldGuid -eq $sdtOldLevelGuid -and $_.newGuid -eq $sdtNewLevelGuid }).Count -eq 1)) 'Findings de churn deveriam preservar tipo e GUIDs antigo/novo.'
+    $sdtApprovalPath = Join-Path $tempRoot 'sdt-case63-approval.json'
+    $sdtApproval = [ordered]@{
+        kind = 'sdt-item-guid-churn-approvals'
+        schemaVersion = 1
+        changes = @(
+            [ordered]@{ objectGuid = $sdtObjectGuid; elementKind = 'Item'; groupPath = ''; elementName = 'Campo1'; oldGuid = $sdtOldItemGuid; newGuid = $sdtNewItemGuid },
+            [ordered]@{ objectGuid = $sdtObjectGuid; elementKind = 'LevelInfo'; groupPath = ''; elementName = 'Nivel1'; oldGuid = $sdtOldLevelGuid; newGuid = $sdtNewLevelGuid }
+        )
+    }
+    Write-Utf8NoBomText -Path $sdtApprovalPath -Content ($sdtApproval | ConvertTo-Json -Depth 6)
+    $sdtApproved = & $gateScript -FrontFolder $sdtFrontChurn -AcervoFolder $sdtAcervoRoot -ApprovedSdtItemGuidChurnPath $sdtApprovalPath -AsJson | ConvertFrom-Json
+    Assert-True ($sdtApproved.status -eq 'pass' -and -not $sdtApproved.sdtItemGuidChurn.Blocked -and $sdtApproved.sdtItemGuidChurn.ApprovalStatus -eq 'valid-applied' -and @($sdtApproved.findings | Where-Object { $_.code -eq 'sdt-item-guid-churn-approved' }).Count -eq 2) 'Autorizacao exata deveria liberar as duas trocas de SDT.'
+    $sdtFrontInvalid = Join-Path $tempRoot 'sdt-case64-front-invalid-map'
+    Write-FixtureObjectContent -Folder $sdtFrontInvalid -Name 'SdtTeste' -Content (New-FixtureSdtXml -Name 'SdtTeste' -Guid $sdtObjectGuid -LastUpdate $newStamp -ItemGuid '00000000-0000-0000-0000-000000000000' -LevelInfoGuid $sdtOldLevelGuid)
+    $sdtInvalid = & $gateScript -FrontFolder $sdtFrontInvalid -AcervoFolder $sdtAcervoRoot -AsJson | ConvertFrom-Json
+    Assert-True ($sdtInvalid.status -eq 'fail' -and @($sdtInvalid.sdtItemGuidChurn.Issues | Where-Object { $_.code -eq 'sdt-item-guid-churn-incoming-map-invalid' }).Count -eq 1) 'Mapa SDT da frente com GUID zero deveria bloquear.'
+    $sdtBaselineInvalidRoot = Join-Path $tempRoot 'sdt-case65-acervo'
+    $sdtBaselineInvalidFolder = Join-Path $sdtBaselineInvalidRoot 'SDT'
+    [void](New-Item -ItemType Directory -Path $sdtBaselineInvalidFolder -Force)
+    Write-Utf8NoBomText -Path (Join-Path $sdtBaselineInvalidFolder 'SdtTeste.xml') -Content (New-FixtureSdtXml -Name 'SdtTeste' -Guid $sdtObjectGuid -LastUpdate $oldStamp -ItemGuid '00000000-0000-0000-0000-000000000000' -LevelInfoGuid $sdtOldLevelGuid)
+    $sdtFrontValidMap = Join-Path $tempRoot 'sdt-case65-front'
+    Write-FixtureObjectContent -Folder $sdtFrontValidMap -Name 'SdtTeste' -Content (New-FixtureSdtXml -Name 'SdtTeste' -Guid $sdtObjectGuid -LastUpdate $newStamp -ItemGuid $sdtOldItemGuid -LevelInfoGuid $sdtOldLevelGuid)
+    $sdtBaselineInvalid = & $gateScript -FrontFolder $sdtFrontValidMap -AcervoFolder $sdtBaselineInvalidRoot -AsJson | ConvertFrom-Json
+    Assert-True ($sdtBaselineInvalid.status -eq 'fail' -and @($sdtBaselineInvalid.sdtItemGuidChurn.Issues | Where-Object { $_.code -eq 'sdt-item-guid-churn-baseline-map-invalid' }).Count -eq 1) 'Baseline SDT com mapa invalido deveria bloquear.'
+    $sdtBaselineAmbiguousRoot = Join-Path $tempRoot 'sdt-case66-acervo'
+    $sdtBaselineAmbiguousFolder = Join-Path $sdtBaselineAmbiguousRoot 'SDT'
+    [void](New-Item -ItemType Directory -Path $sdtBaselineAmbiguousFolder -Force)
+    $sdtAmbiguousXml = New-FixtureSdtXml -Name 'SdtTeste' -Guid $sdtObjectGuid -LastUpdate $oldStamp -ItemGuid $sdtOldItemGuid -LevelInfoGuid $sdtOldLevelGuid
+    Write-Utf8NoBomText -Path (Join-Path $sdtBaselineAmbiguousFolder 'SdtTesteA.xml') -Content $sdtAmbiguousXml
+    Write-Utf8NoBomText -Path (Join-Path $sdtBaselineAmbiguousFolder 'SdtTesteB.xml') -Content $sdtAmbiguousXml
+    $sdtAmbiguous = & $gateScript -FrontFolder $sdtFrontValidMap -AcervoFolder $sdtBaselineAmbiguousRoot -AsJson | ConvertFrom-Json
+    Assert-True ($sdtAmbiguous.status -eq 'fail' -and @($sdtAmbiguous.sdtItemGuidChurn.Issues | Where-Object { $_.code -eq 'sdt-item-guid-churn-baseline-ambiguous' }).Count -eq 1) 'Baseline SDT duplicado por GUID deveria bloquear como ambiguo.'
+    $sdtEmptyApproval = & $gateScript -FrontFolder $sdtFrontChurn -AcervoFolder $sdtAcervoRoot -ApprovedSdtItemGuidChurnPath '' -AsJson | ConvertFrom-Json
+    Assert-True ($sdtEmptyApproval.status -eq 'fail' -and $sdtEmptyApproval.sdtItemGuidChurn.Blocked -and $sdtEmptyApproval.sdtItemGuidChurn.ApprovalStatus -eq 'invalid') 'Caminho vazio de autorizacao SDT deveria bloquear como invalido.'
+    Assert-True ($sdtClean.sdtItemGuidChurn.Blocked -eq $false -and $sdtEmptyApproval.sdtItemGuidChurn.ApprovalStatus -eq 'invalid') 'Casos SDT: verificacao final de coerencia.'
 
     Write-Output 'GENEXUS_FRONT_ACERVO_DRIFT_SELFTEST_OK'
 } finally {

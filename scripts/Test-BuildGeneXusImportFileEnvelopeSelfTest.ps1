@@ -87,6 +87,30 @@ function Write-DomainBaseline {
     Write-Utf8NoBomText -Path (Join-Path $domainDir "$Name.xml") -Content $Xml
 }
 
+function New-SdtEnvelopeXml {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Guid,
+        [Parameter(Mandatory = $true)][string]$LastUpdate,
+        [Parameter(Mandatory = $true)][string]$ItemGuid
+    )
+
+    return @"
+<?xml version="1.0" encoding="utf-8"?>
+<Object type="447527b5-9210-4523-898b-5dccb17be60a" name="$Name" fullyQualifiedName="$Name" guid="$Guid" lastUpdate="$LastUpdate">
+  <Properties>
+    <Property><Name>Name</Name><Value>$Name</Value></Property>
+  </Properties>
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="Nivel1">
+      <LevelInfo name="Nivel1" guid="62222222-2222-2222-2222-222222222222" />
+      <Item name="Campo1" guid="$ItemGuid" />
+    </Level>
+  </Part>
+</Object>
+"@
+}
+
 function Assert-BuilderBlocksPath {
     param(
         [Parameter(Mandatory = $true)][scriptblock]$Invocation,
@@ -369,6 +393,35 @@ try {
     Assert-True ($embeddedExitCode -eq 20 -and $embeddedResult.stage -eq 'front-domain-drift') 'GUID de Domain encontrado em PackagedModule deveria bloquear o pré-gate do envelope.'
     Assert-True (@($embeddedResult.domainDrift.findings | Where-Object { $_.code -eq 'front-domain-packagedmodule-identity-collision' }).Count -eq 1) 'Envelope deveria expor a colisão de GUID de Domain embutido.'
     Assert-True (-not (Test-Path -LiteralPath $embeddedOutputPath -PathType Leaf)) 'Domain bloqueado por colisão embutida não deveria produzir envelope.'
+
+    $sdtEnvelopeName = 'SdtEnvelopeTeste'
+    $sdtEnvelopeGuid = '61111111-1111-1111-1111-111111111111'
+    $sdtEnvelopeOldItem = '63333333-3333-3333-3333-333333333333'
+    $sdtEnvelopeNewItem = '64444444-4444-4444-4444-444444444444'
+    $sdtEnvelopeAcervoDir = Join-Path $acervoDir 'SDT'
+    [void](New-Item -ItemType Directory -Path $sdtEnvelopeAcervoDir -Force)
+    Write-Utf8NoBomText -Path (Join-Path $sdtEnvelopeAcervoDir "$sdtEnvelopeName.xml") -Content (New-SdtEnvelopeXml -Name $sdtEnvelopeName -Guid $sdtEnvelopeGuid -LastUpdate '2026-01-01T00:00:00.0000000Z' -ItemGuid $sdtEnvelopeOldItem)
+    $sdtEnvelopeFrontPath = Join-Path $tempRoot "$sdtEnvelopeName.xml"
+    Write-Utf8NoBomText -Path $sdtEnvelopeFrontPath -Content (New-SdtEnvelopeXml -Name $sdtEnvelopeName -Guid $sdtEnvelopeGuid -LastUpdate '2026-01-01T00:02:00.0000000Z' -ItemGuid $sdtEnvelopeNewItem)
+    $sdtEnvelopeOutputPath = Join-Path $outDir 'SdtEnvelope_00000000000000000000000000000000_20260604_09.import_file.xml'
+    Write-Utf8NoBomText -Path $sdtEnvelopeOutputPath -Content 'SENTINEL-OLD-SDT-ENVELOPE'
+    $sdtBlockedRaw = & pwsh -NoProfile -File $builderScript -ObjectXmlPaths $sdtEnvelopeFrontPath -TemplatePackagePath $templatePath -OutputPath $sdtEnvelopeOutputPath -AcervoPath $acervoDir -SkipGate -Force 2>&1
+    $sdtBlockedExitCode = $LASTEXITCODE
+    $sdtBlockedResult = (($sdtBlockedRaw | Out-String).Trim()) | ConvertFrom-Json
+    Assert-True ($sdtBlockedExitCode -eq 20 -and $sdtBlockedResult.stage -eq 'front-sdt-item-guid-churn' -and $sdtBlockedResult.sdtItemGuidChurn.blocked -eq $true) 'Churn de SDT deveria bloquear o envelope antes de tocar em OutputPath.'
+    Assert-True ((Get-Content -LiteralPath $sdtEnvelopeOutputPath -Raw) -eq 'SENTINEL-OLD-SDT-ENVELOPE') 'Bloqueio SDT nao deveria alterar OutputPath preexistente.'
+    $sdtEnvelopeApprovalPath = Join-Path $tempRoot 'sdt-envelope-approval.json'
+    $sdtEnvelopeApproval = [ordered]@{
+        kind = 'sdt-item-guid-churn-approvals'
+        schemaVersion = 1
+        changes = @([ordered]@{ objectGuid = $sdtEnvelopeGuid; elementKind = 'Item'; groupPath = ''; elementName = 'Campo1'; oldGuid = $sdtEnvelopeOldItem; newGuid = $sdtEnvelopeNewItem })
+    }
+    Write-Utf8NoBomText -Path $sdtEnvelopeApprovalPath -Content ($sdtEnvelopeApproval | ConvertTo-Json -Depth 6)
+    $sdtApprovedRaw = & pwsh -NoProfile -File $builderScript -ObjectXmlPaths $sdtEnvelopeFrontPath -TemplatePackagePath $templatePath -OutputPath $sdtEnvelopeOutputPath -AcervoPath $acervoDir -ModifiedObjectNames $sdtEnvelopeName -ApprovedSdtItemGuidChurnPath $sdtEnvelopeApprovalPath -SkipGate -Force 2>&1
+    $sdtApprovedExitCode = $LASTEXITCODE
+    $sdtApprovedResult = (($sdtApprovedRaw | Out-String).Trim()) | ConvertFrom-Json
+    Assert-True ($sdtApprovedExitCode -eq 0 -and $sdtApprovedResult.status -eq 'apto para prosseguir' -and $sdtApprovedResult.sdtItemGuidChurn.approvalStatus -eq 'valid-applied') 'Autorizacao exata deveria liberar o envelope SDT.'
+    Assert-True ((Test-Path -LiteralPath $sdtEnvelopeOutputPath -PathType Leaf) -and (Get-Content -LiteralPath $sdtEnvelopeOutputPath -Raw) -match $sdtEnvelopeName) 'Envelope SDT aprovado deveria ser gravado com o objeto.'
 
     Write-Output 'BUILD_GENEXUS_IMPORT_FILE_ENVELOPE_SELFTEST_OK'
 } finally {
