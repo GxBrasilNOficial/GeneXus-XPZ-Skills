@@ -27,7 +27,11 @@
       15. pacote legado com StructureDataType (SDT) sincroniza duas vezes sem bloquear pelo
           guid="" do envelope legado;
       16. baseline SDT truncado depois da raiz legivel -> bloqueia como ilegivel (leitura
-          integral do XML), mesmo sem ser o SDT do pacote.
+          integral do XML), mesmo sem ser o SDT do pacote;
+      17. SDT moderno no pacote com guid de objeto vazio ou atributo guid ausente -> bloqueia
+          com issue de identidade, sem gravar nem alterar o acervo;
+      18. baseline SDT danificado com o mesmo nome do SDT do pacote -> bloqueio preserva JSON
+          no stdout, relatorio com issues, marcador de stderr e erro BLOCK:.
 
     Token de sucesso no stdout + exit 0: GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK
 #>
@@ -48,7 +52,7 @@ function Write-Utf8 {
 
 function New-SdtObjectXml {
     param(
-        [Parameter(Mandatory = $true)][string]$ObjectGuid,
+        [AllowEmptyString()][Parameter(Mandatory = $true)][string]$ObjectGuid,
         [Parameter(Mandatory = $true)][string]$ObjectName,
         [Parameter(Mandatory = $true)][string]$LastUpdate,
         [Parameter(Mandatory = $true)][string]$RootInfoGuid,
@@ -494,6 +498,65 @@ try {
     Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnIssues).Count -eq 1) 'Caso16: deveria haver 1 issue de baseline.'
     Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnIssues)[0].code -eq 'sdt-item-guid-churn-baseline-unreadable') 'Caso16: issue deveria ser baseline-unreadable.'
     Assert (-not (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtNovo.xml'))) 'Caso16: nao deveria criar arquivo algum.'
+
+    # --- Caso 17: SDT moderno sem GUID de objeto valido no pacote -> bloqueia com issue ---
+    $w = New-CaseRoot -Name 'modernmissingguid'
+    $dest = Join-Path $w 'acervo'
+    $baselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $baselineXml
+    $hashBefore = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+
+    $emptyGuidPackageXml = New-SdtObjectXml -ObjectGuid '' -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkgEmpty = Join-Path $w 'pacote-guid-vazio.xml'
+    New-PackageFile -Path $pkgEmpty -ObjectXml $emptyGuidPackageXml
+    $rEmpty = Invoke-Sync -SyncArgs @('-InputPath', $pkgEmpty, '-DestinationRoot', $dest)
+    Assert ($rEmpty.ExitCode -ne 0) 'Caso17a: SDT moderno com guid vazio deveria bloquear.'
+    Assert ($null -ne $rEmpty.Summary -and $rEmpty.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso17a: Blocked deveria ser true.'
+    Assert ($null -ne $rEmpty.Summary -and $rEmpty.Summary.SdtItemGuidChurnStatus -eq 'blocked') 'Caso17a: status deveria ser blocked.'
+    Assert ($null -ne $rEmpty.Summary -and $rEmpty.Summary.Created -eq 0 -and $rEmpty.Summary.Updated -eq 0) 'Caso17a: nao deveria gravar itens.'
+    $issuesEmpty = @($rEmpty.Summary.SdtItemGuidChurnIssues)
+    Assert ($issuesEmpty.Count -eq 1 -and $issuesEmpty[0].code -eq 'sdt-item-guid-churn-incoming-identity-invalid') 'Caso17a: issue deveria ser incoming-identity-invalid.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso17a: acervo nao deveria mudar.'
+
+    $packageWithGuidAttr = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $noGuidAttrPackageXml = $packageWithGuidAttr -replace ' guid="aaaaaaaa-1111-4111-8111-111111111111"', ''
+    $pkgMissing = Join-Path $w 'pacote-guid-ausente.xml'
+    New-PackageFile -Path $pkgMissing -ObjectXml $noGuidAttrPackageXml
+    $rMissing = Invoke-Sync -SyncArgs @('-InputPath', $pkgMissing, '-DestinationRoot', $dest)
+    Assert ($rMissing.ExitCode -ne 0) 'Caso17b: SDT moderno sem atributo guid deveria bloquear.'
+    Assert ($null -ne $rMissing.Summary -and $rMissing.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso17b: Blocked deveria ser true.'
+    Assert ($null -ne $rMissing.Summary -and $rMissing.Summary.SdtItemGuidChurnStatus -eq 'blocked') 'Caso17b: status deveria ser blocked.'
+    Assert ($null -ne $rMissing.Summary -and @($rMissing.Summary.SdtItemGuidChurnIssues).Count -eq 1) 'Caso17b: deveria haver 1 issue.'
+    Assert ($null -ne $rMissing.Summary -and @($rMissing.Summary.SdtItemGuidChurnIssues)[0].code -eq 'sdt-item-guid-churn-incoming-identity-invalid') 'Caso17b: issue deveria ser incoming-identity-invalid.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso17b: acervo nao deveria mudar.'
+
+    # --- Caso 18: baseline danificado com o mesmo nome do SDT do pacote -> JSON/relatorio/BLOCK preservados ---
+    $w = New-CaseRoot -Name 'corruptsamename'
+    $dest = Join-Path $w 'acervo'
+    $validBaselineXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-01-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoOld -CampoAGuid $campoAOld -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoOld
+    $cutIndex = $validBaselineXml.IndexOf('<Item')
+    $truncatedSameName = $validBaselineXml.Substring(0, $cutIndex)
+    $baselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTeste' -ObjectXml $truncatedSameName
+    $hashBefore = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuid -ObjectName 'SdtTeste' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $rep = Join-Path $w 'report.json'
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-ReportPath', $rep, '-KeepReport')
+    Assert ($r.ExitCode -ne 0) 'Caso18: baseline danificado com o mesmo nome do pacote deveria bloquear.'
+    Assert ($null -ne $r.Summary) 'Caso18: stdout deveria conter JSON parseavel no bloqueio.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso18: Blocked deveria ser true.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'blocked') 'Caso18: status deveria ser blocked.'
+    Assert ($null -ne $r.Summary -and $r.Summary.Created -eq 0 -and $r.Summary.Updated -eq 0) 'Caso18: nao deveria gravar itens.'
+    $issues18 = @($r.Summary.SdtItemGuidChurnIssues)
+    Assert ($issues18.Count -eq 1 -and $issues18[0].code -eq 'sdt-item-guid-churn-baseline-unreadable') 'Caso18: issue deveria ser baseline-unreadable.'
+    Assert ($r.StdErr -match 'SDT_GUID_CHURN_BLOCKED_ERRORID: SdtItemGuidChurnBlocked') 'Caso18: stderr deveria conter marcador de bloqueio.'
+    Assert ($r.StdErr -match 'BLOCK:') 'Caso18: stderr deveria conter erro BLOCK:.'
+    Assert (Test-Path -LiteralPath $rep) 'Caso18: relatorio deveria ser gravado mesmo no bloqueio.'
+    $repObj = Get-Content -LiteralPath $rep -Raw | ConvertFrom-Json
+    Assert ($null -ne $repObj.SdtItemGuidChurn -and @($repObj.SdtItemGuidChurn.Issues).Count -eq 1) 'Caso18: relatorio deveria conter 1 issue.'
+    Assert (@($repObj.Writes).Count -eq 0) 'Caso18: relatorio nao deveria ter writes.'
+    Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso18: acervo nao deveria mudar.'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue

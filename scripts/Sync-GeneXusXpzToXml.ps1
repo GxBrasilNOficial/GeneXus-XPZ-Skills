@@ -747,7 +747,8 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
         [AllowEmptyCollection()][object[]]$Items = @(),
         [Parameter(Mandatory = $true)][string]$DestinationRoot,
         [AllowNull()][string]$ApprovedPath = $null,
-        [bool]$ApprovalPathSupplied = $false
+        [bool]$ApprovalPathSupplied = $false,
+        [bool]$LegacyFormatDetected = $false
     )
 
     $sdtItems = @($Items | Where-Object {
@@ -776,10 +777,20 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
     $findingsSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 
     foreach ($item in $sdtItems) {
-        $objectGuid = ConvertTo-GeneXusSdtIdentityGuid -Value ([string]$item.Guid)
-        if ([string]::IsNullOrWhiteSpace($objectGuid)) {
+        if ($LegacyFormatDetected) {
             # Envelope legado GeneXus 9 (guid="" por desenho) nao tem identidade de objeto
             # para casar com o acervo nem a estrutura moderna Part/Level comparada aqui.
+            continue
+        }
+        $rawObjectGuid = [string]$item.Guid
+        $objectGuid = ConvertTo-GeneXusSdtIdentityGuid -Value $rawObjectGuid
+        if ([string]::IsNullOrWhiteSpace($objectGuid)) {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-incoming-identity-invalid'
+                objectName = [string]$item.LogicalName
+                message = "SDT moderno no pacote sem GUID de objeto valido (guid='$rawObjectGuid')"
+                rawGuid = $rawObjectGuid
+            }) | Out-Null
             continue
         }
         if (Test-ItemSkippedByOlderLastUpdate -Item $item -Root $DestinationRoot) {
@@ -1249,7 +1260,7 @@ try {
         # Deteccao cross-fluxo: pos-$items, ANTES da metadata e do rename (snapshot pre-rename).
         $crossFlowCollisions = Invoke-GeneXusCrossFlowDetection -Items $items -Root $DestinationRoot -Warnings $warnings -Block:$BlockCrossFlowDataSource
 
-        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied
+        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied -LegacyFormatDetected $LegacyFormatDetected
         $sdtGuidChurnBlocked = [bool]$sdtGuidChurnResult.Blocked
 
         if ($shouldWriteKbMetadata -and -not $sdtGuidChurnBlocked) {
@@ -1292,7 +1303,7 @@ try {
         # Deteccao cross-fluxo: pos-$items, ANTES da metadata e do rename (snapshot pre-rename).
         $crossFlowCollisions = Invoke-GeneXusCrossFlowDetection -Items $items -Root $DestinationRoot -Warnings $warnings -Block:$BlockCrossFlowDataSource
 
-        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied
+        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied -LegacyFormatDetected $LegacyFormatDetected
         $sdtGuidChurnBlocked = [bool]$sdtGuidChurnResult.Blocked
 
         if ($shouldWriteKbMetadata -and -not $sdtGuidChurnBlocked) {
@@ -1339,10 +1350,19 @@ try {
         }
     }
 
-    $verification = Test-PackageMaterialization -Items $items -Root $DestinationRoot
+    # Com o gate SDT ja bloqueando, nao reler o acervo na verificacao pos-gravacao nem na
+    # comparacao de snapshot completo: um destino ilegivel (inclusive o proprio SDT danificado
+    # que gerou o issue) derrubaria a execucao antes de emitir JSON, relatorio e erro BLOCK.
+    $verification = [pscustomobject]@{
+        Missing = @()
+        Mismatch = @()
+    }
     $fullSnapshotResult = $null
-    if ($FullSnapshot) {
-        $fullSnapshotResult = Get-FullSnapshotComparison -Items $items -Root $DestinationRoot
+    if (-not $sdtGuidChurnBlocked) {
+        $verification = Test-PackageMaterialization -Items $items -Root $DestinationRoot
+        if ($FullSnapshot) {
+            $fullSnapshotResult = Get-FullSnapshotComparison -Items $items -Root $DestinationRoot
+        }
     }
 
     $createdCount = @($writeResults | Where-Object { $_.Status -eq "created" }).Count
