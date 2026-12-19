@@ -423,6 +423,17 @@ try {
     Assert-True ($sdtApprovedExitCode -eq 0 -and $sdtApprovedResult.status -eq 'apto para prosseguir' -and $sdtApprovedResult.sdtItemGuidChurn.approvalStatus -eq 'valid-applied') 'Autorizacao exata deveria liberar o envelope SDT.'
     Assert-True ((Test-Path -LiteralPath $sdtEnvelopeOutputPath -PathType Leaf) -and (Get-Content -LiteralPath $sdtEnvelopeOutputPath -Raw) -match $sdtEnvelopeName) 'Envelope SDT aprovado deveria ser gravado com o objeto.'
 
+    # XML de objeto malformado deve falhar na validação de boa formação antes
+    # dos pré-gates e antes de remover um OutputPath preexistente com -Force.
+    $sdtMalformedPath = Join-Path $tempRoot 'SdtMalformado.xml'
+    Write-Utf8NoBomText -Path $sdtMalformedPath -Content '<Object guid="61111111-1111-1111-1111-111111111111"><Part>'
+    $sdtMalformedOutputPath = Join-Path $outDir 'SdtEnvelope_00000000000000000000000000000000_20260604_10.import_file.xml'
+    Write-Utf8NoBomText -Path $sdtMalformedOutputPath -Content 'SENTINEL-OLD-SDT-MALFORMED'
+    $sdtMalformedRaw = & pwsh -NoProfile -File $builderScript -ObjectXmlPaths $sdtMalformedPath -TemplatePackagePath $templatePath -OutputPath $sdtMalformedOutputPath -AcervoPath $acervoDir -SkipGate -Force 2>&1
+    $sdtMalformedExitCode = $LASTEXITCODE
+    Assert-True ($sdtMalformedExitCode -ne 0) 'XML de objeto malformado deveria falhar o envelope.'
+    Assert-True ((Get-Content -LiteralPath $sdtMalformedOutputPath -Raw) -eq 'SENTINEL-OLD-SDT-MALFORMED') 'Falha de boa formação nao deveria remover OutputPath preexistente.'
+
     Write-Output 'BUILD_GENEXUS_IMPORT_FILE_ENVELOPE_SELFTEST_OK'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {

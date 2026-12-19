@@ -595,6 +595,18 @@ if (-not $Force) {
     }
 }
 
+# Validação de boa formação dos XMLs de objeto antes dos pré-gates e de
+# qualquer remoção de OutputPath. Os classificadores de drift/Domain/SDT
+# carregam os XMLs por conta própria e pulam documento ilegível; sem esta
+# etapa, um XML malformado (ex.: SDT da frente) passaria pelos gates e só
+# falharia na validação posterior, depois que um OutputPath preexistente
+# já tivesse sido removido com -Force.
+$objectDocs = @()
+foreach ($path in $ObjectXmlPaths) {
+    Assert-NotReferenceLikePackageInput -Path $path -Role "ObjectXml"
+    $objectDocs += (Assert-XmlWellFormed -Path $path -Role "ObjectXml")
+}
+
 # O pré-gate Domain roda antes de remover qualquer envelope existente. -SkipGate
 # continua afetando somente a validação posterior do arquivo montado.
 $domainDriftScript = Join-Path $PSScriptRoot 'Test-GeneXusFrontAcervoDrift.ps1'
@@ -689,12 +701,7 @@ foreach ($required in @("KMW", "Source")) {
     }
 }
 
-# 2 - validação previa dos XMLs de objeto (cada um deve carregar isoladamente)
-$objectDocs = @()
-foreach ($path in $ObjectXmlPaths) {
-    Assert-NotReferenceLikePackageInput -Path $path -Role "ObjectXml"
-    $objectDocs += (Assert-XmlWellFormed -Path $path -Role "ObjectXml")
-}
+# 2 - XMLs de objeto já validados antes dos pré-gates (etapa 1b), reutilizados aqui.
 
 $objectTypeGuidIndex = New-GeneXusObjectTypeGuidIndex -RootPath $AcervoPath
 $lastUpdateFreshness = Test-LastUpdateFreshness -Docs $objectDocs -BaselineRootPath $AcervoPath
