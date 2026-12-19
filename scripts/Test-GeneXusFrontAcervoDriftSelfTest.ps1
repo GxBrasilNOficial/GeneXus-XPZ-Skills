@@ -1023,6 +1023,9 @@ try {
     $sdtEmptyApproval = & $gateScript -FrontFolder $sdtFrontChurn -AcervoFolder $sdtAcervoRoot -ApprovedSdtItemGuidChurnPath '' -AsJson | ConvertFrom-Json
     Assert-True ($sdtEmptyApproval.status -eq 'fail' -and $sdtEmptyApproval.sdtItemGuidChurn.Blocked -and $sdtEmptyApproval.sdtItemGuidChurn.ApprovalStatus -eq 'invalid') 'Caminho vazio de autorizacao SDT deveria bloquear como invalido.'
     Assert-True ($sdtClean.sdtItemGuidChurn.Blocked -eq $false -and $sdtEmptyApproval.sdtItemGuidChurn.ApprovalStatus -eq 'invalid') 'Casos SDT: verificacao final de coerencia.'
+    $sdtExplicitChurnXml = Join-Path $sdtFrontChurn 'SdtTeste.xml'
+    $sdtExplicit = & $gateScript -ObjectXmlPaths @($sdtExplicitChurnXml) -AcervoFolder $sdtAcervoRoot -AsJson | ConvertFrom-Json
+    Assert-True ($sdtExplicit.status -eq 'pass' -and $null -eq $sdtExplicit.PSObject.Properties['sdtItemGuidChurn'] -and $sdtExplicit.domainsScanned -eq 0) 'Modo explicito do gate e Domain-only e nao executa a conferencia SDT.'
 
     Write-Output 'GENEXUS_FRONT_ACERVO_DRIFT_SELFTEST_OK'
 } finally {

@@ -9,7 +9,10 @@
     (ObjetosDaKbEmXml) por GUID ou por nome, e compara lastUpdate, Object/@type e
     fidelidade textual parcial. XMLs Object ausentes no acervo são presumidos novos.
     O gate não enumera objetos do acervo ausentes da frente, porque a frente é o
-    escopo operacional do empacotamento.
+    escopo operacional do empacotamento. O modo de entrada explícita
+    (`-ObjectXmlPaths`) é exclusivo do classificador de Domain e não executa a
+    comparação de identidade de SDT; esta roda no modo pasta (`-FrontFolder`) e
+    no pré-gate próprio do envelope antes de tocar em OutputPath.
 
     Para cada <Attribute> top-level na frente, compara por GUID a assinatura
     funcional contra XMLs Attribute do acervo: ATTCUSTOMTYPE, idBasedOn, Length,
@@ -46,8 +49,9 @@
 .PARAMETER ApprovedSdtItemGuidChurnPath
     Caminho opcional para JSON UTF-8 sem BOM (kind=sdt-item-guid-churn-approvals,
     schemaVersion=1) com autorizações exatas de troca de GUID de Item/LevelInfo de
-    SDT moderno. O mesmo formato já usado pela sincronização; só informar após
-    solicitação explícita do usuário para cada troca exata.
+    SDT moderno. Aplicável ao modo pasta (-FrontFolder); não é usado no modo
+    explícito Domain-only. O mesmo formato já usado pela sincronização; só informar
+    após solicitação explícita do usuário para cada troca exata.
 
 .PARAMETER AsJson
     Emite resultado estruturado em JSON.

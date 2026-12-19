@@ -487,6 +487,20 @@ if ($null -ne $r12.PSObject.Properties['packageInventory']) {
     throw 'Caso 12: colisão Domain embutida deveria bloquear antes de executar o motor Python.'
 }
 
+# Caso 13: caminho vazio explicito de aprovacao SDT bloqueia no wrapper antes do gate.
+$repo13 = Join-Path $tempRoot 'repo13'
+[void](New-FrontWithObject -RepoRoot $repo13 -FrontName $frontName -Name $objName -Guid $objGuid -LastUpdate $newStamp)
+$acervo13 = Join-Path $tempRoot 'acervo13'
+New-AcervoWithObject -AcervoRoot $acervo13 -Name $objName -Guid $objGuid -LastUpdate $oldStamp
+$r13 = & $scriptPath -RepoRoot $repo13 -FrontName $frontName -AcervoPath $acervo13 -ApprovedSdtItemGuidChurnPath '' | ConvertFrom-Json
+$code13 = $LASTEXITCODE
+if ($code13 -ne 20 -or $r13.status -ne 'bloqueado' -or $r13.stage -ne 'front-acervo-drift') {
+    throw "Caso 13: caminho vazio de aprovacao SDT deveria bloquear com exit 20; status='$($r13.status)' exit='$code13' stage='$($r13.stage)'."
+}
+if (@($r13.blockingReasons | Where-Object { $_ -like 'autorizacao explicita invalida: caminho de autorizacoes vazio*' }).Count -ne 1) {
+    throw "Caso 13: motivo de bloqueio inesperado: $(@($r13.blockingReasons) -join '; ')."
+}
+
 Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Output 'OK: Test-NewXpzImportPackageDriftSelfTest.ps1'
