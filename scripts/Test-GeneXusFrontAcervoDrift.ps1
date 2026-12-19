@@ -21,12 +21,17 @@
     usuário na sessão. Attribute sem GUID correspondente no acervo é tratado
     como novo e não tem baseline comparável.
 
+    Também compara a identidade dos itens (Item/LevelInfo) dos SDTs modernos da
+    frente contra o baseline em AcervoFolder/SDT, bloqueando troca de GUID sem
+    autorização explícita exata; SDTs legados ficam fora dessa comparação.
+
     Código de severidade por finding:
-      info    — sem bloqueio (frente mais nova, objeto/Attribute novo no acervo)
-      warn    — revisão obrigatória (lastUpdate igual ao acervo ou não parseável)
-      fail    — bloqueio por lastUpdate antigo, Object/@type divergente, assinatura
-                 de Attribute divergente/inválida/ambígua ou remoção forte de
-                 trailing whitespace herdado
+      info    - sem bloqueio (frente mais nova, objeto/Attribute novo no acervo)
+      warn    - revisão obrigatória (lastUpdate igual ao acervo ou não parseável)
+      fail    - bloqueio por lastUpdate antigo, Object/@type divergente, assinatura
+                 de Attribute divergente/inválida/ambígua, troca de GUID de item
+                 de SDT sem autorização ou remoção forte de trailing whitespace
+                 herdado
 .PARAMETER FrontFolder
     Caminho da pasta da frente (ObjetosGeradosParaImportacaoNaKbNoGenexus/<NomeCurto_GUID_YYYYMMDD>).
 
@@ -37,6 +42,12 @@
     Exceção pontual para aumento numérico de Length ou AttMaxLen, no formato
     '<GUID>|<campo>|<valor-no-acervo>|<valor-na-frente>'. Só informar após
     solicitação explícita do usuário para essa mudança exata. Pode ser repetido.
+
+.PARAMETER ApprovedSdtItemGuidChurnPath
+    Caminho opcional para JSON UTF-8 sem BOM (kind=sdt-item-guid-churn-approvals,
+    schemaVersion=1) com autorizações exatas de troca de GUID de Item/LevelInfo de
+    SDT moderno. O mesmo formato já usado pela sincronização; só informar após
+    solicitação explícita do usuário para cada troca exata.
 
 .PARAMETER AsJson
     Emite resultado estruturado em JSON.
@@ -62,6 +73,8 @@ param(
     [string]$ApprovedAttributeSizeGrowthPayload,
 
     [string]$ApprovedDomainChangesPath,
+
+    [string]$ApprovedSdtItemGuidChurnPath = '',
 
     [switch]$AsJson
 )
@@ -712,6 +725,49 @@ $objectTypeGuidIndex = New-GeneXusObjectTypeGuidIndex -RootPath $AcervoFolder
 $frontXmls = @(Get-ChildItem -LiteralPath $FrontFolder -File -Filter '*.xml')
 $domainDriftResult = Invoke-GeneXusDomainDriftClassifier -ObjectXmlPaths @($frontXmls | ForEach-Object { $_.FullName }) -AcervoRootPath $AcervoFolder -FrontRootPath $FrontFolder -ApprovedDomainChangesPath $ApprovedDomainChangesPath -ApprovedDomainChangesPathSupplied $domainApprovalPathSupplied -CatalogPath $catalogPath
 $findings = @($domainDriftResult.findings)
+$sdtItemGuidChurnSupportPath = Join-Path (Split-Path -Parent $PSCommandPath) 'GeneXusSdtItemGuidChurnSupport.ps1'
+if (-not (Test-Path -LiteralPath $sdtItemGuidChurnSupportPath -PathType Leaf)) {
+    throw "SDT item GUID churn support script not found: $sdtItemGuidChurnSupportPath"
+}
+. $sdtItemGuidChurnSupportPath
+$sdtItemGuidChurnResult = Test-GeneXusSdtFrontAcervoIdentity `
+    -FrontXmlPaths @($frontXmls | ForEach-Object { $_.FullName }) `
+    -AcervoRootPath $AcervoFolder `
+    -ApprovedSdtItemGuidChurnPath $ApprovedSdtItemGuidChurnPath `
+    -ApprovalPathSupplied ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath'))
+foreach ($sdtIssue in @($sdtItemGuidChurnResult.Issues)) {
+    $findings += New-Finding -Severity 'fail' -Code ([string]$sdtIssue.code) -Message ([string]$sdtIssue.message) `
+        -ObjectName ([string]$sdtIssue.objectName) -ObjectGuid ([string]$sdtIssue.objectGuid) `
+        -ObjectFile ([string]$sdtIssue.objectFile) -AcervoFile ([string]$sdtIssue.acervoFile) `
+        -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'sdt-item-guid'
+}
+foreach ($sdtFinding in @($sdtItemGuidChurnResult.UnapprovedFindings)) {
+    $findings += New-Finding -Severity 'fail' -Code 'sdt-item-guid-churn' `
+        -Message "SDT '$($sdtFinding.ObjectName)' teve GUID de $($sdtFinding.ElementKind) '$($sdtFinding.ElementPath)' alterado de '$($sdtFinding.OldGuid)' para '$($sdtFinding.NewGuid)' sem autorizacao explicita exata." `
+        -ObjectName ([string]$sdtFinding.ObjectName) -ObjectGuid ([string]$sdtFinding.ObjectGuid) `
+        -ObjectFile ([string]$sdtFinding.ObjectFile) -AcervoFile ([string]$sdtFinding.BaselineFilePath) `
+        -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'sdt-object-guid' `
+        -ExtraFields @{
+            elementKind = [string]$sdtFinding.ElementKind
+            groupPath = [string]$sdtFinding.GroupPath
+            elementName = [string]$sdtFinding.ElementName
+            elementPath = [string]$sdtFinding.ElementPath
+            oldGuid = [string]$sdtFinding.OldGuid
+            newGuid = [string]$sdtFinding.NewGuid
+        }
+}
+foreach ($sdtFinding in @($sdtItemGuidChurnResult.ApprovedFindings)) {
+    $findings += New-Finding -Severity 'info' -Code 'sdt-item-guid-churn-approved' `
+        -Message "SDT '$($sdtFinding.ObjectName)' teve GUID de $($sdtFinding.ElementKind) '$($sdtFinding.ElementPath)' alterado de '$($sdtFinding.OldGuid)' para '$($sdtFinding.NewGuid)' coberto por autorizacao explicita exata." `
+        -ObjectName ([string]$sdtFinding.ObjectName) -ObjectGuid ([string]$sdtFinding.ObjectGuid) `
+        -ObjectFile ([string]$sdtFinding.ObjectFile) -AcervoFile ([string]$sdtFinding.BaselineFilePath) `
+        -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'sdt-object-guid'
+}
+if ($sdtItemGuidChurnResult.Blocked -and @($sdtItemGuidChurnResult.Issues).Count -eq 0 -and @($sdtItemGuidChurnResult.UnapprovedFindings).Count -eq 0) {
+    $sdtBlockMessage = (@($sdtItemGuidChurnResult.BlockingReasons) -join '; ')
+    $findings += New-Finding -Severity 'fail' -Code 'sdt-item-guid-churn-blocked' -Message $sdtBlockMessage `
+        -ObjectName '' -ObjectGuid '' -ObjectFile '' -AcervoFile '' -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'sdt-item-guid'
+}
 $attributeSizeGrowthEntries = @($ApprovedAttributeSizeGrowth)
 if ($PSBoundParameters.ContainsKey('ApprovedAttributeSizeGrowthPayload')) {
     $payloadProblem = ''
@@ -1016,6 +1072,7 @@ $result = [pscustomobject]@{
     attributesScanned = $attributesScanned
     domainsScanned = $domainDriftResult.domainsScanned
     findings        = $findings
+    sdtItemGuidChurn = $sdtItemGuidChurnResult
 }
 
 if ($AsJson) {

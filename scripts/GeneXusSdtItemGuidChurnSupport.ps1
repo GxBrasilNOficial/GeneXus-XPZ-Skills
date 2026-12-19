@@ -466,3 +466,324 @@ function Compare-GeneXusSdtItemGuidChurnWithApprovals {
         UnmatchedApprovals = @($unmatched.ToArray())
     }
 }
+
+function Test-GeneXusSdtFrontAcervoIdentity {
+    param(
+        [AllowEmptyCollection()][string[]]$FrontXmlPaths = @(),
+        [Parameter(Mandatory = $true)][string]$AcervoRootPath,
+        [AllowNull()][string]$ApprovedSdtItemGuidChurnPath = $null,
+        [bool]$ApprovalPathSupplied = $false
+    )
+
+    $sdtTypeGuid = '447527b5-9210-4523-898b-5dccb17be60a'
+    $legacyDataSource = 'gx-legacy-export'
+    $issues = New-Object System.Collections.Generic.List[object]
+    $findings = New-Object System.Collections.Generic.List[object]
+    $baselineEntries = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::Ordinal)
+    $baselineIndexBuilt = $false
+    $evaluatedObjects = 0
+    $comparedElements = 0
+    $newElements = 0
+    $removedElements = 0
+    $seenObjectGuids = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
+    foreach ($frontPath in @($FrontXmlPaths)) {
+        if ([string]::IsNullOrWhiteSpace([string]$frontPath)) { continue }
+        $doc = $null
+        try {
+            $doc = New-Object System.Xml.XmlDocument
+            $doc.PreserveWhitespace = $false
+            $doc.Load([string]$frontPath)
+        } catch {
+            # Arquivo ilegivel fica sob a validacao existente do gate/envelope; aqui nao ha SDT a comparar.
+            continue
+        }
+        $root = $doc.DocumentElement
+        if ($null -eq $root -or $root.LocalName -cne 'Object') { continue }
+
+        $dataSource = [string]$root.GetAttribute('dataSource')
+        $hasDirectLegacyPayload = $false
+        foreach ($child in $root.ChildNodes) {
+            if ($child.NodeType -eq [System.Xml.XmlNodeType]::Element -and $child.LocalName -eq 'GxLegacyPayload') {
+                $hasDirectLegacyPayload = $true
+                break
+            }
+        }
+        if ([string]::Equals($dataSource, $legacyDataSource, [System.StringComparison]::Ordinal) -or
+            ([string]::IsNullOrEmpty($dataSource) -and $hasDirectLegacyPayload)) {
+            continue
+        }
+
+        $typeNorm = ConvertTo-GeneXusSdtIdentityGuid -Value ([string]$root.GetAttribute('type'))
+        if (-not [string]::Equals($typeNorm, $sdtTypeGuid, [System.StringComparison]::Ordinal)) { continue }
+
+        $objectName = [string]$root.GetAttribute('name')
+        if ([string]::IsNullOrWhiteSpace($objectName)) { $objectName = [string]$root.GetAttribute('fullyQualifiedName') }
+        $rawObjectGuid = [string]$root.GetAttribute('guid')
+        $objectGuid = ConvertTo-GeneXusSdtIdentityGuid -Value $rawObjectGuid
+        if ([string]::IsNullOrWhiteSpace($objectGuid)) {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-incoming-identity-invalid'
+                objectName = $objectName
+                objectGuid = ''
+                objectFile = [string]$frontPath
+                acervoFile = ''
+                message = "SDT moderno na frente sem GUID de objeto valido (guid='$rawObjectGuid')"
+            }) | Out-Null
+            continue
+        }
+        if (-not $seenObjectGuids.Add($objectGuid)) {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-incoming-duplicate-object-guid'
+                objectName = $objectName
+                objectGuid = $objectGuid
+                objectFile = [string]$frontPath
+                acervoFile = ''
+                message = "SDT '$objectName' repete o GUID de objeto '$objectGuid' em outra entrada da frente"
+            }) | Out-Null
+            continue
+        }
+
+        $incomingMap = $null
+        try {
+            $incomingMap = Get-GeneXusSdtIdentityMapFromRootElement -Root $root
+        } catch {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-incoming-map-unreadable'
+                objectName = $objectName
+                objectGuid = $objectGuid
+                objectFile = [string]$frontPath
+                acervoFile = ''
+                message = $_.Exception.Message
+            }) | Out-Null
+            continue
+        }
+        if (@($incomingMap.InvalidElements).Count -gt 0 -or @($incomingMap.DuplicateKeys).Count -gt 0) {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-incoming-map-invalid'
+                objectName = $objectName
+                objectGuid = $objectGuid
+                objectFile = [string]$frontPath
+                acervoFile = ''
+                message = 'mapa de identidade SDT da frente contem elemento sem GUID valido ou chave duplicada'
+                invalidElements = @($incomingMap.InvalidElements)
+                duplicateKeys = @($incomingMap.DuplicateKeys)
+            }) | Out-Null
+            continue
+        }
+
+        if (-not $baselineIndexBuilt) {
+            $baselineIndexBuilt = $true
+            $sdtFolder = Join-Path $AcervoRootPath 'SDT'
+            if (Test-Path -LiteralPath $sdtFolder -PathType Container) {
+                $files = @(Get-ChildItem -LiteralPath $sdtFolder -File -Filter '*.xml' | Sort-Object Name)
+                foreach ($file in $files) {
+                    $rootTag = ''
+                    $rootGuidRaw = ''
+                    $rootName = ''
+                    $rootDataSourceValue = ''
+                    $hasLegacyPayload = $false
+                    $reader = $null
+                    try {
+                        $settings = New-Object System.Xml.XmlReaderSettings
+                        $settings.DtdProcessing = [System.Xml.DtdProcessing]::Ignore
+                        $settings.IgnoreComments = $true
+                        $settings.IgnoreWhitespace = $true
+                        $reader = [System.Xml.XmlReader]::Create($file.FullName, $settings)
+                        while ($reader.Read()) {
+                            if ($reader.NodeType -ne [System.Xml.XmlNodeType]::Element) { continue }
+                            if ($reader.Depth -eq 0) {
+                                $rootTag = [string]$reader.LocalName
+                                $rootGuidRaw = [string]$reader.GetAttribute('guid')
+                                $rootName = [string]$reader.GetAttribute('name')
+                                $rootDataSourceValue = [string]$reader.GetAttribute('dataSource')
+                            } elseif ($reader.Depth -eq 1 -and $reader.LocalName -ceq 'GxLegacyPayload') {
+                                $hasLegacyPayload = $true
+                            }
+                        }
+                    } catch {
+                        $issues.Add([pscustomobject]@{
+                            code = 'sdt-item-guid-churn-baseline-unreadable'
+                            objectName = ''
+                            objectGuid = ''
+                            objectFile = ''
+                            acervoFile = [string]$file.FullName
+                            message = $_.Exception.Message
+                        }) | Out-Null
+                        continue
+                    } finally {
+                        if ($null -ne $reader) { $reader.Dispose() }
+                    }
+                    if ($rootTag -cne 'Object') {
+                        $issues.Add([pscustomobject]@{
+                            code = 'sdt-item-guid-churn-baseline-invalid-root'
+                            objectName = ''
+                            objectGuid = ''
+                            objectFile = ''
+                            acervoFile = [string]$file.FullName
+                            message = "elemento raiz '$rootTag' nao e Object"
+                        }) | Out-Null
+                        continue
+                    }
+                    $isLegacyEnvelope = [string]::Equals($rootDataSourceValue, $legacyDataSource, [System.StringComparison]::Ordinal) -or
+                        ([string]::IsNullOrEmpty($rootDataSourceValue) -and $hasLegacyPayload)
+                    if ($isLegacyEnvelope) { continue }
+                    $guidNorm = ConvertTo-GeneXusSdtIdentityGuid -Value $rootGuidRaw
+                    if ([string]::IsNullOrWhiteSpace($guidNorm)) {
+                        $issues.Add([pscustomobject]@{
+                            code = 'sdt-item-guid-churn-baseline-invalid-identity'
+                            objectName = $rootName
+                            objectGuid = ''
+                            objectFile = ''
+                            acervoFile = [string]$file.FullName
+                            message = "guid de raiz ausente, invalido ou zero em '$($file.Name)'"
+                        }) | Out-Null
+                        continue
+                    }
+                    $entry = [pscustomobject]@{
+                        FilePath = $file.FullName
+                        FileBaseName = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+                        Name = $rootName
+                        Guid = $guidNorm
+                    }
+                    if (-not $baselineEntries.ContainsKey($guidNorm)) {
+                        $baselineEntries[$guidNorm] = New-Object System.Collections.Generic.List[object]
+                    }
+                    $baselineEntries[$guidNorm].Add($entry) | Out-Null
+                }
+            }
+        }
+
+        $matches = @()
+        if ($baselineEntries.ContainsKey($objectGuid)) { $matches = @($baselineEntries[$objectGuid]) }
+        if ($matches.Count -eq 0) { continue }
+        if ($matches.Count -gt 1) {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-baseline-ambiguous'
+                objectName = $objectName
+                objectGuid = $objectGuid
+                objectFile = [string]$frontPath
+                acervoFile = ''
+                candidatePaths = @($matches | ForEach-Object { [string]$_.FilePath })
+                message = "GUID '$objectGuid' presente em $($matches.Count) arquivos SDT do acervo sem alvo unico"
+            }) | Out-Null
+            continue
+        }
+
+        $baselineEntry = $matches[0]
+        $baselineMap = $null
+        try {
+            $baselineMap = Get-GeneXusSdtIdentityMapFromFile -FilePath ([string]$baselineEntry.FilePath)
+        } catch {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-baseline-unreadable'
+                objectName = $objectName
+                objectGuid = $objectGuid
+                objectFile = [string]$frontPath
+                acervoFile = [string]$baselineEntry.FilePath
+                message = $_.Exception.Message
+            }) | Out-Null
+            continue
+        }
+        if (@($baselineMap.InvalidElements).Count -gt 0 -or @($baselineMap.DuplicateKeys).Count -gt 0) {
+            $issues.Add([pscustomobject]@{
+                code = 'sdt-item-guid-churn-baseline-map-invalid'
+                objectName = $objectName
+                objectGuid = $objectGuid
+                objectFile = [string]$frontPath
+                acervoFile = [string]$baselineEntry.FilePath
+                message = 'mapa de identidade SDT do acervo contem elemento sem GUID valido ou chave duplicada'
+                invalidElements = @($baselineMap.InvalidElements)
+                duplicateKeys = @($baselineMap.DuplicateKeys)
+            }) | Out-Null
+            continue
+        }
+
+        $evaluatedObjects++
+        $comparison = Compare-GeneXusSdtIdentityMaps `
+            -BaselineMap $baselineMap `
+            -IncomingMap $incomingMap `
+            -ObjectGuid $objectGuid `
+            -ObjectName $objectName `
+            -BaselineObjectName ([string]$baselineEntry.Name) `
+            -BaselineFilePath ([string]$baselineEntry.FilePath)
+        $comparedElements += [int]$comparison.ComparedElements
+        $newElements += [int]$comparison.NewElements
+        $removedElements += [int]$comparison.RemovedElements
+        foreach ($finding in @($comparison.Findings)) {
+            $finding | Add-Member -NotePropertyName ObjectFile -NotePropertyValue ([string]$frontPath) -Force
+            $findings.Add($finding) | Out-Null
+        }
+    }
+
+    $approvalResult = [pscustomobject]@{ valid = $true; approvals = @(); reason = '' }
+    if ($ApprovalPathSupplied) {
+        $approvalResult = Read-GeneXusSdtItemGuidChurnApprovals -Path $ApprovedSdtItemGuidChurnPath -WasSupplied $true
+    }
+
+    $approvedFindings = @()
+    $unapprovedFindings = @()
+    $unmatchedApprovals = @()
+    $approvalStatus = 'not-requested'
+    $approvalReason = $null
+    if ($ApprovalPathSupplied) {
+        if (-not $approvalResult.valid) {
+            $approvalStatus = 'invalid'
+            $approvalReason = [string]$approvalResult.reason
+            $unapprovedFindings = @($findings.ToArray())
+        } else {
+            $approvalMatch = Compare-GeneXusSdtItemGuidChurnWithApprovals -Findings @($findings.ToArray()) -Approvals @($approvalResult.approvals)
+            $approvedFindings = @($approvalMatch.ApprovedFindings)
+            $unapprovedFindings = @($approvalMatch.UnapprovedFindings)
+            $unmatchedApprovals = @($approvalMatch.UnmatchedApprovals)
+            if ($unapprovedFindings.Count -gt 0) {
+                $approvalStatus = 'incomplete'
+                $approvalReason = "autorizacao explicita nao cobre $($unapprovedFindings.Count) troca(s) detectada(s)"
+            } elseif ($unmatchedApprovals.Count -gt 0) {
+                $approvalStatus = 'unmatched'
+                $approvalReason = "autorizacao explicita contem $($unmatchedApprovals.Count) entrada(s) sem troca correspondente nesta execucao"
+            } elseif ($findings.Count -eq 0) {
+                $approvalStatus = 'valid-empty'
+            } else {
+                $approvalStatus = 'valid-applied'
+            }
+        }
+    } else {
+        $unapprovedFindings = @($findings.ToArray())
+    }
+
+    $issueArray = @($issues.ToArray())
+    $blockingReasons = New-Object System.Collections.Generic.List[string]
+    if ($issueArray.Count -gt 0) {
+        $blockingReasons.Add("foram encontrados $($issueArray.Count) problema(s) de baseline/estrutura SDT; a comparacao de identidade nao pode ser considerada confiavel") | Out-Null
+    }
+    if ($ApprovalPathSupplied -and -not $approvalResult.valid) {
+        $blockingReasons.Add("autorizacao explicita invalida: $approvalReason") | Out-Null
+    } elseif ($unapprovedFindings.Count -gt 0) {
+        $blockingReasons.Add("$($unapprovedFindings.Count) troca(s) de GUID de item/LevelInfo SDT sem autorizacao explicita exata") | Out-Null
+    } elseif ($unmatchedApprovals.Count -gt 0) {
+        $blockingReasons.Add("$($unmatchedApprovals.Count) entrada(s) de autorizacao sem troca correspondente") | Out-Null
+    }
+
+    $blocked = $blockingReasons.Count -gt 0
+    $status = if ($blocked) { 'fail' } else { 'pass' }
+    $approvalPathValue = if ($ApprovalPathSupplied -and -not [string]::IsNullOrWhiteSpace($ApprovedSdtItemGuidChurnPath)) { $ApprovedSdtItemGuidChurnPath } else { $null }
+    return [pscustomobject]@{
+        Status = $status
+        Blocked = $blocked
+        ObjectsEvaluated = $evaluatedObjects
+        ComparedElements = $comparedElements
+        NewElements = $newElements
+        RemovedElements = $removedElements
+        Findings = @($findings.ToArray())
+        ApprovedFindings = @($approvedFindings)
+        UnapprovedFindings = @($unapprovedFindings)
+        UnmatchedApprovals = @($unmatchedApprovals)
+        ApprovalSupplied = $ApprovalPathSupplied
+        ApprovalStatus = $approvalStatus
+        ApprovalReason = $approvalReason
+        ApprovalPath = $approvalPathValue
+        Issues = @($issueArray)
+        BlockingReasons = @($blockingReasons.ToArray())
+    }
+}

@@ -10,7 +10,9 @@
     TemplatePackagePath como referencia comparavel e propaga no resultado
     information para panel-level-layout-confirmed, ou warnings quando o par
     level/layout não puder ser confirmado. Também executa o pré-gate de drift
-    Domain antes de remover ou substituir OutputPath, mesmo com -SkipGate/-Force.
+    Domain antes de remover ou substituir OutputPath, mesmo com -SkipGate/-Force,
+    e bloqueia troca de GUID de Item/LevelInfo de SDT moderno contra o baseline em
+    AcervoPath/SDT antes de tocar em OutputPath.
 
 .PARAMETER TemplatePackagePath
     Pacote XML ou XPZ comparavel usado como template do envelope e, para Panel,
@@ -19,6 +21,11 @@
 .PARAMETER ApprovedDomainChangesPath
     Caminho para JSON UTF-8 sem BOM com aprovações pontuais exatas de mudanças
     condicionais em Domain, validado pelo pré-gate antes de tocar em OutputPath.
+
+.PARAMETER ApprovedSdtItemGuidChurnPath
+    Caminho opcional para JSON UTF-8 sem BOM (kind=sdt-item-guid-churn-approvals,
+    schemaVersion=1) com autorizações exatas de troca de GUID de Item/LevelInfo de
+    SDT moderno. Só informar após solicitação explícita do usuário para cada troca.
 
 #>
 
@@ -39,6 +46,8 @@ param(
     [string]$AcervoPath,
 
     [string]$ApprovedDomainChangesPath,
+
+    [string]$ApprovedSdtItemGuidChurnPath = '',
 
     [string[]]$ModifiedObjectNames,
 
@@ -103,6 +112,12 @@ if (-not (Test-Path -LiteralPath $objectTypeDriftSupportPath -PathType Leaf)) {
     throw "Object type drift support script not found: $objectTypeDriftSupportPath"
 }
 . $objectTypeDriftSupportPath
+
+$sdtItemGuidChurnSupportPath = Join-Path (Split-Path -Parent $PSCommandPath) 'GeneXusSdtItemGuidChurnSupport.ps1'
+if (-not (Test-Path -LiteralPath $sdtItemGuidChurnSupportPath -PathType Leaf)) {
+    throw "SDT item GUID churn support script not found: $sdtItemGuidChurnSupportPath"
+}
+. $sdtItemGuidChurnSupportPath
 
 function Resolve-NextRejectedPath {
     param(
@@ -620,6 +635,34 @@ if ($domainDriftResult.status -eq 'fail') {
     }) -ExitCode 20
 }
 
+$sdtItemGuidChurnResult = Test-GeneXusSdtFrontAcervoIdentity `
+    -FrontXmlPaths @($ObjectXmlPaths) `
+    -AcervoRootPath $AcervoPath `
+    -ApprovedSdtItemGuidChurnPath $ApprovedSdtItemGuidChurnPath `
+    -ApprovalPathSupplied ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath'))
+$sdtItemGuidChurnPublic = [ordered]@{
+    status = [string]$sdtItemGuidChurnResult.Status
+    blocked = [bool]$sdtItemGuidChurnResult.Blocked
+    objectsEvaluated = [int]$sdtItemGuidChurnResult.ObjectsEvaluated
+    elementsCompared = [int]$sdtItemGuidChurnResult.ComparedElements
+    findings = @($sdtItemGuidChurnResult.Findings)
+    approvedFindings = @($sdtItemGuidChurnResult.ApprovedFindings)
+    unapprovedFindings = @($sdtItemGuidChurnResult.UnapprovedFindings)
+    issues = @($sdtItemGuidChurnResult.Issues)
+    approvalStatus = [string]$sdtItemGuidChurnResult.ApprovalStatus
+    approvalReason = $sdtItemGuidChurnResult.ApprovalReason
+}
+if ($sdtItemGuidChurnResult.Blocked) {
+    Write-BuildEnvelopeJsonAndExit -InputObject ([ordered]@{
+        status = 'bloqueado'
+        exitCode = 20
+        stage = 'front-sdt-item-guid-churn'
+        sdtItemGuidChurn = $sdtItemGuidChurnPublic
+        blockingReasons = @($sdtItemGuidChurnResult.BlockingReasons)
+        warnings = @()
+    }) -ExitCode 20
+}
+
 if (Test-Path -LiteralPath $OutputPath) {
     if (-not $Force) {
         throw "OutputPath ja existe: '$OutputPath'. Use -Force para sobrescrever."
@@ -775,6 +818,7 @@ $buildResult = [ordered]@{
     frontObjectTypeDrift = $frontObjectTypeDrift
     domainDrift = $domainDriftPublic
     domainsScanned = $domainDriftResult.domainsScanned
+    sdtItemGuidChurn = $sdtItemGuidChurnPublic
     gateStatus        = $null
     gateInvoked       = (-not $SkipGate.IsPresent)
     blockingReasons   = @()

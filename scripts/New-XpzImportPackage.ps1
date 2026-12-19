@@ -38,6 +38,12 @@
     Caminho para JSON UTF-8 sem BOM com confirmações pontuais exatas de mudanças
     condicionais em Domain. O arquivo é validado pelo gate antes do empacotamento.
 
+.PARAMETER ApprovedSdtItemGuidChurnPath
+    Caminho opcional para JSON UTF-8 sem BOM (kind=sdt-item-guid-churn-approvals,
+    schemaVersion=1) com autorizações exatas de troca de GUID de Item/LevelInfo de
+    SDT moderno. O arquivo é validado pelo gate antes do empacotamento; só informar
+    após solicitação explícita do usuário para cada troca exata.
+
 .PARAMETER ReportPath
     Caminho absoluto, novo e terminado em .json para o relatorio de execucao.
     A pasta pai deve existir e nao pode ser area de fonte, acervo, script,
@@ -66,6 +72,8 @@ param(
     [string[]]$ApprovedAttributeSizeGrowth = @(),
 
     [string]$ApprovedDomainChangesPath,
+
+    [string]$ApprovedSdtItemGuidChurnPath = '',
 
     [string]$ReportPath
 )
@@ -366,6 +374,10 @@ if ($ApprovedAttributeSizeGrowth.Count -gt 0) {
 if ($PSBoundParameters.ContainsKey('ApprovedDomainChangesPath')) {
     $driftArgs += '-ApprovedDomainChangesPath'
     $driftArgs += $ApprovedDomainChangesPath
+}
+if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
+    $driftArgs += '-ApprovedSdtItemGuidChurnPath'
+    $driftArgs += $ApprovedSdtItemGuidChurnPath
 }
 $driftArgs += '-AsJson'
 $driftChild = Invoke-XpzChildProcess -FileName $pwshCommand.Source -Arguments $driftArgs -OnHeartbeat {

@@ -351,7 +351,7 @@ function New-DomainGateHarness {
     $sourceScripts = Split-Path -Parent $gateScript
     $targetScripts = Join-Path $tempRoot 'domain-gate-harnesses' $Name 'scripts'
     [void](New-Item -ItemType Directory -Path $targetScripts -Force)
-    foreach ($file in @('Test-GeneXusFrontAcervoDrift.ps1', 'GeneXusObjectTypeDriftSupport.ps1', 'GeneXusDomainDriftSupport.ps1')) {
+    foreach ($file in @('Test-GeneXusFrontAcervoDrift.ps1', 'GeneXusObjectTypeDriftSupport.ps1', 'GeneXusDomainDriftSupport.ps1', 'GeneXusSdtItemGuidChurnSupport.ps1')) {
         Copy-Item -LiteralPath (Join-Path $sourceScripts $file) -Destination (Join-Path $targetScripts $file) -Force
     }
     if (-not $OmitCatalog) {
