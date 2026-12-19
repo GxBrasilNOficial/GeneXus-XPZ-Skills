@@ -364,6 +364,9 @@ if (-not (Test-Path -LiteralPath $driftGatePath -PathType Leaf)) {
     Write-XpzPackageJsonAndExit -InputObject ([ordered]@{ status = 'bloqueado'; exitCode = 20; stage = 'front-acervo-drift'; repoRoot = $RepoRoot; frontName = $FrontName; acervoResolvedBy = $acervoResolvedBy; blockingReasons = @("gate de drift nao encontrado: $driftGatePath"); warnings = @() }) -ExitCode 20
 }
 
+if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath') -and [string]::IsNullOrWhiteSpace($ApprovedSdtItemGuidChurnPath)) {
+    Write-XpzPackageJsonAndExit -InputObject ([ordered]@{ status = 'bloqueado'; exitCode = 20; stage = 'front-acervo-drift'; repoRoot = $RepoRoot; frontName = $FrontName; acervoResolvedBy = $acervoResolvedBy; blockingReasons = @('autorizacao explicita invalida: caminho de autorizacoes vazio'); warnings = @() }) -ExitCode 20
+}
 if ($null -ne $script:reportContext) { Update-XpzExecutionReport -Context $script:reportContext -Stage 'front-acervo-drift' -Writer 'powershell' -Note 'executando gate de drift' }
 $pwshCommand = Get-Command pwsh -ErrorAction Stop
 $driftArgs = @('-NoProfile', '-File', $driftGatePath, '-FrontFolder', $frontDir, '-AcervoFolder', $acervoEffective)
