@@ -12,6 +12,12 @@ snapshot completo mantido em `ObjetosDaKbEmXml`.
 Lista opcional de itens esperados no formato `Tipo:Nome`, repassada ao wrapper
 diário para comparar foco esperado versus retorno oficial da KB.
 
+.PARAMETER ApprovedSdtItemGuidChurnPath
+Caminho opcional de JSON UTF-8 sem BOM, repassado ao wrapper diário, com a
+autorização exata de cada troca de GUID de Item/LevelInfo de SDT. A conferência
+também bloqueia em `-VerifyOnly` quando há troca detectada; informar só após
+decisão explícita do usuário sobre cada troca. Formato em xpz-sync/SKILL.md.
+
 .PARAMETER NoGitSummary
 Suprime resumo local de alterações Git produzido pelo wrapper diário.
 
@@ -29,6 +35,8 @@ param(
     [string]$ReportPath,
 
     [string[]]$ExpectedItems = @(),
+
+    [string]$ApprovedSdtItemGuidChurnPath,
 
     [switch]$KeepReport,
 
@@ -61,6 +69,11 @@ if ($KeepReport) {
 
 if ($ExpectedItems.Count -gt 0) {
     $params.ExpectedItems = @($ExpectedItems)
+}
+
+# Repassar também quando vier vazio de forma explícita: o motor recusa caminho vazio.
+if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
+    $params.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
 }
 
 if ($NoGitSummary) {

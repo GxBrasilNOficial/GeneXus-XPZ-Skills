@@ -753,6 +753,9 @@ param(
     # autorizar troca de GUID de item de SDT; deve sair como advisory, e o molde deve repassar o parametro.
     $realUpdateMold = [System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-setup\examples\Update-KbFromXpz.example.ps1'))
     Assert-Contains -Text $realUpdateMold -Pattern '\$params\.ApprovedSdtItemGuidChurnPath\s*=' -Message 'E2E-1b molde do sync deve repassar ApprovedSdtItemGuidChurnPath ao motor'
+    $realFullMold = [System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-setup\examples\Test-KbFullSnapshot.example.ps1'))
+    Assert-Contains -Text $realFullMold -Pattern '\[string\]\$ApprovedSdtItemGuidChurnPath' -Message 'E2E-1b molde da conferencia full deve expor ApprovedSdtItemGuidChurnPath'
+    Assert-Contains -Text $realFullMold -Pattern '\$params\.ApprovedSdtItemGuidChurnPath\s*=' -Message 'E2E-1b molde da conferencia full deve repassar ApprovedSdtItemGuidChurnPath ao wrapper diario'
     $staleUpdate = $realUpdateMold.Replace('    [string]$ApprovedSdtItemGuidChurnPath,', '')
     Set-Content -LiteralPath (Join-Path $examplesPath 'Update-KbFromXpz.example.ps1') -Value $realUpdateMold -Encoding utf8NoBOM
     Set-Content -LiteralPath $updateStandardPath -Value $staleUpdate -Encoding utf8NoBOM

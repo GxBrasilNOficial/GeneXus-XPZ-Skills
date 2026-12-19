@@ -22,7 +22,12 @@
       11. baseline SDT ilegivel no acervo -> bloqueia por falha de confianca da comparacao;
       12. pacote com lastUpdate mais antigo que o acervo e troca de GUID -> nao bloqueia; o item
           sai como skipped-older-lastUpdate e o arquivo nao muda;
-      13. lastUpdate igual ao do acervo e troca de GUID -> bloqueia (a gravacao ocorreria).
+      13. lastUpdate igual ao do acervo e troca de GUID -> bloqueia (a gravacao ocorreria);
+      14. acervo com SDT legado GeneXus 9 (guid="") nao bloqueia SDT moderno novo;
+      15. pacote legado com StructureDataType (SDT) sincroniza duas vezes sem bloquear pelo
+          guid="" do envelope legado;
+      16. baseline SDT truncado depois da raiz legivel -> bloqueia como ilegivel (leitura
+          integral do XML), mesmo sem ser o SDT do pacote.
 
     Token de sucesso no stdout + exit 0: GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK
 #>
@@ -426,6 +431,69 @@ try {
     Assert ($r.ExitCode -ne 0) 'Caso13: lastUpdate igual com troca deveria bloquear.'
     Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'blocked') 'Caso13: status deveria ser blocked.'
     Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso13: acervo nao deveria mudar.'
+
+    # --- Caso 14: acervo com SDT legado (guid="") nao bloqueia SDT moderno novo ---
+    $w = New-CaseRoot -Name 'legacybaseline'
+    $dest = Join-Path $w 'acervo'
+    $legacySdtXml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<Object type="447527b5-9210-4523-898b-5dccb17be60a" name="SdtLegado" guid="" lastUpdate="2026-01-01T00:00:00.0000000Z" dataSource="gx-legacy-export">
+  <GxLegacyPayload><StructureDataType><Info><Name>SdtLegado</Name></Info></StructureDataType></GxLegacyPayload>
+</Object>
+"@
+    $legacyBaselinePath = Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtLegado' -ObjectXml $legacySdtXml
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuidNovo -ObjectName 'SdtNovo' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -eq 0) "Caso14: exit=$($r.ExitCode), esperado 0. Stderr: $($r.StdErr)"
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnStatus -eq 'clean') 'Caso14: status deveria ser clean.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $false) 'Caso14: nao deveria bloquear.'
+    Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnIssues).Count -eq 0) 'Caso14: legado valido nao deveria gerar issue.'
+    Assert ($null -ne $r.Summary -and $r.Summary.Created -eq 1) 'Caso14: Created deveria ser 1.'
+    Assert (Test-Path -LiteralPath $legacyBaselinePath) 'Caso14: baseline legado deveria permanecer.'
+    Assert (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtNovo.xml')) 'Caso14: SDT moderno novo deveria existir.'
+
+    # --- Caso 15: pacote legado com SDT (guid="") sincroniza duas vezes sem bloquear ---
+    $w = New-CaseRoot -Name 'legacypackage'
+    $dest = Join-Path $w 'acervo'
+    $legacyPkg = Join-Path $w 'legado.xml'
+    $legacyPkgXml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<ExportFile>
+  <GXObject>
+    <StructureDataType>
+      <Info><Name>SdtLegado</Name></Info>
+      <LastUpdate>2024-01-01 10:00:00GMT</LastUpdate>
+    </StructureDataType>
+  </GXObject>
+</ExportFile>
+"@
+    Write-Utf8 -Path $legacyPkg -Content $legacyPkgXml
+    $r1 = Invoke-Sync -SyncArgs @('-InputPath', $legacyPkg, '-DestinationRoot', $dest)
+    Assert ($r1.ExitCode -eq 0) "Caso15a: exit=$($r1.ExitCode), esperado 0. Stderr: $($r1.StdErr)"
+    Assert ($null -ne $r1.Summary -and $r1.Summary.LegacyFormatDetected -eq $true) 'Caso15a: LegacyFormatDetected deveria ser true.'
+    Assert ($null -ne $r1.Summary -and $r1.Summary.Created -eq 1) 'Caso15a: Created deveria ser 1.'
+    Assert (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtLegado.xml')) 'Caso15a: SDT legado deveria existir.'
+    $r2 = Invoke-Sync -SyncArgs @('-InputPath', $legacyPkg, '-DestinationRoot', $dest)
+    Assert ($r2.ExitCode -eq 0) "Caso15b: exit=$($r2.ExitCode), esperado 0. Stderr: $($r2.StdErr)"
+    Assert ($null -ne $r2.Summary -and $r2.Summary.SdtItemGuidChurnBlocked -eq $false) 'Caso15b: segunda sincronizacao legada nao deveria bloquear.'
+    Assert ($null -ne $r2.Summary -and $r2.Summary.SdtItemGuidChurnStatus -eq 'clean') 'Caso15b: status deveria ser clean.'
+
+    # --- Caso 16: baseline SDT truncado depois da raiz legivel -> bloqueia ---
+    $w = New-CaseRoot -Name 'truncatedbaseline'
+    $dest = Join-Path $w 'acervo'
+    $truncatedXml = '<?xml version="1.0" encoding="utf-8"?><Object guid="99999999-9999-4999-8999-999999999999" name="SdtTruncado" type="447527b5-9210-4523-898b-5dccb17be60a" lastUpdate="2026-01-01T00:00:00.0000000Z"><Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a"><Level Name="SdtTruncado"><LevelInfo'
+    Write-BaselineSdt -DestinationRoot $dest -FileName 'SdtTruncado' -ObjectXml $truncatedXml | Out-Null
+    $packageXml = New-SdtObjectXml -ObjectGuid $objGuidNovo -ObjectName 'SdtNovo' -LastUpdate '2026-02-01T00:00:00.0000000Z' -RootInfoGuid $rootInfoNew -CampoAGuid $campoANew -GrupoInfoGuid $grupoInfo -SubCampoGuid $subCampoNew
+    $pkg = Join-Path $w 'pacote.xml'
+    New-PackageFile -Path $pkg -ObjectXml $packageXml
+    $r = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest)
+    Assert ($r.ExitCode -ne 0) 'Caso16: baseline truncado deveria bloquear.'
+    Assert ($null -ne $r.Summary -and $r.Summary.SdtItemGuidChurnBlocked -eq $true) 'Caso16: Blocked deveria ser true.'
+    Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnIssues).Count -eq 1) 'Caso16: deveria haver 1 issue de baseline.'
+    Assert ($null -ne $r.Summary -and @($r.Summary.SdtItemGuidChurnIssues)[0].code -eq 'sdt-item-guid-churn-baseline-unreadable') 'Caso16: issue deveria ser baseline-unreadable.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path (Join-Path $dest 'SDT') 'SdtNovo.xml'))) 'Caso16: nao deveria criar arquivo algum.'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue

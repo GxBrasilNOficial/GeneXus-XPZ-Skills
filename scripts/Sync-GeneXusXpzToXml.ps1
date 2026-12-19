@@ -74,7 +74,9 @@ escopo desta frente).
     mudanca exata. SDT com `lastUpdate` mais antigo que o do arquivo de destino fica fora da
     comparacao, porque a gravacao o ignoraria (`skipped-older-lastUpdate`). Limites: a
     comparacao casa o objeto por GUID e o elemento por grupo+tipo+nome; objeto recriado com
-    GUID novo e item de grupo ou nome alterado nao contam como troca.
+    GUID novo e item de grupo ou nome alterado nao contam como troca. SDTs em envelope
+    legado GeneXus 9 (`dataSource="gx-legacy-export"`/`GxLegacyPayload`, `guid=""`) ficam
+    fora da comparacao por GUID.
 
 .EXAMPLE
 .\Sync-GeneXusXpzToXml.ps1 -InputPath C:\Exports\MeuPacote.xpz -DestinationRoot C:\Acervo\ObjetosDaKbEmXml
@@ -649,6 +651,8 @@ function Get-GeneXusSdtAcervoBaselineIndex {
         $rootTag = ''
         $rootGuidRaw = ''
         $rootName = ''
+        $rootDataSource = ''
+        $hasDirectLegacyPayload = $false
         $reader = $null
         try {
             $settings = New-Object System.Xml.XmlReaderSettings
@@ -656,12 +660,17 @@ function Get-GeneXusSdtAcervoBaselineIndex {
             $settings.IgnoreComments = $true
             $settings.IgnoreWhitespace = $true
             $reader = [System.Xml.XmlReader]::Create($file.FullName, $settings)
+            # Consome o documento ate o fim: XML truncado/danificado depois da raiz
+            # nao pode passar como baseline legivel.
             while ($reader.Read()) {
-                if ($reader.NodeType -eq [System.Xml.XmlNodeType]::Element) {
+                if ($reader.NodeType -ne [System.Xml.XmlNodeType]::Element) { continue }
+                if ($reader.Depth -eq 0) {
                     $rootTag = [string]$reader.LocalName
                     $rootGuidRaw = [string]$reader.GetAttribute('guid')
                     $rootName = [string]$reader.GetAttribute('name')
-                    break
+                    $rootDataSource = [string]$reader.GetAttribute('dataSource')
+                } elseif ($reader.Depth -eq 1 -and $reader.LocalName -ceq 'GxLegacyPayload') {
+                    $hasDirectLegacyPayload = $true
                 }
             }
         } catch {
@@ -682,6 +691,12 @@ function Get-GeneXusSdtAcervoBaselineIndex {
             }) | Out-Null
             continue
         }
+        # Envelope legado GeneXus 9: guid="" por desenho (sem identidade de instancia) e
+        # payload em GxLegacyPayload. Nao participa da comparacao de GUID moderno nem vira
+        # issue de identidade invalida; continua sujeito a leitura integral acima.
+        $isLegacyEnvelope = [string]::Equals($rootDataSource, 'gx-legacy-export', [System.StringComparison]::Ordinal) -or
+            ([string]::IsNullOrEmpty($rootDataSource) -and $hasDirectLegacyPayload)
+        if ($isLegacyEnvelope) { continue }
         $guidNorm = ConvertTo-GeneXusSdtIdentityGuid -Value $rootGuidRaw
         if ([string]::IsNullOrWhiteSpace($guidNorm)) {
             $issues.Add([pscustomobject]@{
@@ -762,7 +777,11 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
 
     foreach ($item in $sdtItems) {
         $objectGuid = ConvertTo-GeneXusSdtIdentityGuid -Value ([string]$item.Guid)
-        if ([string]::IsNullOrWhiteSpace($objectGuid)) { continue }
+        if ([string]::IsNullOrWhiteSpace($objectGuid)) {
+            # Envelope legado GeneXus 9 (guid="" por desenho) nao tem identidade de objeto
+            # para casar com o acervo nem a estrutura moderna Part/Level comparada aqui.
+            continue
+        }
         if (Test-ItemSkippedByOlderLastUpdate -Item $item -Root $DestinationRoot) {
             $skippedOlderObjects.Add("$($item.FolderType):$($item.LogicalName)") | Out-Null
             continue
