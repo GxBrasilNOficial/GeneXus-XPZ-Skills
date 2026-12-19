@@ -1353,10 +1353,8 @@ try {
     # Com o gate SDT ja bloqueando, nao reler o acervo na verificacao pos-gravacao nem na
     # comparacao de snapshot completo: um destino ilegivel (inclusive o proprio SDT danificado
     # que gerou o issue) derrubaria a execucao antes de emitir JSON, relatorio e erro BLOCK.
-    $verification = [pscustomobject]@{
-        Missing = @()
-        Mismatch = @()
-    }
+    # $null = verificacao nao executada; os contadores saem null, nunca zero.
+    $verification = $null
     $fullSnapshotResult = $null
     if (-not $sdtGuidChurnBlocked) {
         $verification = Test-PackageMaterialization -Items $items -Root $DestinationRoot
@@ -1434,8 +1432,8 @@ try {
         NormalizedFileNames = $normalizedFileNamesCount
         RenamedByGuid = @($renameResults | Where-Object { $_.Action -eq "renamed" -or $_.Action -eq "orphan-removed" }).Count
         RenameResidualsDetected = @($renameResults | Where-Object { $_.Action -eq "detected" }).Count
-        MissingAfterVerification = $verification.Missing.Count
-        MismatchesAfterVerification = $verification.Mismatch.Count
+        MissingAfterVerification = if ($null -ne $verification) { $verification.Missing.Count } else { $null }
+        MismatchesAfterVerification = if ($null -ne $verification) { $verification.Mismatch.Count } else { $null }
         FullSnapshotMissing = if ($null -ne $fullSnapshotResult) { $fullSnapshotResult.MissingKeys.Count } else { $null }
         FullSnapshotExtra = if ($null -ne $fullSnapshotResult) { $fullSnapshotResult.ExtraKeys.Count } else { $null }
         ExpectedItemsProvided = ($null -ne $expectedComparison)
@@ -1473,10 +1471,18 @@ try {
         }
     }
 
+    # Atribuicao por statement: 'if' como expressao desfaria array vazio em $null no caso normal.
+    $reportMissing = $null
+    $reportMismatch = $null
+    if ($null -ne $verification) {
+        $reportMissing = $verification.Missing
+        $reportMismatch = $verification.Mismatch
+    }
+
     $report = [pscustomobject]@{
         Summary = $summary
-        Missing = $verification.Missing
-        Mismatch = $verification.Mismatch
+        Missing = $reportMissing
+        Mismatch = $reportMismatch
         FullSnapshot = $fullSnapshotResult
         ExpectedComparison = $expectedComparison
         Renames = $renameResults

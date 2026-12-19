@@ -31,7 +31,8 @@
       17. SDT moderno no pacote com guid de objeto vazio ou atributo guid ausente -> bloqueia
           com issue de identidade, sem gravar nem alterar o acervo;
       18. baseline SDT danificado com o mesmo nome do SDT do pacote -> bloqueio preserva JSON
-          no stdout, relatorio com issues, marcador de stderr e erro BLOCK:.
+          no stdout, relatorio com issues, marcador de stderr e erro BLOCK:; contadores da
+          verificacao nao executada saem null, nao zero (tambem com -VerifyOnly -FullSnapshot).
 
     Token de sucesso no stdout + exit 0: GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK
 #>
@@ -557,6 +558,20 @@ try {
     Assert ($null -ne $repObj.SdtItemGuidChurn -and @($repObj.SdtItemGuidChurn.Issues).Count -eq 1) 'Caso18: relatorio deveria conter 1 issue.'
     Assert (@($repObj.Writes).Count -eq 0) 'Caso18: relatorio nao deveria ter writes.'
     Assert ((Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash -eq $hashBefore) 'Caso18: acervo nao deveria mudar.'
+    Assert ($null -eq $repObj.Missing -and $null -eq $repObj.Mismatch) 'Caso18: Missing/Mismatch do relatorio deveriam ser null sem verificacao.'
+    $r18b = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', $dest, '-VerifyOnly', '-FullSnapshot')
+    Assert ($r18b.ExitCode -ne 0 -and $null -ne $r18b.Summary) 'Caso18b: conferencia full deveria bloquear com JSON.'
+    # Controle sem bloqueio: verificacao executada -> contadores 0 e listas vazias ([]), nao null.
+    $repOk = Join-Path $w 'report-ok.json'
+    $rOk = Invoke-Sync -SyncArgs @('-InputPath', $pkg, '-DestinationRoot', (Join-Path $w 'acervo-ok'), '-ReportPath', $repOk, '-KeepReport')
+    Assert ($rOk.ExitCode -eq 0 -and $rOk.Summary.MissingAfterVerification -eq 0 -and $rOk.Summary.MismatchesAfterVerification -eq 0) 'Caso18c: verificacao executada deveria devolver contadores 0.'
+    $repOkObj = Get-Content -LiteralPath $repOk -Raw | ConvertFrom-Json
+    Assert ($repOkObj.Missing -is [array] -and $repOkObj.Missing.Count -eq 0 -and $repOkObj.Mismatch -is [array] -and $repOkObj.Mismatch.Count -eq 0) 'Caso18c: Missing/Mismatch do relatorio deveriam ser [].'
+    foreach ($s18 in @($r.Summary, $r18b.Summary)) {
+        foreach ($counterName in 'MissingAfterVerification', 'MismatchesAfterVerification', 'FullSnapshotMissing', 'FullSnapshotExtra') {
+            Assert ($null -ne $s18.PSObject.Properties[$counterName] -and $null -eq $s18.$counterName) "Caso18: $counterName deveria existir e ser null sem verificacao."
+        }
+    }
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
