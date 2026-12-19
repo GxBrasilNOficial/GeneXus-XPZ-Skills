@@ -34,7 +34,7 @@ detecta introducao de trailing whitespace novo e nao e detector completo de
 whitespace, reindentacao ou EOL. Acervo ambiguo por guid gera diagnostico informativo
 front-object-type-drift-ambiguous-acervo, sem escolher tipo automaticamente.
 
-O gate 9-FD também compara assinaturas funcionais de Attribute e Domains autônomos. -ApprovedAttributeSizeGrowth encaminha ao motor cada tupla exata <GUID>|<campo>|<valor-acervo>|<valor-frente>, após solicitação explícita do usuário nesta execução. -ApprovedDomainChangesPath encaminha o arquivo JSON UTF-8 sem BOM kind=domain-drift-approvals/schemaVersion=1; cada autorização deve corresponder exatamente a um finding. Identidade inválida ou ambígua, colisões, leitura incompleta, Domain aninhado, campos destrutivos, redução de tamanho e autorizações inválidas ou sem correspondência continuam bloqueando.
+O gate 9-FD também compara assinaturas funcionais de Attribute, Domains autônomos e a identidade de Item/LevelInfo de SDTs modernos da frente com o baseline em SDT/ do acervo. -ApprovedAttributeSizeGrowth encaminha ao motor cada tupla exata <GUID>|<campo>|<valor-acervo>|<valor-frente>, após solicitação explícita do usuário nesta execução. -ApprovedDomainChangesPath encaminha o arquivo JSON UTF-8 sem BOM kind=domain-drift-approvals/schemaVersion=1; cada autorização deve corresponder exatamente a um finding. -ApprovedSdtItemGuidChurnPath encaminha o arquivo JSON UTF-8 sem BOM kind=sdt-item-guid-churn-approvals/schemaVersion=1 com a autorização exata de cada troca de GUID de Item/LevelInfo de SDT moderno; caminho vazio explícito bloqueia. Identidade inválida ou ambígua, colisões, leitura incompleta, Domain aninhado, campos destrutivos, redução de tamanho e autorizações inválidas ou sem correspondência continuam bloqueando.
 
 .PARAMETER FrontName
 Nome da subpasta da frente no formato `NomeCurto_GUID_YYYYMMDD`.
@@ -67,6 +67,9 @@ Uma ou mais tuplas exatas <GUID>|<campo>|<valor-acervo>|<valor-frente>, solicita
 .PARAMETER ApprovedDomainChangesPath
 Caminho do JSON UTF-8 sem BOM de aprovações exatas, com kind=domain-drift-approvals e schemaVersion=1. O wrapper encaminha o caminho ao motor compartilhado, que valida a correspondência integral com os findings.
 
+.PARAMETER ApprovedSdtItemGuidChurnPath
+Caminho do JSON UTF-8 sem BOM de aprovações exatas de troca de GUID de Item/LevelInfo de SDT moderno, com kind=sdt-item-guid-churn-approvals e schemaVersion=1; só informar após decisão explícita do usuário sobre cada troca. O wrapper encaminha o caminho, inclusive vazio explícito (que bloqueia), ao motor compartilhado.
+
 .PARAMETER ReportPath
 Caminho absoluto, novo e terminado em `.json`, preferencialmente sob `Temp`.
 A pasta pai deve existir; caminhos em areas de acervo, frente, scripts,
@@ -98,6 +101,8 @@ param(
     [string[]]$ApprovedAttributeSizeGrowth = @(),
 
     [string]$ApprovedDomainChangesPath,
+
+    [string]$ApprovedSdtItemGuidChurnPath,
 
     [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills"
 )
@@ -136,6 +141,10 @@ if ($ApprovedAttributeSizeGrowth.Count -gt 0) {
 
 if (-not [string]::IsNullOrWhiteSpace($ApprovedDomainChangesPath)) {
     $argsForEngine.ApprovedDomainChangesPath = $ApprovedDomainChangesPath
+}
+
+if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
+    $argsForEngine.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
 }
 
 & $enginePath @argsForEngine
