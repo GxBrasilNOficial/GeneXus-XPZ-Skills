@@ -1022,6 +1022,8 @@ try {
     Assert-True ($sdtAmbiguous.status -eq 'fail' -and @($sdtAmbiguous.sdtItemGuidChurn.Issues | Where-Object { $_.code -eq 'sdt-item-guid-churn-baseline-ambiguous' }).Count -eq 1) 'Baseline SDT duplicado por GUID deveria bloquear como ambiguo.'
     $sdtEmptyApproval = & $gateScript -FrontFolder $sdtFrontChurn -AcervoFolder $sdtAcervoRoot -ApprovedSdtItemGuidChurnPath '' -AsJson | ConvertFrom-Json
     Assert-True ($sdtEmptyApproval.status -eq 'fail' -and $sdtEmptyApproval.sdtItemGuidChurn.Blocked -and $sdtEmptyApproval.sdtItemGuidChurn.ApprovalStatus -eq 'invalid') 'Caminho vazio de autorizacao SDT deveria bloquear como invalido.'
+    $sdtEmptyBlockedFindings = @($sdtEmptyApproval.findings | Where-Object { $_.code -eq 'sdt-item-guid-churn-blocked' })
+    Assert-True ($sdtEmptyBlockedFindings.Count -eq 1 -and $sdtEmptyBlockedFindings[0].message -match 'caminho de autorizacoes vazio') 'Autorizacao SDT invalida deveria expor sdt-item-guid-churn-blocked com o motivo real.'
     Assert-True ($sdtClean.sdtItemGuidChurn.Blocked -eq $false -and $sdtEmptyApproval.sdtItemGuidChurn.ApprovalStatus -eq 'invalid') 'Casos SDT: verificacao final de coerencia.'
     $sdtExplicitChurnXml = Join-Path $sdtFrontChurn 'SdtTeste.xml'
     $sdtExplicit = & $gateScript -ObjectXmlPaths @($sdtExplicitChurnXml) -AcervoFolder $sdtAcervoRoot -AsJson | ConvertFrom-Json

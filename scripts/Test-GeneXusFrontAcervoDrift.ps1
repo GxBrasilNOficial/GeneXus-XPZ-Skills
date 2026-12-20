@@ -767,7 +767,11 @@ foreach ($sdtFinding in @($sdtItemGuidChurnResult.ApprovedFindings)) {
         -ObjectFile ([string]$sdtFinding.ObjectFile) -AcervoFile ([string]$sdtFinding.BaselineFilePath) `
         -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'sdt-object-guid'
 }
-if ($sdtItemGuidChurnResult.Blocked -and @($sdtItemGuidChurnResult.Issues).Count -eq 0 -and @($sdtItemGuidChurnResult.UnapprovedFindings).Count -eq 0) {
+$sdtApprovalInvalid = $sdtItemGuidChurnResult.ApprovalSupplied -and $sdtItemGuidChurnResult.ApprovalStatus -eq 'invalid'
+if ($sdtItemGuidChurnResult.Blocked -and @($sdtItemGuidChurnResult.BlockingReasons).Count -gt 0 -and (
+    $sdtApprovalInvalid -or
+    (@($sdtItemGuidChurnResult.Issues).Count -eq 0 -and @($sdtItemGuidChurnResult.UnapprovedFindings).Count -eq 0)
+)) {
     $sdtBlockMessage = (@($sdtItemGuidChurnResult.BlockingReasons) -join '; ')
     $findings += New-Finding -Severity 'fail' -Code 'sdt-item-guid-churn-blocked' -Message $sdtBlockMessage `
         -ObjectName '' -ObjectGuid '' -ObjectFile '' -AcervoFile '' -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'sdt-item-guid'

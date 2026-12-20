@@ -551,9 +551,131 @@ if ($null -eq $r14.PSObject.Properties['driftSdtItemGuidChurn'] -or $r14.driftSd
 if ([string]::IsNullOrWhiteSpace([string]$r14.driftSdtItemGuidChurn.approvalReason)) {
     throw 'Caso 14: wrapper deveria projetar approvalReason da autorizacao invalida.'
 }
+$reasons14 = (@($r14.blockingReasons) -join ' ')
+if ($reasons14 -notmatch 'autorizacao explicita invalida' -or $reasons14 -notmatch 'JSON de autorizacoes') {
+    throw "Caso 14: blockingReasons deveria expor o motivo real da autorizacao SDT invalida; obtido '$reasons14'."
+}
 $wrapperParameterNames = @((Get-Command $scriptPath).ScriptBlock.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
 if ($wrapperParameterNames[-1] -ne 'ApprovedSdtItemGuidChurnPath') {
     throw 'Caso 14: ApprovedSdtItemGuidChurnPath deveria ser o ultimo parametro do wrapper.'
+}
+
+# Caso 15: autorizacao SDT com caminho relativo resolve pela localizacao do PowerShell no wrapper.
+$repo15 = Join-Path $tempRoot 'repo15'
+$frontDir15 = New-FrontWithObject -RepoRoot $repo15 -FrontName $frontName -Name $objName -Guid $objGuid -LastUpdate $newStamp
+Remove-Item -LiteralPath (Join-Path $frontDir15 "$objName.xml")
+$sdtGuid15 = '62111111-1111-1111-1111-111111111111'
+$sdtOldItem15 = '65333333-3333-3333-3333-333333333333'
+$sdtNewItem15 = '66444444-4444-4444-4444-444444444444'
+$sdtFrontXml15 = @"
+<Object type="447527b5-9210-4523-898b-5dccb17be60a" name="SdtTeste15" fullyQualifiedName="SdtTeste15" guid="$sdtGuid15" lastUpdate="$newStamp">
+  <Properties>
+    <Property><Name>Name</Name><Value>SdtTeste15</Value></Property>
+  </Properties>
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="Nivel1">
+      <LevelInfo name="Nivel1" guid="22222222-2222-2222-2222-222222222222" />
+      <Item name="Campo1" guid="$sdtNewItem15" />
+    </Level>
+  </Part>
+</Object>
+"@
+[System.IO.File]::WriteAllText((Join-Path $frontDir15 'SdtTeste15.xml'), $sdtFrontXml15, (Get-Utf8NoBomEncoding))
+$acervo15 = Join-Path $tempRoot 'acervo15'
+[void](New-Item -ItemType Directory -Path (Join-Path $acervo15 'SDT') -Force)
+$sdtAcervoXml15 = @"
+<Object type="447527b5-9210-4523-898b-5dccb17be60a" name="SdtTeste15" fullyQualifiedName="SdtTeste15" guid="$sdtGuid15" lastUpdate="$oldStamp">
+  <Properties>
+    <Property><Name>Name</Name><Value>SdtTeste15</Value></Property>
+  </Properties>
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="Nivel1">
+      <LevelInfo name="Nivel1" guid="22222222-2222-2222-2222-222222222222" />
+      <Item name="Campo1" guid="$sdtOldItem15" />
+    </Level>
+  </Part>
+</Object>
+"@
+[System.IO.File]::WriteAllText((Join-Path $acervo15 'SDT\SdtTeste15.xml'), $sdtAcervoXml15, (Get-Utf8NoBomEncoding))
+$approvalDir15 = Join-Path $tempRoot 'approvals15'
+[void](New-Item -ItemType Directory -Path $approvalDir15 -Force)
+$approvalName15 = 'sdt-relative-approval15.json'
+$approval15 = [ordered]@{
+    kind = 'sdt-item-guid-churn-approvals'
+    schemaVersion = 1
+    changes = @([ordered]@{ objectGuid = $sdtGuid15; elementKind = 'Item'; groupPath = ''; elementName = 'Campo1'; oldGuid = $sdtOldItem15; newGuid = $sdtNewItem15 })
+}
+[System.IO.File]::WriteAllText((Join-Path $approvalDir15 $approvalName15), (ConvertTo-Json -InputObject $approval15 -Depth 6), (Get-Utf8NoBomEncoding))
+$originalPsLocation15 = (Get-Location).Path
+$originalProcessCwd15 = [System.IO.Directory]::GetCurrentDirectory()
+try {
+    Push-Location -LiteralPath $approvalDir15
+    [System.IO.Directory]::SetCurrentDirectory($tempRoot)
+    if ([System.IO.File]::Exists($approvalName15)) { throw 'Caso 15: pre-condicao falhou; autorizacao nao deveria existir no CWD do processo.' }
+    $r15 = & $scriptPath -RepoRoot $repo15 -FrontName $frontName -AcervoPath $acervo15 -ApprovedSdtItemGuidChurnPath $approvalName15 | ConvertFrom-Json
+    if ($r15.driftStatus -ne 'pass') {
+        throw "Caso 15: autorizacao SDT relativa deveria resolver pela localizacao do PowerShell; status='$($r15.status)' driftStatus='$($r15.driftStatus)' stage='$($r15.stage)'."
+    }
+    $sdtProjected15 = $null
+    if ($null -ne $r15.PSObject.Properties['driftSdtItemGuidChurn']) { $sdtProjected15 = $r15.driftSdtItemGuidChurn }
+    if ($null -eq $sdtProjected15 -or $sdtProjected15.approvalStatus -ne 'valid-applied') {
+        throw 'Caso 15: wrapper deveria projetar approvalStatus=valid-applied para a autorizacao SDT relativa.'
+    }
+} finally {
+    [System.IO.Directory]::SetCurrentDirectory($originalProcessCwd15)
+    Pop-Location
+    Set-Location -LiteralPath $originalPsLocation15
+}
+
+# Caso 16: autorizacao Domain com caminho relativo resolve pela localizacao do PowerShell no wrapper.
+$repo16 = Join-Path $tempRoot 'repo16'
+$frontDir16 = New-FrontWithObject -RepoRoot $repo16 -FrontName $frontName -Name $objName -Guid $objGuid -LastUpdate $newStamp
+$domainGuid16 = 'cdcdcdcd-1111-2222-3333-444444444444'
+$domainName16 = 'DomainWrapperRelativo'
+$domainFront16 = New-FixtureDomainXml -Name $domainName16 -Guid $domainGuid16 -Description 'descricao nova' -LastUpdate $newStamp
+$domainBase16 = New-FixtureDomainXml -Name $domainName16 -Guid $domainGuid16 -Description 'descricao antiga' -LastUpdate $oldStamp
+[System.IO.File]::WriteAllText((Join-Path $frontDir16 "$domainName16.xml"), $domainFront16, (Get-Utf8NoBomEncoding))
+$acervo16 = Join-Path $tempRoot 'acervo16'
+New-AcervoWithObject -AcervoRoot $acervo16 -Name $objName -Guid $objGuid -LastUpdate $oldStamp
+Write-FixtureDomain -AcervoRoot $acervo16 -Name $domainName16 -Xml $domainBase16
+$approvalDir16 = Join-Path $tempRoot 'approvals16'
+[void](New-Item -ItemType Directory -Path $approvalDir16 -Force)
+$approvalName16 = 'domain-relative-approval16.json'
+$approval16 = [ordered]@{
+    kind = 'domain-drift-approvals'
+    schemaVersion = 1
+    approvals = @([ordered]@{
+        objectGuid = $domainGuid16
+        field = 'Description'
+        locationKind = 'property'
+        container = 'Object/Properties'
+        partType = ''
+        component = 'value'
+        enumStoredValue = ''
+        oldState = 'value'
+        oldValue = 'descricao antiga'
+        newState = 'value'
+        newValue = 'descricao nova'
+    })
+}
+[System.IO.File]::WriteAllText((Join-Path $approvalDir16 $approvalName16), (ConvertTo-Json -InputObject $approval16 -Depth 8), (Get-Utf8NoBomEncoding))
+$originalPsLocation16 = (Get-Location).Path
+$originalProcessCwd16 = [System.IO.Directory]::GetCurrentDirectory()
+try {
+    Push-Location -LiteralPath $approvalDir16
+    [System.IO.Directory]::SetCurrentDirectory($tempRoot)
+    if ([System.IO.File]::Exists($approvalName16)) { throw 'Caso 16: pre-condicao falhou; autorizacao nao deveria existir no CWD do processo.' }
+    $r16 = & $scriptPath -RepoRoot $repo16 -FrontName $frontName -AcervoPath $acervo16 -ApprovedDomainChangesPath $approvalName16 | ConvertFrom-Json
+    if ($r16.driftStatus -ne 'pass' -or $r16.driftDomainsScanned -ne 1) {
+        throw "Caso 16: autorizacao Domain relativa deveria resolver pela localizacao do PowerShell; status='$($r16.status)' driftStatus='$($r16.driftStatus)' stage='$($r16.stage)' domains='$($r16.driftDomainsScanned)'."
+    }
+    if (@($r16.driftFindings | Where-Object { $_.code -eq 'domain-change-approved' }).Count -ne 1) {
+        throw 'Caso 16: driftFindings deveria preservar a aprovacao Domain aplicada.'
+    }
+} finally {
+    [System.IO.Directory]::SetCurrentDirectory($originalProcessCwd16)
+    Pop-Location
+    Set-Location -LiteralPath $originalPsLocation16
 }
 
 Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue

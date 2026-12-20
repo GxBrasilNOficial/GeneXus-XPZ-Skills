@@ -479,6 +479,31 @@ Set-Location -LiteralPath '$relativePsDir'
     Assert-True ($relativeResult.exitCode -eq 20 -and $relativeResult.stage -eq 'front-sdt-item-guid-churn') 'Troca de GUID com caminho relativo divergente deveria bloquear no pré-validador SDT.'
     Assert-True ((Get-Content -LiteralPath $relativeOutputPath -Raw) -eq 'SENTINEL-OLD-RELATIVE') 'Bloqueio SDT por caminho relativo nao deveria alterar OutputPath preexistente.'
 
+    # OutputPath relativo deve resolver pela localizacao do PowerShell, sem
+    # remover o envelope existente e gravar em outra pasta quando o CWD do
+    # processo diverge, mesmo com -Force.
+    $relativeOutputPsDir = Join-Path $tempRoot 'outrelps'
+    $relativeOutputNetDir = Join-Path $tempRoot 'outrelnet'
+    [void](New-Item -ItemType Directory -Path $relativeOutputPsDir, $relativeOutputNetDir -Force)
+    $relativeOutputName = 'Cliente_00000000000000000000000000000000_20260604_14.import_file.xml'
+    $relativeOutputSentinelPath = Join-Path $relativeOutputPsDir $relativeOutputName
+    Write-Utf8NoBomText -Path $relativeOutputSentinelPath -Content 'SENTINEL-OLD-RELATIVE-OUTPUT'
+    $relativeOutputCallerPath = Join-Path $tempRoot 'invoke-relative-output.ps1'
+    $relativeOutputCaller = @"
+Set-Location -LiteralPath '$relativeOutputPsDir'
+[System.IO.Directory]::SetCurrentDirectory('$relativeOutputNetDir')
+& '$builderScript' -ObjectXmlPaths '$objectPath' -TemplatePackagePath '$templatePath' -OutputPath '$relativeOutputName' -AcervoPath '$acervoDir' -ModifiedObjectNames 'Cliente' -SkipGate -Force
+"@
+    Write-Utf8NoBomText -Path $relativeOutputCallerPath -Content $relativeOutputCaller
+    $relativeOutputRaw = & pwsh -NoProfile -File $relativeOutputCallerPath 2>&1
+    $relativeOutputExitCode = $LASTEXITCODE
+    $relativeOutputResult = (($relativeOutputRaw | Out-String).Trim()) | ConvertFrom-Json
+    Assert-True ($relativeOutputExitCode -eq 0 -and $relativeOutputResult.status -eq 'apto para prosseguir') "OutputPath relativo com CWD divergente deveria gravar o envelope com sucesso; exit=$relativeOutputExitCode status='$($relativeOutputResult.status)' erro='$(@($relativeOutputResult.blockingReasons) -join '; ')'."
+    Assert-True (Test-Path -LiteralPath $relativeOutputSentinelPath -PathType Leaf) 'OutputPath relativo deveria ser gravado na pasta da localizacao do PowerShell.'
+    Assert-True ($relativeOutputResult.outputPath -ieq $relativeOutputSentinelPath) "Resultado deveria publicar OutputPath resolvido pela localizacao do PowerShell; obtido '$($relativeOutputResult.outputPath)'."
+    Assert-True ((Get-Content -LiteralPath $relativeOutputSentinelPath -Raw) -match 'Cliente') 'Envelope gravado no OutputPath relativo deveria conter o objeto montado.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $relativeOutputNetDir $relativeOutputName) -PathType Leaf)) 'OutputPath relativo nao deveria criar arquivo na pasta do CWD do processo.'
+
     # O parametro novo deve ser o ultimo da assinatura (sem deslocar posicoes existentes).
     $builderParameterNames = @((Get-Command $builderScript).ScriptBlock.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
     Assert-True ($builderParameterNames[-1] -eq 'ApprovedSdtItemGuidChurnPath') 'ApprovedSdtItemGuidChurnPath deveria ser o ultimo parametro do envelope.'

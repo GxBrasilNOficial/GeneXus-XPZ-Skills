@@ -557,6 +557,11 @@ if (-not $ObjectXmlPaths -or $ObjectXmlPaths.Count -eq 0) {
     throw "ObjectXmlPaths vazio: nenhum XML de objeto informado."
 }
 
+# Normaliza OutputPath pela localizacao do PowerShell para que Test-Path,
+# Remove-Item, Split-Path e XmlWriter.Create usem o mesmo caminho quando o
+# CWD do processo diverge da localizacao do PowerShell.
+$OutputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
+
 # 1a - gate de colisao de pacote (antes de qualquer escrita)
 # Garante reserva determinista do _nn: se houver colisao, o script aborta sem
 # materializar nada. Bypass intencional via -Force, alinhado a semantica já

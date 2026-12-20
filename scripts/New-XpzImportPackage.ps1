@@ -130,6 +130,19 @@ function Get-XpzCappedText {
     return [pscustomobject]@{ text = $Text.Substring($Text.Length - $Maximum); truncated = $true }
 }
 
+function Resolve-XpzPowerShellInputPath {
+    param(
+        [AllowEmptyString()][string]$Path
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
+    try {
+        return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    } catch {
+        return $Path
+    }
+}
+
 function Stop-XpzActiveChild {
     param([switch]$Kill)
 
@@ -312,6 +325,13 @@ trap {
         exit 90
     }
 }
+
+# Resolve caminhos relativos pela localizacao do PowerShell antes de usa-los
+# em processos filhos (gate/motor) ou em APIs .NET, cujo CWD pode divergir.
+$RepoRoot = Resolve-XpzPowerShellInputPath -Path $RepoRoot
+$TemplatePackagePath = Resolve-XpzPowerShellInputPath -Path $TemplatePackagePath
+$ApprovedDomainChangesPath = Resolve-XpzPowerShellInputPath -Path $ApprovedDomainChangesPath
+$ApprovedSdtItemGuidChurnPath = Resolve-XpzPowerShellInputPath -Path $ApprovedSdtItemGuidChurnPath
 
 $repoCanonical = [IO.Path]::GetFullPath($RepoRoot)
 $roundText = $null
