@@ -45,6 +45,27 @@ try {
         throw "Alias -Path deveria aceitar pacote livre _03; obtido status=$($pathAlias.Json.status) nn=$($pathAlias.Json.requestedNN) exit=$($pathAlias.ExitCode)"
     }
 
+    # Caminho relativo resolve pela localização do PowerShell. A pasta de mesmo
+    # nome no CWD do processo está vazia e daria COLLISION_OK indevido.
+    $relativePsDir = Join-Path $tempRoot 'ps'
+    $relativeCwdDir = Join-Path $tempRoot 'cwd'
+    [void](New-Item -ItemType Directory -Path (Join-Path $relativePsDir 'pac'), (Join-Path $relativeCwdDir 'pac') -Force)
+    $relativePackage = "pac/$frontPrefix`_01.import_file.xml"
+    [System.IO.File]::WriteAllText((Join-Path $relativePsDir $relativePackage), '<ExportFile />')
+    $originalProcessCwd = [System.IO.Directory]::GetCurrentDirectory()
+    Push-Location -LiteralPath $relativePsDir
+    try {
+        [System.IO.Directory]::SetCurrentDirectory($relativeCwdDir)
+        $relative = (& $scriptPath -PackagePath $relativePackage | Out-String) | ConvertFrom-Json
+        $relativeExitCode = $LASTEXITCODE
+    } finally {
+        [System.IO.Directory]::SetCurrentDirectory($originalProcessCwd)
+        Pop-Location
+    }
+    if ($relativeExitCode -ne 20 -or $relative.reason -ne 'PACKAGE_ROUND_COLLISION') {
+        throw "Caminho relativo deveria detectar a colisao na localizacao do PowerShell; obtido status=$($relative.status) reason=$($relative.reason) exit=$relativeExitCode"
+    }
+
     Write-Output 'OK: Test-XpzPackageCollisionSelfTest.ps1'
     exit 0
 } finally {

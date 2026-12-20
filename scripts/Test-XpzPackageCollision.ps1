@@ -52,7 +52,9 @@ function Get-NextFreeRound {
 }
 
 if ($PSCmdlet.ParameterSetName -eq 'ByPath') {
-    $resolvedPackage = [System.IO.Path]::GetFullPath($PackagePath)
+    # Resolve pela localização do PowerShell; GetFullPath usaria o CWD do
+    # processo e poderia conferir a colisão em outra pasta.
+    $resolvedPackage = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PackagePath)
     $OutputDir = Split-Path -Parent $resolvedPackage
     $leafName = Split-Path -Leaf $resolvedPackage
     $match = [regex]::Match(
