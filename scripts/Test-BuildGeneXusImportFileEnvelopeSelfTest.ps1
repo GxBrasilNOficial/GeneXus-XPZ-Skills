@@ -452,6 +452,28 @@ try {
     Assert-True ($invalidTemplateExitCode -ne 0) 'Template invalido deveria falhar o envelope.'
     Assert-True ((Get-Content -LiteralPath $invalidTemplateOutputPath -Raw) -eq 'SENTINEL-OLD-TEMPLATE') 'Falha de template nao deveria remover OutputPath preexistente.'
 
+    # Caminho relativo divergente entre a localização do PowerShell e o
+    # diretório do processo nao deve fazer o pré-validador SDT pular o arquivo.
+    $relativePsDir = Join-Path $tempRoot 'psrel'
+    [void](New-Item -ItemType Directory -Path $relativePsDir -Force)
+    Write-Utf8NoBomText -Path (Join-Path $relativePsDir 'SdtRelativo.xml') -Content (New-SdtEnvelopeXml -Name $sdtEnvelopeName -Guid $sdtEnvelopeGuid -LastUpdate '2026-01-01T00:02:00.0000000Z' -ItemGuid $sdtEnvelopeNewItem)
+    $relativeNetDir = Join-Path $tempRoot 'netcwd'
+    [void](New-Item -ItemType Directory -Path $relativeNetDir -Force)
+    $relativeOutputPath = Join-Path $outDir 'SdtEnvelope_00000000000000000000000000000000_20260604_13.import_file.xml'
+    Write-Utf8NoBomText -Path $relativeOutputPath -Content 'SENTINEL-OLD-RELATIVE'
+    $relativeCallerPath = Join-Path $tempRoot 'invoke-relative.ps1'
+    $relativeCaller = @"
+Set-Location -LiteralPath '$relativePsDir'
+[System.IO.Directory]::SetCurrentDirectory('$relativeNetDir')
+& '$builderScript' -ObjectXmlPaths 'SdtRelativo.xml' -TemplatePackagePath '$templatePath' -OutputPath '$relativeOutputPath' -AcervoPath '$acervoDir' -ModifiedObjectNames $sdtEnvelopeName -SkipGate -Force
+"@
+    Write-Utf8NoBomText -Path $relativeCallerPath -Content $relativeCaller
+    $relativeRaw = & pwsh -NoProfile -File $relativeCallerPath 2>&1
+    $relativeExitCode = $LASTEXITCODE
+    $relativeResult = (($relativeRaw | Out-String).Trim()) | ConvertFrom-Json
+    Assert-True ($relativeResult.exitCode -eq 20 -and $relativeResult.stage -eq 'front-sdt-item-guid-churn') 'Troca de GUID com caminho relativo divergente deveria bloquear no pré-validador SDT.'
+    Assert-True ((Get-Content -LiteralPath $relativeOutputPath -Raw) -eq 'SENTINEL-OLD-RELATIVE') 'Bloqueio SDT por caminho relativo nao deveria alterar OutputPath preexistente.'
+
     # O parametro novo deve ser o ultimo da assinatura (sem deslocar posicoes existentes).
     $builderParameterNames = @((Get-Command $builderScript).ScriptBlock.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
     Assert-True ($builderParameterNames[-1] -eq 'ApprovedSdtItemGuidChurnPath') 'ApprovedSdtItemGuidChurnPath deveria ser o ultimo parametro do envelope.'

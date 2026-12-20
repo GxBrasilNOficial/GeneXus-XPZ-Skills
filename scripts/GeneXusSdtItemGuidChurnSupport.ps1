@@ -493,7 +493,12 @@ function Test-GeneXusSdtFrontAcervoIdentity {
         try {
             $doc = New-Object System.Xml.XmlDocument
             $doc.PreserveWhitespace = $false
-            $doc.Load([string]$frontPath)
+            # XmlDocument.Load resolve caminho relativo pelo diretório do
+            # processo; os demais consumidores (Get-Content/Test-Path)
+            # resolvem pela localização do PowerShell. Resolver pela sessão
+            # mantém o mesmo arquivo nos dois mecanismos quando divergem.
+            $resolvedFrontPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath([string]$frontPath)
+            $doc.Load($resolvedFrontPath)
         } catch {
             # Arquivo ilegivel fica sob a validacao existente do gate/envelope; aqui nao ha SDT a comparar.
             continue
