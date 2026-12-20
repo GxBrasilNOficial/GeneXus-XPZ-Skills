@@ -743,10 +743,10 @@ $xmlDecl = $outDoc.CreateXmlDeclaration("1.0", "UTF-8", $null)
 [void]$outDoc.AppendChild($xmlDecl)
 
 $newRoot = $outDoc.CreateElement("ExportFile")
-foreach ($attr in $templateRoot.Attributes) {
-    $copiedAttr = $outDoc.CreateAttribute($attr.Name)
-    $copiedAttr.Value = $attr.Value
-    [void]$newRoot.Attributes.Append($copiedAttr)
+# get_Attributes() lê os atributos XML da raiz. O atalho $templateRoot.Attributes
+# devolveria o elemento filho <Attributes> quando ele existe no template.
+foreach ($attr in $templateRoot.get_Attributes()) {
+    [void]$newRoot.SetAttributeNode($outDoc.ImportNode($attr, $true))
 }
 [void]$outDoc.AppendChild($newRoot)
 

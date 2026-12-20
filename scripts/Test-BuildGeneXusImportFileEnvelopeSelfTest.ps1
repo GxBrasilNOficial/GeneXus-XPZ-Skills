@@ -504,6 +504,36 @@ Set-Location -LiteralPath '$relativeOutputPsDir'
     Assert-True ((Get-Content -LiteralPath $relativeOutputSentinelPath -Raw) -match 'Cliente') 'Envelope gravado no OutputPath relativo deveria conter o objeto montado.'
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $relativeOutputNetDir $relativeOutputName) -PathType Leaf)) 'OutputPath relativo nao deveria criar arquivo na pasta do CWD do processo.'
 
+    # Os atributos da raiz do template devem ser copiados sem confusao com o elemento filho <Attributes>.
+    $rootAttrCases = [ordered]@{
+        '15' = '<Attributes />'
+        '16' = '<Attributes><Attribute name="AttrTemplate" guid="33333333-3333-3333-3333-333333333333" /></Attributes>'
+        '17' = ''
+    }
+    foreach ($rootAttrNN in $rootAttrCases.Keys) {
+        $rootAttrTemplatePath = Join-Path $tempRoot "raiz_$rootAttrNN.import_file.xml"
+        Write-Utf8NoBomText -Path $rootAttrTemplatePath -Content @"
+<ExportFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" marca="raiz" xsi:tipo="prefixado">
+  <KMW name="KbExemplo" guid="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" />
+  <Source kb="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" />
+  $($rootAttrCases[$rootAttrNN])
+  <Dependencies />
+</ExportFile>
+"@
+        $rootAttrOutputPath = Join-Path $outDir "Cliente_00000000000000000000000000000000_20260604_$rootAttrNN.import_file.xml"
+        $rootAttrRaw = & pwsh -NoProfile -File $builderScript -ObjectXmlPaths $objectPath -TemplatePackagePath $rootAttrTemplatePath -OutputPath $rootAttrOutputPath -AcervoPath $acervoDir -ModifiedObjectNames 'Cliente' -SkipGate 2>&1
+        $rootAttrExitCode = $LASTEXITCODE
+        $rootAttrResult = (($rootAttrRaw | Out-String).Trim()) | ConvertFrom-Json
+        Assert-True ($rootAttrExitCode -eq 0 -and $rootAttrResult.status -eq 'apto para prosseguir') "Template da raiz $rootAttrNN deveria gerar o envelope; erro='$(@($rootAttrResult.blockingReasons) -join '; ')'."
+        $rootAttrDoc = New-Object System.Xml.XmlDocument
+        $rootAttrDoc.Load($rootAttrOutputPath)
+        $rootAttrNames = @($rootAttrDoc.DocumentElement.get_Attributes() | ForEach-Object { $_.get_Name() }) -join ','
+        Assert-True ($rootAttrNames -ceq 'xmlns:xsi,marca,xsi:tipo') "Raiz do envelope $rootAttrNN deveria ter só os atributos do template; obtido '$rootAttrNames'."
+        Assert-True ($rootAttrDoc.DocumentElement.GetAttribute('marca') -ceq 'raiz') "Raiz do envelope $rootAttrNN deveria preservar o valor do atributo."
+        $rootAttrElementExpected = if ($rootAttrCases[$rootAttrNN]) { 1 } else { 0 }
+        Assert-True ($rootAttrDoc.SelectNodes('/ExportFile/Attributes').Count -eq $rootAttrElementExpected) "Bloco <Attributes> do envelope $rootAttrNN deveria acompanhar o template."
+    }
+
     # O parametro novo deve ser o ultimo da assinatura (sem deslocar posicoes existentes).
     $builderParameterNames = @((Get-Command $builderScript).ScriptBlock.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
     Assert-True ($builderParameterNames[-1] -eq 'ApprovedSdtItemGuidChurnPath') 'ApprovedSdtItemGuidChurnPath deveria ser o ultimo parametro do envelope.'
