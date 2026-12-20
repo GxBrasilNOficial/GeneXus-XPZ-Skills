@@ -365,7 +365,12 @@ try {
 
     # ExportFile com Object não-Domain aninhado não cria finding Domain.
     $nonDomainNestedPath = Join-Path $tempRoot 'nested-procedure.import_file.xml'
-    $nonDomainNestedXml = "<ExportFile><Objects>$objectFreshXml</Objects></ExportFile>"
+    $nonDomainObjectXml = @"
+<Object type="$procedureTypeGuid" name="Cliente" fullyQualifiedName="Cliente" guid="$objectGuid" lastUpdate="2026-01-01T00:02:00.0000000Z">
+  <Properties />
+</Object>
+"@
+    $nonDomainNestedXml = "<ExportFile><Objects>$nonDomainObjectXml</Objects></ExportFile>"
     Write-Utf8NoBomText -Path $nonDomainNestedPath -Content $nonDomainNestedXml
     $nonDomainNested = (& (Join-Path $scriptDir 'Test-GeneXusFrontAcervoDrift.ps1') `
         -ObjectXmlPaths $nonDomainNestedPath `

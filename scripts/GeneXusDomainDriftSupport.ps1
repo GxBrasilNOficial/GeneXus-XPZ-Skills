@@ -933,13 +933,19 @@ function Invoke-GeneXusDomainDriftClassifier {
             # usam o CWD do processo quando divergem do PS.
             $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath([string]$inputPath)
         } catch {
-            # Caminho inválido: preserva comportamento atual (entrada ignorada).
+            $findings.Add((New-GeneXusDomainFinding -Code 'domain-input-unreadable' -Message "XML de entrada do Domain não pode ser resolvido/lido: $inputPath. $($_.Exception.Message)" -ObjectName '' -ObjectGuid '' -ObjectFile ([string]$inputPath) -ExtraFields @{ readError = $_.Exception.Message })) | Out-Null
             continue
         }
         $read = Read-GeneXusDomainXml -Path $fullPath
-        if ($null -eq $read.document) { continue }
+        if ($null -eq $read.document) {
+            $findings.Add((New-GeneXusDomainFinding -Code 'domain-input-unreadable' -Message "XML de entrada do Domain não pode ser lido: $fullPath. $($read.error)" -ObjectName '' -ObjectGuid '' -ObjectFile $fullPath -ExtraFields @{ readError = $read.error })) | Out-Null
+            continue
+        }
         $root = $read.document.DocumentElement
-        if ($null -eq $root) { continue }
+        if ($null -eq $root) {
+            $findings.Add((New-GeneXusDomainFinding -Code 'domain-input-unreadable' -Message "XML de entrada do Domain não tem raiz de documento: $fullPath." -ObjectName '' -ObjectGuid '' -ObjectFile $fullPath)) | Out-Null
+            continue
+        }
         if ($root.LocalName -cne 'Object') {
             if ($DetectNestedDomainRoots) {
                 foreach ($nestedRoot in @($read.document.SelectNodes("//*[local-name()='Object']"))) {

@@ -1084,6 +1084,19 @@ try {
         Set-Location -LiteralPath $originalPsLocation
     }
 
+    # --- Caso 69: XML de Domain ilegivel no modo explicito bloqueia (fail-closed) ---
+    $domainUnreadableRoot = Join-Path $tempRoot 'domain-case69-unreadable-input'
+    $domainUnreadableAcervo = Join-Path $domainUnreadableRoot 'acervo'
+    [void](New-Item -ItemType Directory -Path $domainUnreadableAcervo -Force)
+    $brokenDomainXml = Join-Path $domainUnreadableRoot 'BrokenDomain.xml'
+    Write-Utf8NoBomText -Path $brokenDomainXml -Content '<Object type="00000000-0000-0000-0000-000000000000"><Name>Broken'
+    $rUnreadable = & $gateScript -ObjectXmlPaths @($brokenDomainXml) -AcervoFolder $domainUnreadableAcervo -AsJson | ConvertFrom-Json
+    $unreadableFindings = @($rUnreadable.findings | Where-Object { $_.code -eq 'domain-input-unreadable' })
+    Assert-True ($rUnreadable.status -eq 'fail') "Caso 69: XML ilegivel deveria bloquear o modo explicito; status=$($rUnreadable.status)"
+    Assert-True ($unreadableFindings.Count -eq 1) "Caso 69: deveria emitir 1 finding domain-input-unreadable; count=$($unreadableFindings.Count)"
+    Assert-True ($unreadableFindings[0].severity -eq 'fail') 'Caso 69: domain-input-unreadable deveria ser fail.'
+    Assert-True ($rUnreadable.domainsScanned -eq 0) "Caso 69: Domain ilegivel nao deve ser contado como escaneado; domainsScanned=$($rUnreadable.domainsScanned)"
+
     Write-Output 'GENEXUS_FRONT_ACERVO_DRIFT_SELFTEST_OK'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
