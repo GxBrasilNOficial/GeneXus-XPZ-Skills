@@ -1059,6 +1059,31 @@ try {
         Set-Location -LiteralPath $originalPsLocation
     }
 
+    # --- Caso 68: XML de Domain relativo no modo explicito resolve pela localizacao do PowerShell ---
+    $domainRelXmlRoot = Join-Path $tempRoot 'domain-case68-relative-input'
+    $domainRelXmlFront = Join-Path $domainRelXmlRoot 'front'
+    $domainRelXmlAcervo = Join-Path $domainRelXmlRoot 'acervo'
+    [void](New-Item -ItemType Directory -Path $domainRelXmlFront, (Join-Path $domainRelXmlAcervo 'Domain') -Force)
+    $domainRelXmlGuid = 'acacacac-1111-2222-3333-444444444444'
+    $domainRelXmlBase = New-FixtureDomainXml -Name 'DomainRelXml' -Guid $domainRelXmlGuid -LastUpdate $domainOldStamp -Properties @(@{ Name = 'Length'; Value = '10' })
+    $domainRelXmlFrontXml = New-FixtureDomainXml -Name 'DomainRelXml' -Guid $domainRelXmlGuid -LastUpdate $domainNewStamp -Properties @(@{ Name = 'Length'; Value = '12' })
+    Write-FixtureObjectContent -Folder $domainRelXmlFront -Name 'DomainRelXml' -Content $domainRelXmlFrontXml
+    Write-FixtureObjectContent -Folder (Join-Path $domainRelXmlAcervo 'Domain') -Name 'DomainRelXml' -Content $domainRelXmlBase
+    $originalPsLocation = (Get-Location).Path
+    $originalProcessCwd = [System.IO.Directory]::GetCurrentDirectory()
+    try {
+        Push-Location -LiteralPath $domainRelXmlFront
+        [System.IO.Directory]::SetCurrentDirectory($tempRoot)
+        Assert-True (-not [System.IO.File]::Exists('DomainRelXml.xml')) 'Caso 68: pre-condicao falhou; XML nao deveria existir no CWD do processo.'
+        $rRelXml = & $gateScript -ObjectXmlPaths @('DomainRelXml.xml') -AcervoFolder $domainRelXmlAcervo -AsJson | ConvertFrom-Json
+        Assert-True ($rRelXml.domainsScanned -eq 1) "Caso 68: modo explicito deveria ler o Domain relativo pela localizacao do PowerShell; domainsScanned=$($rRelXml.domainsScanned)"
+        Assert-True (@($rRelXml.findings | Where-Object { $_.code -eq 'domain-change-requires-confirmation' }).Count -eq 1) 'Caso 68: diferenca do Domain relativo deveria ser detectada.'
+    } finally {
+        [System.IO.Directory]::SetCurrentDirectory($originalProcessCwd)
+        Pop-Location
+        Set-Location -LiteralPath $originalPsLocation
+    }
+
     Write-Output 'GENEXUS_FRONT_ACERVO_DRIFT_SELFTEST_OK'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {

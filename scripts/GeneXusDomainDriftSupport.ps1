@@ -927,7 +927,15 @@ function Invoke-GeneXusDomainDriftClassifier {
     $uniqueDomainPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($inputPath in $ObjectXmlPaths) {
         if ([string]::IsNullOrWhiteSpace($inputPath)) { continue }
-        $fullPath = [System.IO.Path]::GetFullPath($inputPath)
+        $fullPath = $inputPath
+        try {
+            # Resolve pela localização do PowerShell; GetFullPath/XmlReader
+            # usam o CWD do processo quando divergem do PS.
+            $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath([string]$inputPath)
+        } catch {
+            # Caminho inválido: preserva comportamento atual (entrada ignorada).
+            continue
+        }
         $read = Read-GeneXusDomainXml -Path $fullPath
         if ($null -eq $read.document) { continue }
         $root = $read.document.DocumentElement
