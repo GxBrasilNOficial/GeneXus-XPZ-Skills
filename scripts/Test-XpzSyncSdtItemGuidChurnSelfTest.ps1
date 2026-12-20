@@ -37,6 +37,8 @@
           RenameResidualsDetected e Renames saem null (busca nao executada);
       20. mensagem BLOCK conforme o motivo: troca aponta Items e autorizacao; problema de leitura
           aponta Issues e nao sugere o parametro, mesmo com a troca autorizada.
+      21. caminho relativo de autorizacao resolve pela localizacao do PowerShell quando o CWD
+          do processo diverge.
 
     Token de sucesso no stdout + exit 0: GENEXUS_XPZ_SYNC_SDT_ITEM_GUID_CHURN_SELFTEST_OK
 #>
@@ -614,6 +616,32 @@ try {
     $r20 = Invoke-Sync -SyncArgs @('-InputPath', $pkgChanged, '-DestinationRoot', $dest, '-ApprovedSdtItemGuidChurnPath', $approval20)
     Assert ($r20.ExitCode -ne 0 -and $null -ne $r20.Summary -and $r20.Summary.SdtItemGuidChurnApprovalStatus -eq 'valid-applied') 'Caso20c: autorizacao exata nao deveria dispensar o problema de leitura.'
     Assert ($r20.StdErr -match 'SdtItemGuidChurnIssues' -and $r20.StdErr -notmatch '-ApprovedSdtItemGuidChurnPath') 'Caso20c: mensagem deveria apontar Issues sem sugerir autorizacao.'
+
+    # --- Caso 21: caminho relativo resolve pela localizacao do PowerShell, nao pelo CWD do processo ---
+    $w = New-CaseRoot -Name 'relative-approval-path'
+    $approvalDir = Join-Path $w 'sub'
+    [void](New-Item -ItemType Directory -Path $approvalDir -Force)
+    $approvalName = 'approval.json'
+    New-ApprovalFile -Path (Join-Path $approvalDir $approvalName) -Changes @(
+        (New-Change -ObjectGuid $objGuid -ElementKind 'Item' -GroupPath '' -ElementName 'CampoA' -OldGuid $campoAOld -NewGuid $campoANew)
+    )
+    $supportScript = Join-Path $scriptsRoot 'GeneXusSdtItemGuidChurnSupport.ps1'
+    . $supportScript
+    $originalPsLocation = (Get-Location).Path
+    $originalProcessCwd = [System.IO.Directory]::GetCurrentDirectory()
+    try {
+        Push-Location -LiteralPath $approvalDir
+        [System.IO.Directory]::SetCurrentDirectory($tempRoot)
+        Assert (-not [System.IO.File]::Exists($approvalName)) 'Caso21: pre-condicao falhou; arquivo nao deveria existir no CWD do processo.'
+        $resolved = Read-GeneXusSdtItemGuidChurnApprovals -Path $approvalName -WasSupplied $true
+        Assert ($resolved.valid -eq $true) "Caso21: leitura deveria ser valida com caminho relativo; reason=$($resolved.reason)"
+        Assert (@($resolved.approvals).Count -eq 1) 'Caso21: deveria retornar 1 autorizacao.'
+        Assert (@($resolved.approvals)[0].oldGuid -eq $campoAOld) 'Caso21: oldGuid lido nao confere.'
+    } finally {
+        [System.IO.Directory]::SetCurrentDirectory($originalProcessCwd)
+        Pop-Location
+        Set-Location -LiteralPath $originalPsLocation
+    }
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue

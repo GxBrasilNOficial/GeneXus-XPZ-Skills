@@ -281,13 +281,21 @@ function Read-GeneXusSdtItemGuidChurnApprovals {
     if ([string]::IsNullOrWhiteSpace($Path)) {
         return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'caminho de autorizacoes vazio' }
     }
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    $resolvedPath = $Path
+    try {
+        # Resolve pela localização do PowerShell; Test-Path/ReadAllBytes
+        # usam raízes diferentes quando CWD do processo diverge do PS.
+        $resolvedPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    } catch {
+        return [pscustomobject]@{ valid = $false; approvals = @(); reason = "caminho de autorizacoes invalido: $($_.Exception.Message)" }
+    }
+    if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) {
         return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'arquivo de autorizacoes nao encontrado' }
     }
 
     $document = $null
     try {
-        $bytes = [System.IO.File]::ReadAllBytes($Path)
+        $bytes = [System.IO.File]::ReadAllBytes($resolvedPath)
         if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
             return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'JSON de autorizacoes deve ser UTF-8 sem BOM' }
         }
