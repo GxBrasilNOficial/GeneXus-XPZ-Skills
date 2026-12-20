@@ -1027,6 +1027,38 @@ try {
     $sdtExplicit = & $gateScript -ObjectXmlPaths @($sdtExplicitChurnXml) -AcervoFolder $sdtAcervoRoot -AsJson | ConvertFrom-Json
     Assert-True ($sdtExplicit.status -eq 'pass' -and $null -eq $sdtExplicit.PSObject.Properties['sdtItemGuidChurn'] -and $sdtExplicit.domainsScanned -eq 0) 'Modo explicito do gate e Domain-only e nao executa a conferencia SDT.'
 
+    # --- Caso 67: aprovacao de Domain com caminho relativo resolve pela localizacao do PowerShell ---
+    $domainRelRoot = Join-Path $tempRoot 'domain-case67-relative-approval'
+    $domainRelFront = Join-Path $domainRelRoot 'front'
+    $domainRelAcervo = Join-Path $domainRelRoot 'acervo'
+    [void](New-Item -ItemType Directory -Path $domainRelFront, (Join-Path $domainRelAcervo 'Domain') -Force)
+    $domainRelGuid = 'abababab-1111-2222-3333-444444444444'
+    $domainRelBase = New-FixtureDomainXml -Name 'DomainRel' -Guid $domainRelGuid -LastUpdate $domainOldStamp -Properties @(@{ Name = 'Length'; Value = '10' })
+    $domainRelFrontXml = New-FixtureDomainXml -Name 'DomainRel' -Guid $domainRelGuid -LastUpdate $domainNewStamp -Properties @(@{ Name = 'Length'; Value = '12' })
+    Write-FixtureObjectContent -Folder $domainRelFront -Name 'DomainRel' -Content $domainRelFrontXml
+    Write-FixtureObjectContent -Folder (Join-Path $domainRelAcervo 'Domain') -Name 'DomainRel' -Content $domainRelBase
+    $domainRelApprovalDir = Join-Path $domainRelRoot 'approvals'
+    [void](New-Item -ItemType Directory -Path $domainRelApprovalDir -Force)
+    $domainRelApprovalName = 'approval.json'
+    $rRelPre = & $gateScript -FrontFolder $domainRelFront -AcervoFolder $domainRelAcervo -AsJson | ConvertFrom-Json
+    $relChange = @($rRelPre.findings | Where-Object { $_.code -eq 'domain-change-requires-confirmation' } | Select-Object -First 1)
+    Assert-True ($relChange.Count -eq 1) 'Caso 67: pre-condicao deveria exigir aprovacao de Domain.'
+    Write-DomainApprovalFile -Path (Join-Path $domainRelApprovalDir $domainRelApprovalName) -Approvals @((New-DomainApprovalFromChange -Change $relChange[0].domainChange))
+    $originalPsLocation = (Get-Location).Path
+    $originalProcessCwd = [System.IO.Directory]::GetCurrentDirectory()
+    try {
+        Push-Location -LiteralPath $domainRelApprovalDir
+        [System.IO.Directory]::SetCurrentDirectory($tempRoot)
+        Assert-True (-not [System.IO.File]::Exists($domainRelApprovalName)) 'Caso 67: pre-condicao falhou; arquivo nao deveria existir no CWD do processo.'
+        $rRel = & $gateScript -FrontFolder $domainRelFront -AcervoFolder $domainRelAcervo -ApprovedDomainChangesPath $domainRelApprovalName -AsJson | ConvertFrom-Json
+        Assert-True ($rRel.status -eq 'pass') "Caso 67: aprovacao relativa deveria ser lida pela localizacao do PowerShell; status=$($rRel.status)"
+        Assert-True (@($rRel.findings | Where-Object { $_.code -eq 'domain-change-approved' }).Count -eq 1) 'Caso 67: deveria registrar aprovacao de Domain aplicada.'
+    } finally {
+        [System.IO.Directory]::SetCurrentDirectory($originalProcessCwd)
+        Pop-Location
+        Set-Location -LiteralPath $originalPsLocation
+    }
+
     Write-Output 'GENEXUS_FRONT_ACERVO_DRIFT_SELFTEST_OK'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {

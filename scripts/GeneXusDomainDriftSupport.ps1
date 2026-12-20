@@ -362,13 +362,21 @@ function Read-GeneXusDomainApprovals {
         return [pscustomobject]@{ valid = $true; approvals = @(); reason = '' }
     }
     if ([string]::IsNullOrWhiteSpace($Path)) { return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'caminho de aprovações vazio' } }
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    $resolvedPath = $Path
+    try {
+        # Resolve pela localização do PowerShell; Test-Path/ReadAllBytes
+        # usam raízes diferentes quando CWD do processo diverge do PS.
+        $resolvedPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    } catch {
+        return [pscustomobject]@{ valid = $false; approvals = @(); reason = "caminho de aprovações inválido: $($_.Exception.Message)" }
+    }
+    if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) {
         return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'arquivo de aprovações não encontrado' }
     }
 
     $document = $null
     try {
-        $bytes = [System.IO.File]::ReadAllBytes($Path)
+        $bytes = [System.IO.File]::ReadAllBytes($resolvedPath)
         if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
             return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'JSON de aprovações deve ser UTF-8 sem BOM' }
         }
