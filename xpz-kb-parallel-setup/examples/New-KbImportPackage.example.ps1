@@ -102,9 +102,9 @@ param(
 
     [string]$ApprovedDomainChangesPath,
 
-    [string]$ApprovedSdtItemGuidChurnPath,
+    [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills",
 
-    [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills"
+    [string]$ApprovedSdtItemGuidChurnPath
 )
 
 Set-StrictMode -Version Latest

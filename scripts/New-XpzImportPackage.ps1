@@ -73,9 +73,9 @@ param(
 
     [string]$ApprovedDomainChangesPath,
 
-    [string]$ApprovedSdtItemGuidChurnPath = '',
+    [string]$ReportPath,
 
-    [string]$ReportPath
+    [string]$ApprovedSdtItemGuidChurnPath = ''
 )
 
 Set-StrictMode -Version Latest
@@ -274,6 +274,7 @@ function Write-XpzPackageJsonAndExit {
         $result | Add-Member -NotePropertyName driftObjectsScanned -NotePropertyValue $script:driftResult.objectsScanned -Force
         $result | Add-Member -NotePropertyName driftAttributesScanned -NotePropertyValue $script:driftResult.attributesScanned -Force
         $result | Add-Member -NotePropertyName driftDomainsScanned -NotePropertyValue $script:driftResult.domainsScanned -Force
+        if ($null -ne $script:driftSdtItemGuidChurnPublic) { $result | Add-Member -NotePropertyName driftSdtItemGuidChurn -NotePropertyValue $script:driftSdtItemGuidChurnPublic -Force }
     }
     try { Complete-XpzReportFromResult -InputObject $result -ExitCode $ExitCode -ProcessExitCode $ProcessExitCode }
     catch {
@@ -393,6 +394,22 @@ Write-XpzChildStderr -Text $driftChild.stderr
 try { $driftResult = ConvertFrom-XpzStrictJson -Text $driftChild.stdout -Producer 'gate de drift' }
 catch { Write-XpzPackageJsonAndExit -InputObject ([ordered]@{ status = 'erro'; exitCode = 90; stage = 'front-acervo-drift'; blockingReasons = @($_.Exception.Message); stdoutNoiseDetected = $script:stdoutNoiseDetected; warnings = @() }) -ExitCode 90 -ProcessExitCode $driftChild.exitCode }
 $script:driftResult = $driftResult
+$sdtChurnRaw = Get-XpzPropertyValue -InputObject $driftResult -Name 'sdtItemGuidChurn' -Default $null
+$script:driftSdtItemGuidChurnPublic = $null
+if ($null -ne $sdtChurnRaw) {
+    $script:driftSdtItemGuidChurnPublic = [ordered]@{
+        status = [string](Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'Status' -Default '')
+        blocked = [bool](Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'Blocked' -Default $false)
+        objectsEvaluated = [int](Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'ObjectsEvaluated' -Default 0)
+        elementsCompared = [int](Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'ComparedElements' -Default 0)
+        findings = @(Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'Findings' -Default @())
+        approvedFindings = @(Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'ApprovedFindings' -Default @())
+        unapprovedFindings = @(Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'UnapprovedFindings' -Default @())
+        issues = @(Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'Issues' -Default @())
+        approvalStatus = [string](Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'ApprovalStatus' -Default '')
+        approvalReason = (Get-XpzPropertyValue -InputObject $sdtChurnRaw -Name 'ApprovalReason' -Default $null)
+    }
+}
 if ($driftResult.status -eq 'fail') {
     $failFindings = @((Get-XpzPropertyValue -InputObject $driftResult -Name 'findings' -Default @()) | Where-Object { $_.severity -eq 'fail' })
     $blockMsgs = @($failFindings | ForEach-Object { $_.message })
@@ -500,6 +517,7 @@ if ($null -ne $driftResult) {
     $result | Add-Member -NotePropertyName driftObjectsScanned -NotePropertyValue $driftResult.objectsScanned -Force
     $result | Add-Member -NotePropertyName driftAttributesScanned -NotePropertyValue $driftResult.attributesScanned -Force
     $result | Add-Member -NotePropertyName driftDomainsScanned -NotePropertyValue $driftResult.domainsScanned -Force
+    if ($null -ne $script:driftSdtItemGuidChurnPublic) { $result | Add-Member -NotePropertyName driftSdtItemGuidChurn -NotePropertyValue $script:driftSdtItemGuidChurnPublic -Force }
 }
 $finalExitCode = [int](Get-XpzPropertyValue -InputObject $result -Name 'exitCode' -Default 0)
 if ($finalExitCode -ne 0) { Write-XpzPackageJsonAndExit -InputObject $result -ExitCode $finalExitCode -ProcessExitCode $engineExitCode }

@@ -501,6 +501,61 @@ if (@($r13.blockingReasons | Where-Object { $_ -like 'autorizacao explicita inva
     throw "Caso 13: motivo de bloqueio inesperado: $(@($r13.blockingReasons) -join '; ')."
 }
 
+# Caso 14: autorizacao SDT invalida com troca de GUID expoe approvalStatus/Reason no wrapper.
+$repo14 = Join-Path $tempRoot 'repo14'
+$frontDir14 = New-FrontWithObject -RepoRoot $repo14 -FrontName $frontName -Name $objName -Guid $objGuid -LastUpdate $newStamp
+Remove-Item -LiteralPath (Join-Path $frontDir14 "$objName.xml")
+$sdtGuid14 = '61111111-1111-1111-1111-111111111111'
+$sdtOldItem14 = '63333333-3333-3333-3333-333333333333'
+$sdtNewItem14 = '64444444-4444-4444-4444-444444444444'
+$sdtFrontXml14 = @"
+<Object type="447527b5-9210-4523-898b-5dccb17be60a" name="SdtTeste" fullyQualifiedName="SdtTeste" guid="$sdtGuid14" lastUpdate="$newStamp">
+  <Properties>
+    <Property><Name>Name</Name><Value>SdtTeste</Value></Property>
+  </Properties>
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="Nivel1">
+      <LevelInfo name="Nivel1" guid="22222222-2222-2222-2222-222222222222" />
+      <Item name="Campo1" guid="$sdtNewItem14" />
+    </Level>
+  </Part>
+</Object>
+"@
+[System.IO.File]::WriteAllText((Join-Path $frontDir14 'SdtTeste.xml'), $sdtFrontXml14, (Get-Utf8NoBomEncoding))
+$acervo14 = Join-Path $tempRoot 'acervo14'
+[void](New-Item -ItemType Directory -Path (Join-Path $acervo14 'SDT') -Force)
+$sdtAcervoXml14 = @"
+<Object type="447527b5-9210-4523-898b-5dccb17be60a" name="SdtTeste" fullyQualifiedName="SdtTeste" guid="$sdtGuid14" lastUpdate="$oldStamp">
+  <Properties>
+    <Property><Name>Name</Name><Value>SdtTeste</Value></Property>
+  </Properties>
+  <Part type="5c2aa9da-8fc4-4b6b-ae02-8db4fa48976a">
+    <Level Name="Nivel1">
+      <LevelInfo name="Nivel1" guid="22222222-2222-2222-2222-222222222222" />
+      <Item name="Campo1" guid="$sdtOldItem14" />
+    </Level>
+  </Part>
+</Object>
+"@
+[System.IO.File]::WriteAllText((Join-Path $acervo14 'SDT\SdtTeste.xml'), $sdtAcervoXml14, (Get-Utf8NoBomEncoding))
+$invalidApproval14 = Join-Path $tempRoot 'approval-invalida14.json'
+[System.IO.File]::WriteAllText($invalidApproval14, 'isto nao e json {', (Get-Utf8NoBomEncoding))
+$r14 = & $scriptPath -RepoRoot $repo14 -FrontName $frontName -AcervoPath $acervo14 -ApprovedSdtItemGuidChurnPath $invalidApproval14 | ConvertFrom-Json
+$code14 = $LASTEXITCODE
+if ($code14 -ne 20 -or $r14.status -ne 'bloqueado' -or $r14.stage -ne 'front-acervo-drift') {
+    throw "Caso 14: autorizacao invalida com troca SDT deveria bloquear com exit 20; status='$($r14.status)' exit='$code14' stage='$($r14.stage)'."
+}
+if ($null -eq $r14.PSObject.Properties['driftSdtItemGuidChurn'] -or $r14.driftSdtItemGuidChurn.approvalStatus -ne 'invalid') {
+    throw "Caso 14: wrapper deveria projetar driftSdtItemGuidChurn.approvalStatus='invalid'."
+}
+if ([string]::IsNullOrWhiteSpace([string]$r14.driftSdtItemGuidChurn.approvalReason)) {
+    throw 'Caso 14: wrapper deveria projetar approvalReason da autorizacao invalida.'
+}
+$wrapperParameterNames = @((Get-Command $scriptPath).ScriptBlock.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+if ($wrapperParameterNames[-1] -ne 'ApprovedSdtItemGuidChurnPath') {
+    throw 'Caso 14: ApprovedSdtItemGuidChurnPath deveria ser o ultimo parametro do wrapper.'
+}
+
 Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Output 'OK: Test-NewXpzImportPackageDriftSelfTest.ps1'

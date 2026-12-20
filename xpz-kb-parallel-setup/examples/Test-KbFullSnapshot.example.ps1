@@ -36,11 +36,11 @@ param(
 
     [string[]]$ExpectedItems = @(),
 
-    [string]$ApprovedSdtItemGuidChurnPath,
-
     [switch]$KeepReport,
 
-    [switch]$NoGitSummary
+    [switch]$NoGitSummary,
+
+    [string]$ApprovedSdtItemGuidChurnPath
 )
 
 Set-StrictMode -Version Latest

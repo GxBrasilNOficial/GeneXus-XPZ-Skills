@@ -47,8 +47,6 @@ param(
 
     [string]$ApprovedDomainChangesPath,
 
-    [string]$ApprovedSdtItemGuidChurnPath = '',
-
     [string[]]$ModifiedObjectNames,
 
     [string[]]$ModifiedObjectGuids,
@@ -64,7 +62,9 @@ param(
 
     [switch]$SkipGate,
 
-    [switch]$Force
+    [switch]$Force,
+
+    [string]$ApprovedSdtItemGuidChurnPath = ''
 )
 
 Set-StrictMode -Version Latest
@@ -595,16 +595,24 @@ if (-not $Force) {
     }
 }
 
-# Validação de boa formação dos XMLs de objeto antes dos pré-gates e de
-# qualquer remoção de OutputPath. Os classificadores de drift/Domain/SDT
-# carregam os XMLs por conta própria e pulam documento ilegível; sem esta
-# etapa, um XML malformado (ex.: SDT da frente) passaria pelos gates e só
-# falharia na validação posterior, depois que um OutputPath preexistente
-# já tivesse sido removido com -Force.
+# Validação de boa formação dos XMLs de objeto e de atributos top-level
+# antes dos pré-gates e de qualquer remoção de OutputPath. Os
+# classificadores de drift/Domain/SDT carregam os XMLs por conta própria e
+# pulam documento ilegível; sem esta etapa, um XML malformado (ex.: SDT da
+# frente ou atributo top-level) passaria pelos gates e só falharia na
+# validação posterior, depois que um OutputPath preexistente já tivesse
+# sido removido com -Force.
 $objectDocs = @()
 foreach ($path in $ObjectXmlPaths) {
     Assert-NotReferenceLikePackageInput -Path $path -Role "ObjectXml"
     $objectDocs += (Assert-XmlWellFormed -Path $path -Role "ObjectXml")
+}
+$attributeDocs = @()
+if ($TopLevelAttributesXmlPaths -and $TopLevelAttributesXmlPaths.Count -gt 0) {
+    foreach ($path in $TopLevelAttributesXmlPaths) {
+        Assert-NotReferenceLikePackageInput -Path $path -Role "TopLevelAttributeXml"
+        $attributeDocs += (Assert-XmlWellFormed -Path $path -Role "TopLevelAttributeXml")
+    }
 }
 
 # O pré-gate Domain roda antes de remover qualquer envelope existente. -SkipGate
@@ -675,13 +683,6 @@ if ($sdtItemGuidChurnResult.Blocked) {
     }) -ExitCode 20
 }
 
-if (Test-Path -LiteralPath $OutputPath) {
-    if (-not $Force) {
-        throw "OutputPath ja existe: '$OutputPath'. Use -Force para sobrescrever."
-    }
-    Remove-Item -LiteralPath $OutputPath -Force
-}
-
 $templateDoc = Read-TemplatePackage -Path $TemplatePackagePath
 if ($templateDoc.DocumentElement.LocalName -ne "ExportFile") {
     throw "TemplatePackage nao tem raiz 'ExportFile': raiz encontrada '$($templateDoc.DocumentElement.LocalName)'."
@@ -727,13 +728,7 @@ if ($preWriteBlockingReasons.Count -gt 0) {
     }) -ExitCode 20
 }
 
-$attributeDocs = @()
-if ($TopLevelAttributesXmlPaths -and $TopLevelAttributesXmlPaths.Count -gt 0) {
-    foreach ($path in $TopLevelAttributesXmlPaths) {
-        Assert-NotReferenceLikePackageInput -Path $path -Role "TopLevelAttributeXml"
-        $attributeDocs += (Assert-XmlWellFormed -Path $path -Role "TopLevelAttributeXml")
-    }
-}
+# 2b - $attributeDocs já validados na etapa 1b, reutilizados aqui.
 
 # 3 - montagem do novo documento
 $outDoc = New-Object System.Xml.XmlDocument
@@ -793,6 +788,16 @@ if ($templateBlocks.ContainsKey("Dependencies")) {
 if ($templateBlocks.ContainsKey("ObjectsIdentityMapping")) {
     $imported = $outDoc.ImportNode($templateBlocks["ObjectsIdentityMapping"], $true)
     [void]$newRoot.AppendChild($imported)
+}
+
+# Remoção do envelope preexistente somente agora: toda validação e a
+# montagem em memória já passaram, então nenhuma falha anterior perde o
+# arquivo existente.
+if (Test-Path -LiteralPath $OutputPath) {
+    if (-not $Force) {
+        throw "OutputPath ja existe: '$OutputPath'. Use -Force para sobrescrever."
+    }
+    Remove-Item -LiteralPath $OutputPath -Force
 }
 
 # 4 - serializacao para arquivo

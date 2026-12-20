@@ -434,6 +434,28 @@ try {
     Assert-True ($sdtMalformedExitCode -ne 0) 'XML de objeto malformado deveria falhar o envelope.'
     Assert-True ((Get-Content -LiteralPath $sdtMalformedOutputPath -Raw) -eq 'SENTINEL-OLD-SDT-MALFORMED') 'Falha de boa formação nao deveria remover OutputPath preexistente.'
 
+    # Atributo top-level malformado tambem deve falhar antes de remover OutputPath preexistente.
+    $malformedAttributePath = Join-Path $tempRoot 'AtributoMalformado.xml'
+    Write-Utf8NoBomText -Path $malformedAttributePath -Content '<Attribute name="Quebrado"><Property>'
+    $malformedAttrOutputPath = Join-Path $outDir 'SdtEnvelope_00000000000000000000000000000000_20260604_11.import_file.xml'
+    Write-Utf8NoBomText -Path $malformedAttrOutputPath -Content 'SENTINEL-OLD-ATTR-MALFORMED'
+    $malformedAttrRaw = & pwsh -NoProfile -File $builderScript -ObjectXmlPaths $objectPath -TopLevelAttributesXmlPaths $malformedAttributePath -TemplatePackagePath $templatePath -OutputPath $malformedAttrOutputPath -AcervoPath $acervoDir -ModifiedObjectNames Cliente -SkipGate -Force 2>&1
+    $malformedAttrExitCode = $LASTEXITCODE
+    Assert-True ($malformedAttrExitCode -ne 0) 'Atributo top-level malformado deveria falhar o envelope.'
+    Assert-True ((Get-Content -LiteralPath $malformedAttrOutputPath -Raw) -eq 'SENTINEL-OLD-ATTR-MALFORMED') 'Falha de atributo malformado nao deveria remover OutputPath preexistente.'
+
+    # Template invalido/ausente deve falhar antes de remover OutputPath preexistente.
+    $invalidTemplateOutputPath = Join-Path $outDir 'SdtEnvelope_00000000000000000000000000000000_20260604_12.import_file.xml'
+    Write-Utf8NoBomText -Path $invalidTemplateOutputPath -Content 'SENTINEL-OLD-TEMPLATE'
+    $invalidTemplateRaw = & pwsh -NoProfile -File $builderScript -ObjectXmlPaths $objectPath -TemplatePackagePath (Join-Path $tempRoot 'template-inexistente.import_file.xml') -OutputPath $invalidTemplateOutputPath -AcervoPath $acervoDir -ModifiedObjectNames Cliente -SkipGate -Force 2>&1
+    $invalidTemplateExitCode = $LASTEXITCODE
+    Assert-True ($invalidTemplateExitCode -ne 0) 'Template invalido deveria falhar o envelope.'
+    Assert-True ((Get-Content -LiteralPath $invalidTemplateOutputPath -Raw) -eq 'SENTINEL-OLD-TEMPLATE') 'Falha de template nao deveria remover OutputPath preexistente.'
+
+    # O parametro novo deve ser o ultimo da assinatura (sem deslocar posicoes existentes).
+    $builderParameterNames = @((Get-Command $builderScript).ScriptBlock.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+    Assert-True ($builderParameterNames[-1] -eq 'ApprovedSdtItemGuidChurnPath') 'ApprovedSdtItemGuidChurnPath deveria ser o ultimo parametro do envelope.'
+
     Write-Output 'BUILD_GENEXUS_IMPORT_FILE_ENVELOPE_SELFTEST_OK'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {

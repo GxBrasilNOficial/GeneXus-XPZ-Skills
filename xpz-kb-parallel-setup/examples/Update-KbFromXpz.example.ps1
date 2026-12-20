@@ -109,11 +109,11 @@ param(
 
     [string[]]$ExpectedItems = @(),
 
-    [string]$ApprovedSdtItemGuidChurnPath,
-
     [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills",
 
-    [switch]$NoGitSummary
+    [switch]$NoGitSummary,
+
+    [string]$ApprovedSdtItemGuidChurnPath
 )
 
 Set-StrictMode -Version Latest

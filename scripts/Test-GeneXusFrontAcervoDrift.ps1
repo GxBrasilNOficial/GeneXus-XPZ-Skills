@@ -78,9 +78,9 @@ param(
 
     [string]$ApprovedDomainChangesPath,
 
-    [string]$ApprovedSdtItemGuidChurnPath = '',
+    [switch]$AsJson,
 
-    [switch]$AsJson
+    [string]$ApprovedSdtItemGuidChurnPath = ''
 )
 
 Set-StrictMode -Version Latest
