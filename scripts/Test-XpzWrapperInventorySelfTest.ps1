@@ -1023,8 +1023,6 @@ param([string]$InputPath)
         @{ Label = 'hashtable reatribuida'; Flag = $true; Body = "`$p = @{ StartWatcher = `$true; MonitorLogPath = 'm.log' }`n`$p = @{ InputPath = 'x' }`n& $importTarget @p" },
         @{ Label = 'log sem valor'; Flag = $true; Body = "& $importTarget -MonitorLogPath -StartWatcher" },
         @{ Label = 'motivo sem valor no fim'; Flag = $true; Body = "& $importTarget -AllowWithoutWatcher -WithoutWatcherReason" },
-        @{ Label = 'log por variavel nula'; Flag = $true; Body = "`$m = `$null`n& $importTarget -StartWatcher -MonitorLogPath `$m" },
-        @{ Label = 'variavel nula com ajuste condicional'; Flag = $false; Body = "`$m = `$null`nif (`$InputPath) { `$m = 'm.log' }`n& $importTarget -StartWatcher -MonitorLogPath `$m" },
         @{ Label = 'log por parametro'; Flag = $false; Body = "& $importTarget -StartWatcher -MonitorLogPath `$InputPath" },
         @{ Label = 'nulo substituido por valor'; Flag = $false; Body = "`$p = [ordered]@{ StartWatcher = `$true; MonitorLogPath = `$null }`n`$p.MonitorLogPath = 'm.log'`n& $importTarget @p" },
         @{ Label = 'chaves em if'; Flag = $false; Body = "`$p = @{ InputPath = 'x' }`nif (`$InputPath) { `$p.StartWatcher = `$true; `$p.MonitorLogPath = 'm.log' }`n& $importTarget @p" },

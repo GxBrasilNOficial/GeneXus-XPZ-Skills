@@ -805,6 +805,9 @@ try {
             $script:WatcherContext['withoutWatcherReason'] = $trimmedReason
             Add-WarningMessage -Message ('Importacao real autorizada sem watcher via -AllowWithoutWatcher. Motivo: {0}' -f $trimmedReason)
         }
+    } elseif ($null -eq (Resolve-GeneXusMsBuildMonitorLogPath -MonitorLogFilePath $MonitorLogPath)) {
+        $importWatcherBlockReason = ('-MonitorLogPath nao resolve para arquivo em disco ({0}); confira a unidade e o caminho.' -f $MonitorLogPath)
+        $importWatcherBlockSummary = '-MonitorLogPath nao resolve para um arquivo em disco. Informe um caminho valido para o log do watcher.'
     }
 
     if ($null -ne $importWatcherBlockReason) {

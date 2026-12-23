@@ -529,74 +529,48 @@ function Get-XpzEnclosingAst {
 
 function Test-XpzAstUnconditionalBefore {
     <#
-      True quando $EventAst executa sempre que $SiteAst e alcancado: esta antes no texto e o
-      bloco de instrucoes que o contem tambem contem $SiteAst (fora de if/laco/try/switch alheio).
-      Pressupoe os dois no mesmo ScriptBlock.
+      True quando $EventAst e instrucao propria, esta antes de $SiteAst no texto e o bloco que o
+      contem tambem contem $SiteAst (fora de if/laco/try/switch alheio e de expressao maior,
+      como `$a && (...)`). Pressupoe os dois no mesmo ScriptBlock.
     #>
     param([System.Management.Automation.Language.Ast]$EventAst, [System.Management.Automation.Language.Ast]$SiteAst)
 
     if ($EventAst.Extent.StartOffset -ge $SiteAst.Extent.StartOffset) { return $false }
-    $block = Get-XpzEnclosingAst -Ast $EventAst -Type @([System.Management.Automation.Language.StatementBlockAst], [System.Management.Automation.Language.NamedBlockAst])
-    return $null -ne $block -and
-        $block.Extent.StartOffset -le $SiteAst.Extent.StartOffset -and
-        $block.Extent.EndOffset -ge $SiteAst.Extent.EndOffset
+    $block = $EventAst.Parent
+    while ($block -is [System.Management.Automation.Language.CommandExpressionAst] -or $block -is [System.Management.Automation.Language.PipelineAst]) { $block = $block.Parent }
+    if ($block -isnot [System.Management.Automation.Language.StatementBlockAst] -and $block -isnot [System.Management.Automation.Language.NamedBlockAst]) { return $false }
+    return $block.Extent.StartOffset -le $SiteAst.Extent.StartOffset -and $block.Extent.EndOffset -ge $SiteAst.Extent.EndOffset
 }
 
-function Test-XpzArgumentAstDisabled {
+function Get-XpzArgumentState {
     <#
-      True quando o valor equivale a parametro ausente: $false, $null, texto vazio ou variavel
-      cuja ultima atribuicao antes de $SiteAst e, comprovadamente, um desses literais.
+      Estado de um valor de argumento: 'absent' ($false, $null ou texto vazio literais),
+      'present' ($true ou texto literal nao vazio) ou 'unknown' (qualquer outra expressao).
+      Variavel comum e sempre 'unknown': nao ha rastreamento de variavel solta.
     #>
-    param(
-        [System.Management.Automation.Language.Ast]$ValueAst,
-        [System.Management.Automation.Language.Ast]$RootAst,
-        [System.Management.Automation.Language.Ast]$SiteAst
-    )
+    param([System.Management.Automation.Language.Ast]$ValueAst)
 
     $node = $ValueAst
     if ($node -is [System.Management.Automation.Language.PipelineAst] -and @($node.PipelineElements).Count -eq 1) { $node = $node.PipelineElements[0] }
     if ($node -is [System.Management.Automation.Language.CommandExpressionAst]) { $node = $node.Expression }
     if ($node -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
-        return [string]::IsNullOrWhiteSpace([string]$node.Value)
+        if ([string]::IsNullOrWhiteSpace([string]$node.Value)) { return 'absent' }
+        return 'present'
     }
-    if ($node -isnot [System.Management.Automation.Language.VariableExpressionAst]) { return $false }
-    if ($node.VariablePath.UserPath -in @('false', 'null')) { return $true }
-    if ($null -eq $RootAst -or $null -eq $SiteAst) { return $false }
-
-    # Toda escrita possivel na variavel precisa ser atribuicao simples no mesmo ScriptBlock.
-    $varName = $node.VariablePath.UserPath
-    $scope = Get-XpzEnclosingAst -Ast $SiteAst -Type @([System.Management.Automation.Language.ScriptBlockAst])
-    $last = $null
-    foreach ($use in @($RootAst.FindAll({
-                    param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] -and $n.VariablePath.UserPath -ieq $varName
-                }, $true))) {
-        $parent = $use.Parent
-        if ($parent -is [System.Management.Automation.Language.ParameterAst]) { continue }
-        if ($parent -is [System.Management.Automation.Language.ForEachStatementAst] -and $parent.Variable -eq $use) { return $false }
-        if ($parent -is [System.Management.Automation.Language.ConvertExpressionAst]) {
-            if ($parent.Type.TypeName.Name -ieq 'ref') { return $false }
-            $parent = $parent.Parent
-        }
-        if ($parent -is [System.Management.Automation.Language.ArrayLiteralAst]) { $parent = $parent.Parent }
-        if ($parent -isnot [System.Management.Automation.Language.AssignmentStatementAst]) { continue }
-        if ($parent.Left.Extent.StartOffset -gt $use.Extent.StartOffset -or $parent.Left.Extent.EndOffset -lt $use.Extent.EndOffset) { continue }
-        if ((Get-XpzEnclosingAst -Ast $use -Type @([System.Management.Automation.Language.ScriptBlockAst])) -ne $scope) { return $false }
-        if ($parent.Extent.StartOffset -lt $SiteAst.Extent.StartOffset) { $last = $parent }
+    if ($node -is [System.Management.Automation.Language.VariableExpressionAst]) {
+        if ($node.VariablePath.UserPath -in @('false', 'null')) { return 'absent' }
+        if ($node.VariablePath.UserPath -ieq 'true') { return 'present' }
     }
-    if ($null -eq $last -or $last.Operator -ne [System.Management.Automation.Language.TokenKind]::Equals) { return $false }
-    if ($last.Left -is [System.Management.Automation.Language.ArrayLiteralAst]) { return $false }
-    if (-not (Test-XpzAstUnconditionalBefore -EventAst $last -SiteAst $SiteAst)) { return $false }
-    # Sem RootAst/SiteAst: so literal conta, sem seguir cadeia de variaveis.
-    return Test-XpzArgumentAstDisabled -ValueAst $last.Right
+    return 'unknown'
 }
 
-function Get-XpzSplatArgument {
+function Get-XpzSplatState {
     <#
-      Estado de uma hashtable de splat no ponto da chamada $SiteAst: aplica, em ordem, as
-      escritas anteriores a ela. Names traz as chaves que podem estar ativas; ausencia so e
-      afirmada quando provada. Escrita condicional pode ativar uma chave, nunca desativar.
-      Traceable=$false quando ha uso anterior nao reconhecido (parametro, copia, repasse a
-      comando, .Remove/.Clear, chave dinamica) ou uso da variavel em outro ScriptBlock.
+      Estado das chaves de uma hashtable de splat no ponto da chamada $SiteAst: aplica, em
+      ordem, as escritas anteriores a ela. Devolve um dicionario chave -> present/absent/unknown
+      (chave fora dele = ausente), ou $null quando a variavel nao e rastreavel: parametro,
+      copia, repasse a comando, .Remove/.Clear, chave dinamica, uso em outro ScriptBlock, ou
+      dot-source, Invoke-Expression e comando que cite o nome dela antes da chamada.
     #>
     param(
         [string]$SplatVarName,
@@ -604,18 +578,21 @@ function Get-XpzSplatArgument {
         [System.Management.Automation.Language.Ast]$SiteAst
     )
 
-    $untraceable = [pscustomobject]@{ Traceable = $false; Names = @() }
-    $scope = Get-XpzEnclosingAst -Ast $SiteAst -Type @([System.Management.Automation.Language.ScriptBlockAst])
-    $state = [System.Collections.Generic.Dictionary[string, bool]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $initialized = $false
+    $scopePrefix = '^(?i)(script|global|local|private):'
+    $plainName = $SplatVarName -replace $scopePrefix, ''
+    $scriptBlockType = @([System.Management.Automation.Language.ScriptBlockAst])
+    $scope = Get-XpzEnclosingAst -Ast $SiteAst -Type $scriptBlockType
+    $siteStart = $SiteAst.Extent.StartOffset
+    $state = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $initializedAt = -1
 
     $uses = @($RootAst.FindAll({
-                param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] -and $n.VariablePath.UserPath -ieq $SplatVarName
+                param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                ($n.VariablePath.UserPath -replace $scopePrefix, '') -ieq $plainName
             }, $true) | Sort-Object { $_.Extent.StartOffset })
     foreach ($use in $uses) {
-        if ((Get-XpzEnclosingAst -Ast $use -Type @([System.Management.Automation.Language.ScriptBlockAst])) -ne $scope) { return $untraceable }
-        if ($use.Extent.StartOffset -ge $SiteAst.Extent.StartOffset) { continue }
-        if ($use.Splatted) { continue }
+        if ((Get-XpzEnclosingAst -Ast $use -Type $scriptBlockType) -ne $scope) { return $null }
+        if ($use.Extent.StartOffset -ge $siteStart -or $use.Splatted) { continue }
 
         $target = $use
         if ($target.Parent -is [System.Management.Automation.Language.ConvertExpressionAst] -and
@@ -623,21 +600,21 @@ function Get-XpzSplatArgument {
             $target.Parent.Parent.Left -eq $target.Parent) { $target = $target.Parent }
         $parent = $target.Parent
 
-        # Pares (chave, valor) escritos por este uso.
+        # Pares (chave, valor) escritos por este uso; $compound = operador que nao substitui (+=, ??=).
         $writes = [System.Collections.Generic.List[object]]::new()
-        $statement = $null
+        $compound = $false
         if ($parent -is [System.Management.Automation.Language.AssignmentStatementAst] -and $parent.Left -eq $target) {
             $statement = $parent
             $right = $parent.Right
             if ($right -is [System.Management.Automation.Language.CommandExpressionAst]) { $right = $right.Expression }
             if ($right -is [System.Management.Automation.Language.ConvertExpressionAst]) { $right = $right.Child }
-            if ($right -isnot [System.Management.Automation.Language.HashtableAst]) { return $untraceable }
+            if ($right -isnot [System.Management.Automation.Language.HashtableAst]) { return $null }
             if ($parent.Operator -eq [System.Management.Automation.Language.TokenKind]::Equals) {
-                if (-not (Test-XpzAstUnconditionalBefore -EventAst $statement -SiteAst $SiteAst)) { return $untraceable }
+                if (-not (Test-XpzAstUnconditionalBefore -EventAst $statement -SiteAst $SiteAst)) { return $null }
                 $state.Clear()
-                $initialized = $true
+                $initializedAt = $statement.Extent.StartOffset
             } elseif ($parent.Operator -ne [System.Management.Automation.Language.TokenKind]::PlusEquals) {
-                return $untraceable
+                return $null
             }
             foreach ($pair in $right.KeyValuePairs) { $writes.Add(@($pair.Item1, $pair.Item2)) }
         } elseif ($parent -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and $parent.Expression -eq $use) {
@@ -645,51 +622,68 @@ function Get-XpzSplatArgument {
             $member = if ($parent.Member -is [System.Management.Automation.Language.StringConstantExpressionAst]) { [string]$parent.Member.Value } else { '' }
             if ($member -in @('ContainsKey', 'Contains')) { continue }
             $argList = @($parent.Arguments)
-            if ($member -ine 'Add' -or $argList.Count -ne 2) { return $untraceable }
+            if ($member -ine 'Add' -or $argList.Count -ne 2) { return $null }
             $writes.Add(@($argList[0], $argList[1]))
         } elseif (($parent -is [System.Management.Automation.Language.MemberExpressionAst] -and $parent.Expression -eq $use) -or
             ($parent -is [System.Management.Automation.Language.IndexExpressionAst] -and $parent.Target -eq $use)) {
             # Leitura de membro/indice nao altera o estado.
             if ($parent.Parent -isnot [System.Management.Automation.Language.AssignmentStatementAst] -or $parent.Parent.Left -ne $parent) { continue }
             $statement = $parent.Parent
+            $compound = $statement.Operator -ne [System.Management.Automation.Language.TokenKind]::Equals
             $keyAst = if ($parent -is [System.Management.Automation.Language.MemberExpressionAst]) { $parent.Member } else { $parent.Index }
             $writes.Add(@($keyAst, $statement.Right))
         } else {
-            return $untraceable
+            return $null
         }
 
         $unconditional = Test-XpzAstUnconditionalBefore -EventAst $statement -SiteAst $SiteAst
         foreach ($write in $writes) {
-            if ($write[0] -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { return $untraceable }
+            if ($write[0] -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { return $null }
             $key = [string]$write[0].Value
-            if (-not (Test-XpzArgumentAstDisabled -ValueAst $write[1] -RootAst $RootAst -SiteAst $statement)) {
-                $state[$key] = $true
-            } elseif ($unconditional) {
-                $state[$key] = $false
+            $newState = Get-XpzArgumentState -ValueAst $write[1]
+            $oldState = if ($state.ContainsKey($key)) { $state[$key] } else { 'absent' }
+            if ($compound) {
+                if ($newState -ne 'absent') { $state[$key] = 'unknown' }
+            } elseif ($unconditional -or $newState -eq $oldState) {
+                $state[$key] = $newState
+            } else {
+                $state[$key] = 'unknown'
             }
         }
     }
-    if (-not $initialized) { return $untraceable }
+    if ($initializedAt -lt 0) { return $null }
 
-    $names = @($state.Keys | Where-Object { $state[$_] })
-    return [pscustomobject]@{ Traceable = $true; Names = $names }
+    # Comandos que podem trocar a variavel sem escreve-la como expressao.
+    foreach ($command in @($RootAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))) {
+        if ($command.Extent.StartOffset -le $initializedAt -or $command.Extent.StartOffset -ge $siteStart) { continue }
+        if ($command.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Dot) { return $null }
+        if ([string]$command.GetCommandName() -in @('Invoke-Expression', 'iex')) { return $null }
+        foreach ($element in $command.CommandElements) {
+            $text = if ($element -is [System.Management.Automation.Language.CommandParameterAst]) { $element.Argument } else { $element }
+            if ($text -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+                (([string]$text.Value).TrimStart('+') -replace $scopePrefix, '') -ieq $plainName) { return $null }
+        }
+    }
+    return , $state
 }
 
 function Test-XpzImportRealWithoutWatcher {
     <#
-      True quando o AST comprova ao menos uma chamada direta a Invoke-GeneXusXpzImport.ps1
-      (`& alvo`, `. alvo`, caminho literal ou `pwsh -File alvo`) sem par completo:
-      StartWatcher + MonitorLogPath, ou AllowWithoutWatcher + WithoutWatcherReason.
-      StartWatcher tem precedencia sobre o escape, como no motor.
-      Considera as escritas anteriores a chamada, valendo a ultima, e trata como ausente o
-      parametro sem valor ou com valor comprovadamente nulo, falso ou vazio.
-      Conservador: alvo ou splat nao rastreavel nao e acusado. Nao avalia alcancabilidade nem
-      valores dinamicos; o gate do motor (exit 46) continua sendo a autoridade em runtime.
+      True quando ao menos uma chamada direta a Invoke-GeneXusXpzImport.ps1 (`& alvo`, `. alvo`,
+      caminho literal ou `pwsh -File alvo`) comprovadamente nao pode ter par completo:
+      StartWatcher + MonitorLogPath, ou AllowWithoutWatcher + WithoutWatcherReason (este so se
+      StartWatcher nao estiver certamente ligado, pois ele tem precedencia no motor).
+
+      Politica: aviso antecipado, sem falso positivo. Cada parametro fica presente, ausente ou
+      desconhecido, e desconhecido nunca acusa. Chamada incompleta que escape em construcao
+      dinamica e limite aceito; o gate do motor (exit 46) e a autoridade em runtime. Nao
+      acrescentar aqui rastreamento de variavel solta nem outra analise de fluxo.
     #>
     param([Parameter(Mandatory)][string]$WrapperPath)
 
     $engineLeaf = 'Invoke-GeneXusXpzImport.ps1'
     $watchedNames = @('StartWatcher', 'MonitorLogPath', 'AllowWithoutWatcher', 'WithoutWatcherReason')
+    $ignoreCase = [System.StringComparison]::OrdinalIgnoreCase
     $parseErrors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($WrapperPath, [ref]$null, [ref]$parseErrors)
     if ($null -eq $ast) { return $false }
@@ -697,11 +691,11 @@ function Test-XpzImportRealWithoutWatcher {
     foreach ($site in @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))) {
         $elements = @($site.CommandElements)
         $targetIndex = -1
-        $commandName = [string]$site.GetCommandName()
-        if ($commandName -imatch '(^|[\\/])(pwsh|powershell)(\.exe)?$') {
+        $isPwshFile = $false
+        if ([string]$site.GetCommandName() -imatch '(^|[\\/])(pwsh|powershell)(\.exe)?$') {
             for ($i = 1; $i -lt $elements.Count - 1; $i++) {
                 if ($elements[$i] -is [System.Management.Automation.Language.CommandParameterAst] -and
-                    $elements[$i].ParameterName -in @('File', 'f')) { $targetIndex = $i + 1; break }
+                    $elements[$i].ParameterName -in @('File', 'f')) { $targetIndex = $i + 1; $isPwshFile = $true; break }
             }
         } elseif ($elements.Count -gt 0) {
             $targetIndex = 0
@@ -709,46 +703,53 @@ function Test-XpzImportRealWithoutWatcher {
         if ($targetIndex -lt 0) { continue }
         if ((Get-XpzScriptPathLeaf -TargetAst $elements[$targetIndex] -RootAst $ast) -ine $engineLeaf) { continue }
 
-        $present = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $callState = @{}
+        foreach ($name in $watchedNames) { $callState[$name] = 'absent' }
         $traceable = $true
         for ($i = $targetIndex + 1; $i -lt $elements.Count; $i++) {
             $element = $elements[$i]
-            $candidates = @()
+            $given = [System.Collections.Generic.List[object]]::new()
             if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
+                $parameterName = [string]$element.ParameterName
                 $valueAst = $element.Argument
-                $next = if ($i + 1 -lt $elements.Count) { $elements[$i + 1] } else { $null }
-                # So parametro com valor consome o proximo elemento; switch usa apenas -Nome:valor.
-                $takesValue = 'MonitorLogPath'.StartsWith($element.ParameterName, [System.StringComparison]::OrdinalIgnoreCase) -or
-                    'WithoutWatcherReason'.StartsWith($element.ParameterName, [System.StringComparison]::OrdinalIgnoreCase)
-                if ($null -eq $valueAst -and $takesValue) {
-                    # Sem valor na linha: falha de binding em runtime, equivale a ausente.
-                    if ($null -eq $next -or $next -is [System.Management.Automation.Language.CommandParameterAst] -or
-                        ($next -is [System.Management.Automation.Language.VariableExpressionAst] -and $next.Splatted)) { continue }
-                    $valueAst = $next
+                if ($null -eq $valueAst -and $i + 1 -lt $elements.Count) {
+                    $next = $elements[$i + 1]
+                    $nextIsValue = $next -isnot [System.Management.Automation.Language.CommandParameterAst] -and
+                        -not ($next -is [System.Management.Automation.Language.VariableExpressionAst] -and $next.Splatted)
+                    # Switch so recebe valor por -Nome:valor; os demais consomem o proximo elemento.
+                    if ($nextIsValue -and -not 'StartWatcher'.StartsWith($parameterName, $ignoreCase) -and
+                        -not 'AllowWithoutWatcher'.StartsWith($parameterName, $ignoreCase)) {
+                        $valueAst = $next
+                        $i++
+                    }
                 }
-                if ($null -eq $valueAst -or -not (Test-XpzArgumentAstDisabled -ValueAst $valueAst -RootAst $ast -SiteAst $site)) {
-                    $candidates = @($element.ParameterName)
-                }
+                $takesValue = 'MonitorLogPath'.StartsWith($parameterName, $ignoreCase) -or 'WithoutWatcherReason'.StartsWith($parameterName, $ignoreCase)
+                # Parametro de valor sem valor na linha falha no binding: equivale a ausente.
+                $newState = if ($null -ne $valueAst) { Get-XpzArgumentState -ValueAst $valueAst } elseif ($takesValue) { 'absent' } else { 'present' }
+                $given.Add(@($parameterName, $newState))
             } elseif ($element -is [System.Management.Automation.Language.VariableExpressionAst] -and $element.Splatted) {
-                $splat = Get-XpzSplatArgument -SplatVarName $element.VariablePath.UserPath -RootAst $ast -SiteAst $site
-                if (-not $splat.Traceable) { $traceable = $false; break }
-                $candidates = @($splat.Names)
+                $splatState = Get-XpzSplatState -SplatVarName $element.VariablePath.UserPath -RootAst $ast -SiteAst $site
+                if ($null -eq $splatState) { $traceable = $false; break }
+                foreach ($key in $splatState.Keys) { $given.Add(@($key, $splatState[$key])) }
+            } elseif ($isPwshFile -and
+                ($element -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -or ([string]$element.Value).StartsWith('-'))) {
+                # Processo externo: lista, variavel ou texto '-Nome' solto pode trazer parametros.
+                $traceable = $false
+                break
             }
-            foreach ($candidate in $candidates) {
+            foreach ($item in $given) {
                 foreach ($name in $watchedNames) {
                     # O binder aceita prefixo nao ambiguo.
-                    if ($name.StartsWith([string]$candidate, [System.StringComparison]::OrdinalIgnoreCase)) { [void]$present.Add($name) }
+                    if ($item[1] -ne 'absent' -and $name.StartsWith([string]$item[0], $ignoreCase)) { $callState[$name] = $item[1] }
                 }
             }
         }
         if (-not $traceable) { continue }
 
-        if ($present.Contains('StartWatcher')) {
-            $complete = $present.Contains('MonitorLogPath')
-        } else {
-            $complete = $present.Contains('AllowWithoutWatcher') -and $present.Contains('WithoutWatcherReason')
-        }
-        if (-not $complete) { return $true }
+        $watcherPairPossible = $callState['StartWatcher'] -ne 'absent' -and $callState['MonitorLogPath'] -ne 'absent'
+        $escapePairPossible = $callState['StartWatcher'] -ne 'present' -and
+            $callState['AllowWithoutWatcher'] -ne 'absent' -and $callState['WithoutWatcherReason'] -ne 'absent'
+        if (-not $watcherPairPossible -and -not $escapePairPossible) { return $true }
     }
     return $false
 }

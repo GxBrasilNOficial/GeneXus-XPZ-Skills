@@ -517,6 +517,15 @@ try {
     $childBlockDiag = ((@($childBlockOut) -join [Environment]::NewLine) | ConvertFrom-Json -Depth 20)
     Assert-True ($childBlockExit -eq 46 -and $childBlockDiag.stage -eq 'import-then-build' -and $childBlockDiag.causeId -eq 'import-real-sem-watcher' -and $childBlockDiag.importJson.causeId -eq 'import-real-sem-watcher') ("Bloqueio do import filho deveria repetir causeId no topo; recebeu {0}/{1}" -f $childBlockExit, $childBlockDiag.stage)
 
+    # Log do monitor que nao resolve para arquivo em disco: 46 com causeId, sem abrir watcher.
+    $usedDrives = @((Get-PSDrive).Name)
+    $freeDrive = @([char[]]'QRSTUVWXYZ' | ForEach-Object { [string]$_ } | Where-Object { $_ -notin $usedDrives })[0]
+    foreach ($badMonitor in @("${freeDrive}:\x\monitor.log", 'HKCU:\monitor.log')) {
+        $badRun = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot ('monitor-unresolved-' + $badMonitor.Substring(0, 1))) `
+            -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ StartWatcher = $true; MonitorLogPath = $badMonitor }
+        Assert-True ($badRun.ExitCode -eq 46 -and $badRun.Diagnostic.causeId -eq 'import-real-sem-watcher' -and -not $badRun.Diagnostic.watcherContext.watcherLaunched) ("MonitorLogPath '$badMonitor' deveria dar 46/import-real-sem-watcher sem abrir watcher; recebeu {0}/{1}" -f $badRun.ExitCode, $badRun.Diagnostic.summary)
+    }
+
     # Teste 7: a funcao real Invoke-RoundtripChildScript nao deve esperar processo neto vivo.
     # A funcao e extraida do integrador por AST; a prova e o neto ainda vivo apos o retorno.
     $integratorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Invoke-GeneXusXpzImportThenBuild.ps1'), [ref]$null, [ref]$null)

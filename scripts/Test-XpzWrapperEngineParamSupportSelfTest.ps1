@@ -22,6 +22,8 @@
   da deduplicacao de engine-unavailable, molde real, forma parcial de cobertura, variavel de match
   alternativa, variavel divergente no fallback, comentario puro, fallback comentado, extracao do
   aviso e verificacao do contrato no motor real do repositorio.
+  Inclui a matriz W* de Test-XpzImportRealWithoutWatcher (import_real_without_watcher): acusa so
+  quando nenhum par de watcher/escape e possivel; valor desconhecido nunca acusa.
   Sentinela final: XPZ_WRAPPER_ENGINE_PARAM_SELFTEST_OK.
 #>
 
@@ -766,6 +768,50 @@ $gateStatus = 'OK'
 if ($m.Success -and $m.Groups['value'].Value -in @('complete-in-model', 'partial', 'invalid')) { } else { $gateStatus = 'PENDENTE' }
 '@
     Assert-Consumer (Get-XpzWritabilityConsumerFinding -WrapperPath $f -EnginesRoot $synthEngines) 'unclassified' 'engine-diagnostic' 'writability_consumer_contract_unclassified' $true 'H52 extracao do aviso'
+
+    # W1.. matriz de import_real_without_watcher: (acusa, rotulo, corpo). $t = motor de import.
+    $importCases = @(
+        , @($true, 'sem nenhum par', '& $t -InputPath ''x''')
+        , @($true, 'StartWatcher literal com escape e sem log', '& $t -StartWatcher -AllowWithoutWatcher -WithoutWatcherReason ''r''')
+        , @($true, 'StartWatcher:$true com escape e sem log', '& $t -StartWatcher:$true -AllowWithoutWatcher -WithoutWatcherReason ''r''')
+        , @($true, 'switch dinamico sem log nem escape', '& $t -StartWatcher:$w')
+        , @($true, 'chave atribuida apos a chamada', '$p = @{ StartWatcher = $true }; & $t @p; $p.MonitorLogPath = ''m''')
+        , @($true, 'chave sobrescrita por nulo', '$p = @{ StartWatcher = $true; MonitorLogPath = ''m'' }; $p.MonitorLogPath = $null; & $t @p')
+        , @($true, 'log sem valor', '& $t -MonitorLogPath -StartWatcher')
+        , @($true, 'primeira volta do laco', '$p = @{ InputPath = ''x'' }; foreach ($i in 1..2) { & $t @p; $p.StartWatcher = $true; $p.MonitorLogPath = ''m'' }')
+        , @($false, '+= null preserva', '$p = @{ StartWatcher = $true; MonitorLogPath = ''m'' }; $p.MonitorLogPath += $null; & $t @p')
+        , @($false, '+= vazio por indice preserva', '$p = @{ StartWatcher = $true; MonitorLogPath = ''m'' }; $p[''MonitorLogPath''] += ''''; & $t @p')
+        , @($false, '??= null preserva', '$p = @{ StartWatcher = $true; MonitorLogPath = ''m'' }; $p.MonitorLogPath ??= $null; & $t @p')
+        , @($true, '+= null sobre ausente continua ausente', '$p = @{ StartWatcher = $true }; $p.MonitorLogPath += $null; & $t @p')
+        , @($false, '+= em variavel', '$m = ''m''; $m += $null; & $t -StartWatcher -MonitorLogPath $m')
+        , @($false, 'switch por funcao com escape', 'function F { $false }; & $t -StartWatcher:(F) -AllowWithoutWatcher -WithoutWatcherReason ''r''')
+        , @($false, 'switch por variavel com escape', '& $t -StartWatcher:$w -AllowWithoutWatcher -WithoutWatcherReason ''r''')
+        , @($false, 'switch numerico com escape', '& $t -StartWatcher:0 -AllowWithoutWatcher -WithoutWatcherReason ''r''')
+        , @($false, 'switch dinamico em splat com escape', '$p = @{ StartWatcher = (F); AllowWithoutWatcher = $true; WithoutWatcherReason = ''r'' }; & $t @p')
+        , @($false, 'StartWatcher condicional com escape', '$p = @{ AllowWithoutWatcher = $true; WithoutWatcherReason = ''r'' }; if ($w) { $p.StartWatcher = $true; $p.MonitorLogPath = ''m'' }; & $t @p')
+        , @($false, 'desligamento condicional', '$p = @{ StartWatcher = $true; AllowWithoutWatcher = $true; WithoutWatcherReason = ''r'' }; if ($w) { $p.StartWatcher = $false }; & $t @p')
+        , @($false, 'variavel solta nula nao e rastreada', '$m = $null; & $t -StartWatcher -MonitorLogPath $m')
+        , @($false, 'Set-Variable', '$m = $null; Set-Variable m ''x''; & $t -StartWatcher -MonitorLogPath $m')
+        , @($false, 'OutVariable', '$m = $null; Get-X -OutVariable m; & $t -StartWatcher -MonitorLogPath $m')
+        , @($false, 'escrita com escopo em funcao', '$p = @{ InputPath = ''x'' }; function G { $script:p.StartWatcher = $true }; G; & $t @p')
+        , @($false, 'splat trocado por Set-Variable', '$p = @{ InputPath = ''x'' }; Set-Variable -Name p -Value $q; & $t @p')
+        , @($false, 'splat trocado por dot-source', '$p = @{ InputPath = ''x'' }; . ./cfg.ps1; & $t @p')
+        , @($false, 'dois splats', '$p = @{ InputPath = ''x'' }; $q = @{ StartWatcher = $true; MonitorLogPath = ''m'' }; & $t @p @q')
+        , @($false, 'splat de lista', '$a = @(''-StartWatcher'', ''-MonitorLogPath'', ''m''); & $t @a')
+        , @($false, 'pwsh -File com lista', '$a = @(''-StartWatcher'', ''-MonitorLogPath'', ''m''); pwsh -File $t $a')
+        , @($false, 'pwsh -File com texto', 'pwsh -File $t ''-StartWatcher'' ''-MonitorLogPath'' ''m''')
+        , @($true, 'pwsh -File sem watcher', 'pwsh -NoProfile -File $t -InputPath ''x''')
+        , @($false, 'nomes abreviados', '& $t -StartW -MonitorL ''m''')
+        , @($false, 'Remove condicional', '$p = @{ StartWatcher = $true; MonitorLogPath = ''m'' }; if ($w) { $p.Remove(''StartWatcher'') }; & $t @p')
+        , @($false, 'ternario', '& $t -StartWatcher -MonitorLogPath ($w ? ''a'' : ''b'')')
+        , @($false, 'chaves em try', '$p = @{ InputPath = ''x'' }; try { $p.StartWatcher = $true; $p.MonitorLogPath = ''m'' } catch { }; & $t @p')
+        , @($false, 'nulo em expressao condicional', '$p = @{ StartWatcher = $true; MonitorLogPath = ''m'' }; $w && ($p.MonitorLogPath = $null); & $t @p')
+    )
+    foreach ($importCase in $importCases) {
+        $f = New-Fixture $wrapDir 'w-import.ps1' ("`$t = Join-Path `$SharedSkillsRoot 'scripts/Invoke-GeneXusXpzImport.ps1'`n" + $importCase[2])
+        $flagged = Test-XpzImportRealWithoutWatcher -WrapperPath $f
+        if ($flagged -ne $importCase[0]) { throw "ASSERT_FAILED: import sem watcher ($($importCase[1])): esperado=$($importCase[0]) obtido=$flagged" }
+    }
 
     Write-Output 'XPZ_WRAPPER_ENGINE_PARAM_SELFTEST_OK'
 } finally {

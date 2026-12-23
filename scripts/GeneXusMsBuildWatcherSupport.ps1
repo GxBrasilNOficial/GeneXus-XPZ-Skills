@@ -225,12 +225,28 @@ function Get-GeneXusMsBuildTimingSection {
     }
 }
 
+function Resolve-GeneXusMsBuildMonitorLogPath {
+    # Caminho absoluto em disco do log do monitor, relativo ao local do PowerShell, ou $null
+    # quando nao resolve (unidade inexistente, provedor que nao e de arquivos, texto invalido).
+    param([string]$MonitorLogFilePath)
+
+    $provider = $null
+    $drive = $null
+    try {
+        $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($MonitorLogFilePath, [ref]$provider, [ref]$drive)
+    } catch {
+        return $null
+    }
+    if ($null -eq $provider -or $provider.Name -ne 'FileSystem') { return $null }
+    return $fullPath
+}
+
 function Get-GeneXusMsBuildMonitorLogLength {
     # Tamanho atual do log do monitor (0 se nao existir). O watcher grava em modo append;
     # medir antes de abri-lo separa o cabecalho desta execucao dos anteriores.
     param([string]$MonitorLogFilePath)
 
-    $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($MonitorLogFilePath)
+    $fullPath = Resolve-GeneXusMsBuildMonitorLogPath -MonitorLogFilePath $MonitorLogFilePath
     if (-not [System.IO.File]::Exists($fullPath)) { return [long]0 }
     return [long][System.IO.FileInfo]::new($fullPath).Length
 }
@@ -250,7 +266,11 @@ function Wait-GeneXusMsBuildWatcherReady {
     $WatcherContext['watcherReady'] = $false
     if (-not [bool]$WatcherContext['watcherLaunched']) { return $false }
 
-    $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($MonitorLogFilePath)
+    $fullPath = Resolve-GeneXusMsBuildMonitorLogPath -MonitorLogFilePath $MonitorLogFilePath
+    if ($null -eq $fullPath) {
+        $WatcherContext['watcherLaunchError'] = 'caminho do log do monitor nao resolve para arquivo em disco: {0}' -f $MonitorLogFilePath
+        return $false
+    }
     $headerPattern = 'ProcessId\s+: {0}\b' -f $PID
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     while ($true) {
