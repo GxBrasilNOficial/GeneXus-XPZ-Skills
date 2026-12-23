@@ -4120,3 +4120,25 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
 - **Importância** — baixa. O registro de skills funciona sem isso; a lacuna é só na checagem de instruções globais.
 - **Maturidade** — ideia. Dados coletados em 2026-12-03: o changelog do Copilot CLI 1.0.80 cita `AGENTS.md` entre as instruções que expande; existe `~/.copilot/AGENTS.md` neste computador, que só aponta para `~/.codex/AGENTS.md`. Grok: nenhum local de instruções globais verificado no repositório nem em `~/.grok`.
 - **Direção.** Copilot: incluir `~/.copilot/AGENTS.md` no contrato de `Test-XpzGlobalInstructions.ps1` e no passo 9 da `xpz-skills-setup`, com regra para a nota que aponta para o Codex. Grok: abrir somente quando houver caminho de instruções confirmado pela documentação oficial. Até lá, o passo 9 declara Grok e Copilot fora da checagem.
+
+## Avaliar viabilidade de `Invoke-GeneXusDbImpact.ps1` e `Invoke-GeneXusDbReorg.ps1` — 2026-12-23
+
+- **Importância** — baixa a média (melhoria operacional opcional; hoje mudanças com reorg seguem pela IDE quando se deseja revisar o SQL antes de aplicar).
+- **Maturidade** — ideia (já especificados como `a implementar` em `xpz-msbuild-build/SKILL.md`, linhas 772–819, sem nenhum `.ps1` em `scripts/` até o momento; não constam em `998-ideias-descartadas-e-porque.md`).
+- **Contexto.** Quando uma alteração exige reorg, o `BuildAll` headless ou para antes da reorg (sem expor o SQL) ou já executa tudo com `-AllowReorg`. Os dois scripts permitiriam gerar/revisar o script de impacto (`ImpactDatabaseOnly`) e aplicar a reorg (`ReorganizeOnly`) sem abrir a IDE.
+- **Ordem e cautelas para eventual estudo de viabilidade.**
+  - Primeiro `Invoke-GeneXusDbImpact.ps1` validado empiricamente em KB controlada; só depois `Invoke-GeneXusDbReorg.ps1` (com confirmação interativa obrigatória).
+  - Não emitir `FromModel`/`Model` sem teste controlado (propriedades vistas por reflexão, sem semântica validada empiricamente).
+  - Não confundir com `CheckAndInstallDatabase` (descartada no `998`: ausente no assembly local) nem com `WriteDatabaseSchema` (já registrada neste `999`).
+- **Prioridade.** Nenhuma urgência; discutir viabilidade quando houver frente dedicada a `xpz-msbuild-build`.
+
+## Utilitários genéricos de consulta e auditoria de dados em bancos locais (PostgreSQL / MSSQL) — 2026-12-23
+
+- **Importância** — baixa (conveniência para evitar reescrever scripts temporários antes de mudanças de `Domain`/`Attribute`).
+- **Maturidade** — ideia (não consta em `998-ideias-descartadas-e-porque.md`; relacionada à entrada existente «Dados vazios GeneXus no PostgreSQL — repensar antes de implementar»).
+- **Contexto.** Durante alterações de `Domain`/`Attribute`, agentes às vezes criam scripts temporários em Python/PowerShell para: (a) auditar colunas antes de mudar tipo/tamanho (`MAX(ABS(...))`, contagem de `NULL` vs valor vazio/sentinela); e (b) extrair conteúdo binário/texto armazenado no PostgreSQL sem truncamento (ex.: `encode(..., 'hex')` com conferência `md5`, evitando quebras de linha de `base64`).
+- **Fronteira de escopo a discutir.**
+  - Consultas amarradas a tabelas ou regras de negócio específicas de uma KB (ex.: varrer tags fiscais ou extrair XMLs de uma tabela própria) devem permanecer na pasta paralela da KB, não neste repositório público.
+  - O que pode valer avaliar aqui no futuro é apenas a parte genérica (auditoria agnóstica de coluna em PG/MSSQL e/ou nota operacional sanitizada sobre extração segura sem truncamento).
+- **Decisões em aberto antes de qualquer implementação.** Onde documentar/hospedar (doc vs script novo), gestão segura de credenciais (sem senha em repositório ou CLI) e validação em PostgreSQL e MSSQL.
+- **Prioridade.** Nenhuma urgência; discutir viabilidade em algum momento.
