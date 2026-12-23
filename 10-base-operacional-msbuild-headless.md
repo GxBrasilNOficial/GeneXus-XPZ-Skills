@@ -762,7 +762,7 @@ Parâmetros transversais esperados:
 - `-LogPath`
 - `-VerboseLog`
 - `-StartWatcher` (quando suportado pelo wrapper, dispara `Watch-GeneXusMsBuildLog.ps1` antes do MSBuild; requer `-MonitorLogPath`; ausência de `-MonitorLogPath` bloqueia cedo por política com exit 46 e `causeId: 'watcher-sem-monitor-log'`. Exclusivamente em `Invoke-GeneXusXpzImport.ps1`, omitir `-StartWatcher`/`-MonitorLogPath` ou passar `-MonitorLogPath` apontando para diretório existente, ou que não resolve para arquivo em disco (ex.: unidade inexistente), também bloqueia cedo com exit 46 e `causeId: 'import-real-sem-watcher'`, salvo escape auditável `-AllowWithoutWatcher` + `-WithoutWatcherReason` não vazio. Watcher solicitado que não abre, ou que não grava em até 20 segundos o cabeçalho desta execução no log do monitor (`watcherContext.watcherReady=false`, motivo em `watcherLaunchError`; `watcherLaunched=true` só prova que a janela abriu), também bloqueia com o mesmo exit e `causeId`, antes do MSBuild; em preview, export e build a falha continua sendo apenas warning. `Invoke-GeneXusXpzImportThenBuild.ps1` não bloqueia a omissão: envia `-StartWatcher` por padrão na etapa de import e, sem `-ImportMonitorLogPath`, usa `import.monitor.log` na pasta de artefatos; o pré-check dele recusa apenas `-AllowWithoutWatcher` sem `-WithoutWatcherReason`, com o mesmo exit e `causeId`)
-- `-MonitorLogPath` (caminho do log próprio do watcher; quando existir, alimenta `timing.phases`)
+- `-MonitorLogPath` (caminho do log próprio do watcher; quando existir, alimenta `timing.phases`; relativo, `FileSystem::` ou unidade do PowerShell são resolvidos para o absoluto em disco antes de abrir o watcher)
 - `-WatcherIntervalSeconds` (default 5; intervalo válido: 1-60)
 - `-WatcherSilenceThresholdSeconds` (default 120; intervalo válido: 30-3600)
 
@@ -781,7 +781,7 @@ por janela pelo `msbuild.stdout.log` (progresso) + a conclusão por **dois sinai
 travar a espera num kill duro; o helper `scripts/Wait-GeneXusKbBuildDetached.ps1` encapsula
 essa espera. A janela visível permanece o fluxo padrão; o modo desacoplado é decisão
 consciente do usuário sob conselho do agente. Detalhe do contrato em `xpz-msbuild-build/SKILL.md`.
-O contrato base é centralizado em `scripts/GeneXusMsBuildWatcherSupport.ps1`; exceção declarada e wrapper-local: o gate `import-real-sem-watcher` e o escape auditável `-AllowWithoutWatcher`/`-WithoutWatcherReason` vivem em `Invoke-GeneXusXpzImport.ps1` (com repasse coerente em `Invoke-GeneXusXpzImportThenBuild.ps1`), sem alterar o helper compartilhado nem os demais wrappers.
+O contrato base é centralizado em `scripts/GeneXusMsBuildWatcherSupport.ps1`; exceção declarada e wrapper-local: o gate `import-real-sem-watcher` e o escape auditável `-AllowWithoutWatcher`/`-WithoutWatcherReason` vivem em `Invoke-GeneXusXpzImport.ps1` (com repasse coerente em `Invoke-GeneXusXpzImportThenBuild.ps1`), sem mudar a política dos demais wrappers. O helper compartilhado resolve o caminho do log para todos e oferece a confirmação de inicialização, que só a importação real exige.
 
 Parâmetros específicos de exportação:
 

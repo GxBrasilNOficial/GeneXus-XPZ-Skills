@@ -364,7 +364,8 @@ WORKFLOW e nota de comportamento crítico abaixo.
   (`iniciado`/`terminado`) e popula `timing.phases` no JSON de resultado; sem este
   parâmetro, `timing.phases` fica vazio mas os tempos totais da execução continuam
   sendo gravados; obrigatório quando `-StartWatcher` for passado — bloqueado por
-  política com exit 46 se ausente)
+  política com exit 46 se ausente; relativo, `FileSystem::` ou unidade do PowerShell são
+  resolvidos para o absoluto em disco antes de abrir o watcher)
 - `-StartWatcher` (switch — quando presente, o próprio wrapper dispara
   `Watch-GeneXusMsBuildLog.ps1` em janela visível com `Start-Process pwsh` antes de
   iniciar o MSBuild; requer `-MonitorLogPath`; o watcher recebe o PID do processo
