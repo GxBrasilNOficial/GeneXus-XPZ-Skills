@@ -51,7 +51,8 @@ function Invoke-WrapperScenario {
         # carregada pelos cenarios anteriores prevaleceria.
         [string]$TasksDllPath,
         [switch]$InChildProcess,
-        [hashtable]$ExtraArgs
+        [hashtable]$ExtraArgs,
+        [switch]$SkipDefaultImportWatcherEscape
     )
 
     $fakeGeneXusDirectory = Join-Path $ScenarioRoot 'GeneXus'
@@ -95,6 +96,10 @@ function Invoke-WrapperScenario {
         'Import' {
             $wrapperPath = Join-Path $PSScriptRoot 'Invoke-GeneXusXpzImport.ps1'
             $wrapperArgs.InputPath = $xpzPath
+            if (-not $SkipDefaultImportWatcherEscape.IsPresent) {
+                $wrapperArgs.AllowWithoutWatcher = $true
+                $wrapperArgs.WithoutWatcherReason = 'self-test com MSBuild falso'
+            }
         }
         'Preview' {
             $wrapperPath = Join-Path $PSScriptRoot 'Test-GeneXusXpzImportPreview.ps1'
@@ -408,6 +413,59 @@ try {
     $validPreview = Invoke-WrapperScenario -Wrapper 'Preview' -ScenarioRoot (Join-Path $testRoot 'root-valid-preview') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E }
     $expectedFamilyRoot = Join-Path (Join-Path $validRootE2E 'Temp') 'xpz-msbuild-import-export'
     Assert-True -Condition ([string]$validPreview.Diagnostic.artifacts.MsBuildFilePath -like ($expectedFamilyRoot + '\gx-import-preview-*')) -Message ("[Preview] com raiz valida, o .msbuild deve ficar em {0}; recebeu '{1}'." -f $expectedFamilyRoot, $validPreview.Diagnostic.artifacts.MsBuildFilePath)
+
+    # --- Frente B: gate mecanico de watcher em Invoke-GeneXusXpzImport.ps1 e espera do integrador ---
+    $w1 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-none') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape
+    Assert-True -Condition ($w1.ExitCode -eq 46 -and $w1.Diagnostic.causeId -eq 'import-real-sem-watcher') -Message ("watcher-none deveria retornar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $w1.ExitCode, $w1.Diagnostic.causeId)
+
+    $w2 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-log-only') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ MonitorLogPath = (Join-Path $testRoot 'w2.log') }
+    Assert-True -Condition ($w2.ExitCode -eq 46 -and $w2.Diagnostic.causeId -eq 'import-real-sem-watcher') -Message ("watcher-log-only deveria retornar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $w2.ExitCode, $w2.Diagnostic.causeId)
+
+    $w3 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-switch-only') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ StartWatcher = $true }
+    Assert-True -Condition ($w3.ExitCode -eq 46 -and $w3.Diagnostic.causeId -eq 'watcher-sem-monitor-log') -Message ("watcher-switch-only deveria retornar 46/watcher-sem-monitor-log; recebeu {0}/{1}" -f $w3.ExitCode, $w3.Diagnostic.causeId)
+
+    $w4 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-escape-no-reason') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ AllowWithoutWatcher = $true }
+    Assert-True -Condition ($w4.ExitCode -eq 46 -and $w4.Diagnostic.causeId -eq 'import-real-sem-watcher') -Message ("watcher-escape-no-reason deveria retornar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $w4.ExitCode, $w4.Diagnostic.causeId)
+
+    $w4ParentOut = & $script:PwshPath -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-GeneXusXpzImportThenBuild.ps1') `
+        -KbPath (Join-Path $testRoot 'fake-kb-parent') `
+        -InputPath (Join-Path $testRoot 'fake-pkg-parent.xpz') `
+        -WorkingDirectory (Join-Path $testRoot 'work-parent') `
+        -LogPath (Join-Path $testRoot 'log-parent.json') `
+        -AllowWithoutWatcher
+    $w4ParentExit = $LASTEXITCODE
+    $w4ParentDiag = ((@($w4ParentOut) -join [Environment]::NewLine) | ConvertFrom-Json)
+    Assert-True -Condition ($w4ParentExit -eq 46 -and $w4ParentDiag.causeId -eq 'import-real-sem-watcher') -Message ("ImportThenBuild escape sem razao deveria retornar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $w4ParentExit, $w4ParentDiag.causeId)
+
+    $w5 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-escape-ok') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ AllowWithoutWatcher = $true; WithoutWatcherReason = 'self-test' }
+    Assert-True -Condition ($w5.ExitCode -eq 0 -and $w5.Diagnostic.watcherContext.withoutWatcherAllowed -eq $true -and $w5.Diagnostic.watcherContext.withoutWatcherReason -eq 'self-test') -Message ("watcher-escape-ok deveria passar com rastro no watcherContext; exit={0}" -f $w5.ExitCode)
+    Assert-True -Condition (@($w5.Diagnostic.warnings | Where-Object { [string]$_ -match 'AllowWithoutWatcher' }).Count -ge 1) -Message 'watcher-escape-ok deveria registrar warning do escape.'
+
+    $existingDirMonitor = Join-Path $testRoot 'monitor-is-dir'
+    [System.IO.Directory]::CreateDirectory($existingDirMonitor) | Out-Null
+    $w6 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-dir-monitor') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ StartWatcher = $true; MonitorLogPath = $existingDirMonitor }
+    Assert-True -Condition ($w6.ExitCode -eq 46 -and $w6.Diagnostic.causeId -eq 'import-real-sem-watcher') -Message ("watcher-dir-monitor deveria retornar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $w6.ExitCode, $w6.Diagnostic.causeId)
+
+    # Teste 7: Invoke-RoundtripChildScript nao deve esperar processo neto vivo (Start-Process pwsh).
+    $childScriptPath = Join-Path $testRoot 'child-with-grandchild.ps1'
+    $childScriptText = @'
+Write-Output 'child-stdout-ok'
+[Console]::Error.WriteLine('child-stderr-ok')
+Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 8') -WindowStyle Hidden | Out-Null
+exit 7
+'@
+    [System.IO.File]::WriteAllText($childScriptPath, $childScriptText, [System.Text.UTF8Encoding]::new($false))
+    $roundtripOut = Join-Path $testRoot 'rt-out.log'
+    $roundtripErr = Join-Path $testRoot 'rt-err.log'
+    $roundtripProc = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', $childScriptPath) -WorkingDirectory $testRoot -RedirectStandardOutput $roundtripOut -RedirectStandardError $roundtripErr -NoNewWindow -PassThru
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $null = $roundtripProc.Handle
+    $roundtripProc.WaitForExit()
+    $sw.Stop()
+    Assert-True -Condition ($roundtripProc.ExitCode -eq 7) -Message ("roundtrip-wait deveria capturar exitCode 7; recebeu {0}" -f $roundtripProc.ExitCode)
+    Assert-True -Condition ($sw.Elapsed.TotalSeconds -lt 5) -Message ("roundtrip-wait nao deveria esperar o neto de 8s; levou {0:N1}s" -f $sw.Elapsed.TotalSeconds)
+    Assert-True -Condition ((Get-Content -LiteralPath $roundtripOut -Raw) -match 'child-stdout-ok') -Message 'roundtrip-wait deveria preservar stdout.'
+    Assert-True -Condition ((Get-Content -LiteralPath $roundtripErr -Raw) -match 'child-stderr-ok') -Message 'roundtrip-wait deveria preservar stderr.'
 }
 finally {
     if (Test-Path -LiteralPath $testRoot -PathType Container) {

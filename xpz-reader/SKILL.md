@@ -7,6 +7,10 @@ description: Analyzes GeneXus XPZ/XML objects — identifies type, family, struc
 
 Interprets raw XML from GeneXus XPZ exports. Identifies object type, structural family, Part type mapping, and risk classification based on empirical evidence from a corpus of 7,219 real XMLs.
 
+> **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
+> - **Invariantes críticas:** nunca inventar Part GUID nem promover hipótese a inferência forte sem evidência direta; nunca afirmar sucesso de import/build (análise estrutural apenas); abortar se o XML for malformado a ponto de impedir ler `Object/@type` ou se a pasta paralela exigida não estiver validada; nunca apresentar linha de `parm(...)` do objeto chamado como ponto de chamada.
+> - **Mapa de seções críticas (após 46 KB):** `## QUALITY CHECKLIST`, `## CONSTRAINTS`.
+
 ---
 
 ## GUIDELINE

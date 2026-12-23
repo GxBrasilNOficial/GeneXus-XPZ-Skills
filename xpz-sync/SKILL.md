@@ -7,6 +7,10 @@ description: Executa sincronização ou conferência de XPZ de uma KB GeneXus ch
 
 Invoca os scripts locais do repositório GeneXus ativo para sincronizar XMLs individuais a partir de um XPZ exportado pela IDE, ou para conferir um export completo da KB.
 
+> **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
+> - **Invariantes críticas:** nunca editar XMLs manualmente nem `ObjetosDaKbEmXml`; nunca rodar `sync` normal com pasta paralela não validada; nunca criar/mover `.xpz` automaticamente para `XpzExportadosPelaIDE` nem prefixar `processado_` antes de sucesso claro; nunca selecionar `processado_` por padrão; nunca tratar XML local de trabalho como snapshot oficial.
+> - **Mapa de seções críticas (após 46 KB):** `## EXPORTS LEGADOS (GeneXus 9)`, `## CONSTRAINTS`.
+
 ---
 
 ## GUIDELINE

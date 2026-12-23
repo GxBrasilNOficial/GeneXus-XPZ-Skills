@@ -14,6 +14,10 @@ Esta skill opera sobre o repositório de skills XPZ, não sobre uma KB GeneXus. 
 ser executada após `git pull` no repositório e na primeira configuração do ambiente
 de um novo usuário.
 
+> **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar o final numa leitura única. Se truncar, leia `## WORKFLOW` antes de executar alterações.
+> - **Invariantes críticas:** apresentar relatório e pedir aprovação antes de alterar vínculos globais; preferir symlink/junction em vez de cópia; executar somente a partir da raiz do repositório `GeneXus-XPZ-Skills`.
+> - **Mapa de seções principais:** `## CAMINHOS DE SKILLS POR FERRAMENTA`, `## ESTRATÉGIA DE REGISTRO`, `## DETECÇÃO DE INSTALAÇÃO`, `## WORKFLOW`.
+
 ---
 
 ## GUIDELINE

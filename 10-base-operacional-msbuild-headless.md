@@ -761,7 +761,7 @@ Parâmetros transversais esperados:
 - `-WorkingDirectory`
 - `-LogPath`
 - `-VerboseLog`
-- `-StartWatcher` (quando suportado pelo wrapper, dispara `Watch-GeneXusMsBuildLog.ps1` antes do MSBuild; requer `-MonitorLogPath`; ausência de `-MonitorLogPath` deve bloquear cedo por política com exit 46 — nessa causa, o payload JSON do bloqueio carrega `causeId: 'watcher-sem-monitor-log'`, o único `causeId` emitido nesta versão)
+- `-StartWatcher` (quando suportado pelo wrapper, dispara `Watch-GeneXusMsBuildLog.ps1` antes do MSBuild; requer `-MonitorLogPath`; ausência de `-MonitorLogPath` bloqueia cedo por política com exit 46 e `causeId: 'watcher-sem-monitor-log'`. Exclusivamente em `Invoke-GeneXusXpzImport.ps1` e `Invoke-GeneXusXpzImportThenBuild.ps1`, omitir `-StartWatcher`/`-MonitorLogPath` ou passar `-MonitorLogPath` apontando para diretório existente também bloqueia cedo com exit 46 e `causeId: 'import-real-sem-watcher'`, salvo escape auditável `-AllowWithoutWatcher` + `-WithoutWatcherReason` não vazio)
 - `-MonitorLogPath` (caminho do log próprio do watcher; quando existir, alimenta `timing.phases`)
 - `-WatcherIntervalSeconds` (default 5; intervalo válido: 1-60)
 - `-WatcherSilenceThresholdSeconds` (default 120; intervalo válido: 30-3600)
@@ -781,9 +781,7 @@ por janela pelo `msbuild.stdout.log` (progresso) + a conclusão por **dois sinai
 travar a espera num kill duro; o helper `scripts/Wait-GeneXusKbBuildDetached.ps1` encapsula
 essa espera. A janela visível permanece o fluxo padrão; o modo desacoplado é decisão
 consciente do usuário sob conselho do agente. Detalhe do contrato em `xpz-msbuild-build/SKILL.md`.
-O contrato é centralizado em `scripts/GeneXusMsBuildWatcherSupport.ps1`; ao evoluir watcher,
-timing ou `watcherContext`, manter o helper comum como sede da regra e evitar lógica
-divergente dentro dos wrappers.
+O contrato base é centralizado em `scripts/GeneXusMsBuildWatcherSupport.ps1`; exceção declarada e wrapper-local: o gate `import-real-sem-watcher` e o escape auditável `-AllowWithoutWatcher`/`-WithoutWatcherReason` vivem em `Invoke-GeneXusXpzImport.ps1` (com repasse coerente em `Invoke-GeneXusXpzImportThenBuild.ps1`), sem alterar o helper compartilhado nem os demais wrappers.
 
 Parâmetros específicos de exportação:
 
@@ -836,7 +834,7 @@ Saídas esperadas dos scripts:
 - **Fonte machine-readable:** `scripts/msbuild-exit-codes.catalog.json` (`schemaVersion`, `lastUpdated`, `corpusDate`, `legend`, `codes[]` com `status` `emitido`/`emitido-por-inferencia`/`reservado`, `families.probe`, `families.headlessKbOpen`).
 - **Esta base (`10-base`)** mantém regras de interpretação (`exitCode` classificado vs `executionEvidence.msBuildExitCode`, pós-processamento, Categorias A/B) e o contrato completo do probe `Test-GeneXusMsBuildSetup.ps1` (códigos `10`–`16`) — **não** duplicar a tabela inteira de exits aqui.
 - **`02` e `08`:** ponteiro operacional curto; **`09`:** rastreabilidade pública; skills `xpz-msbuild-build` / `xpz-msbuild-import-export`: subconjunto operacional + link para o JSON.
-- **Exit `46`:** `disambiguationRequired=true` no catálogo — políticas distintas (watcher, wide rebuild, reorg, raiz paralela inválida). Ler `summary`, `blockingReasons`, `requestedContext` e `causes[]` no JSON; **não** inferir causa só pelo número no terminal. As causas `watcher-sem-monitor-log` e `parallel-kb-root-invalid` emitem `causeId` no JSON; as demais causas do exit 46 não emitem (ver `jsonHints` da causa no catálogo `scripts/msbuild-exit-codes.catalog.json`). A causa `parallel-kb-root-invalid` é emitida com `-ParallelKbRoot` inexistente, sob `Program Files (x86)` ou apontando para arquivo, antes de criar qualquer pasta da rodada. Em BuildAll e SpecifyGenerate, a raiz é validada antes do gate de metadado.
+- **Exit `46`:** `disambiguationRequired=true` no catálogo — políticas distintas (watcher, wide rebuild, reorg, raiz paralela inválida). Ler `summary`, `blockingReasons`, `requestedContext` e `causes[]` no JSON; **não** inferir causa só pelo número no terminal. As causas `watcher-sem-monitor-log`, `import-real-sem-watcher` e `parallel-kb-root-invalid` emitem `causeId` no JSON; as demais causas do exit 46 não emitem (ver `jsonHints` da causa no catálogo `scripts/msbuild-exit-codes.catalog.json`). A causa `parallel-kb-root-invalid` é emitida com `-ParallelKbRoot` inexistente, sob `Program Files (x86)` ou apontando para arquivo, antes de criar qualquer pasta da rodada. Em BuildAll e SpecifyGenerate, a raiz é validada antes do gate de metadado.
 - **Exit `48`:** Categoria B — ver secção anterior; detalhe de campos no catálogo (`jsonHints`).
 - **Exit `50`:** gate fail-fast de `-LogPath` (categoria `parametro-invalido`) — o `-LogPath` resolvido aponta para um **diretório existente**. O wrapper bloqueia **cedo** (antes de abrir a KB / registrar tarefa) emitindo o bloco **só no stdout**, em vez de rodar a operação inteira e só falhar na gravação final do JSON, mascarando o resultado como `exit 90` («falha operacional») quando a operação concluiu. Motor compartilhado `scripts/GeneXusMsBuildLogPathSupport.ps1`; condição `Test-Path -PathType Container` (não bloqueia arquivo-a-criar com pai válido). Informe um caminho de **arquivo** de log.
 - **Build/specify:** códigos `40`–`45` e `status` rico (`compilou limpo`, `reorg necessaria detectada`, …) estão no catálogo; quando `exitCode` e `status` divergirem em importância, priorizar o JSON completo do wrapper.

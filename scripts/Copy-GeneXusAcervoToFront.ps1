@@ -222,27 +222,158 @@ function Get-ObjectMetadata {
     $objFqn = $root.GetAttribute('fullyQualifiedName')
     $lastUpdate = Read-ObjectLastUpdateSafe $root
     return [pscustomobject]@{
-        Path       = $XmlPath
-        Name       = $objName
+        Path          = $XmlPath
+        Name          = $objName
         AttributeName = $root.GetAttribute('name')
-        TypeGuid   = $objType
-        Guid       = $objGuid
-        Fqn        = $objFqn
-        LastUpdate = $lastUpdate
+        TypeGuid      = $objType
+        Guid          = $objGuid
+        Fqn           = $objFqn
+        RootKind      = 'Object'
+        LastUpdate    = $lastUpdate
     }
+}
+
+$copyAttributeSignaturePropertyNames = @(
+    'ATTCUSTOMTYPE',
+    'idBasedOn',
+    'Length',
+    'Decimals',
+    'AttMaxLen',
+    'AttAvgLen',
+    'AttCollection',
+    'Signed',
+    'idDATEFORMAT'
+)
+
+function ConvertTo-CopyCanonicalGuid {
+    param([AllowNull()][string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) { return '' }
+    $parsed = [guid]::Empty
+    if ([guid]::TryParse($Value.Trim(), [ref]$parsed)) {
+        return $parsed.ToString('D').ToLowerInvariant()
+    }
+    return (Normalize-GeneXusObjectTypeDriftValue $Value)
+}
+
+function Test-ValidNonZeroGuid {
+    param([AllowNull()][string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $false }
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse($Value.Trim(), [ref]$parsed)) { return $false }
+    return ($parsed -ne [guid]::Empty)
+}
+
+function Get-CopyAttributeMetadata {
+    param([string]$XmlPath)
+    try {
+        [xml]$doc = Get-Content -LiteralPath $XmlPath -Raw -Encoding UTF8
+    } catch {
+        return $null
+    }
+    $root = $doc.DocumentElement
+    if ($null -eq $root -or $root.LocalName -ne 'Attribute') { return $null }
+    $attrName = $root.GetAttribute('name')
+    $attrGuid = $root.GetAttribute('guid')
+    $attrFqn = $root.GetAttribute('fullyQualifiedName')
+    $lastUpdate = Read-ObjectLastUpdateSafe $root
+    return [pscustomobject]@{
+        Path          = $XmlPath
+        Name          = $attrName
+        AttributeName = $attrName
+        TypeGuid      = ''
+        Guid          = $attrGuid
+        Fqn           = $attrFqn
+        RootKind      = 'Attribute'
+        LastUpdate    = $lastUpdate
+    }
+}
+
+function Get-CopyAttributeSignature {
+    param([string]$XmlPath)
+    try {
+        [xml]$doc = Get-Content -LiteralPath $XmlPath -Raw -Encoding UTF8
+    } catch {
+        return $null
+    }
+    $root = $doc.DocumentElement
+    if ($null -eq $root -or $root.LocalName -ne 'Attribute') { return $null }
+    $valuesByName = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[string]]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase
+    )
+    foreach ($property in $root.SelectNodes('./Properties/Property')) {
+        $nameNode = $property.SelectSingleNode('./Name')
+        if ($null -eq $nameNode) { continue }
+        $propertyName = [string]$nameNode.InnerText
+        if ($propertyName -notin $copyAttributeSignaturePropertyNames) { continue }
+        $valueNode = $property.SelectSingleNode('./Value')
+        $propertyValue = if ($null -eq $valueNode) { '' } else { [string]$valueNode.InnerText }
+        if (-not $valuesByName.ContainsKey($propertyName)) {
+            $valuesByName[$propertyName] = [System.Collections.Generic.List[string]]::new()
+        }
+        $valuesByName[$propertyName].Add($propertyValue) | Out-Null
+    }
+    $normalized = [ordered]@{}
+    $duplicates = [System.Collections.Generic.List[string]]::new()
+    foreach ($fieldName in $copyAttributeSignaturePropertyNames) {
+        $rawValue = ''
+        if ($valuesByName.ContainsKey($fieldName)) {
+            if ($valuesByName[$fieldName].Count -gt 1) {
+                $duplicates.Add($fieldName) | Out-Null
+            }
+            if ($valuesByName[$fieldName].Count -gt 0) {
+                $rawValue = $valuesByName[$fieldName][0]
+            }
+        }
+        $normalized[$fieldName] = $rawValue.Trim().ToLowerInvariant()
+    }
+    return [pscustomobject]@{
+        Normalized = $normalized
+        Duplicates = @($duplicates)
+    }
+}
+
+function Get-CopyAttributeSignatureDifferences {
+    param(
+        [string]$FrontPath,
+        [string]$AcervoPath
+    )
+    $fSig = Get-CopyAttributeSignature -XmlPath $FrontPath
+    $aSig = Get-CopyAttributeSignature -XmlPath $AcervoPath
+    if ($null -eq $fSig -or $null -eq $aSig) {
+        return @('assinatura-ilegivel')
+    }
+    $diffs = [System.Collections.Generic.List[string]]::new()
+    foreach ($dup in @($fSig.Duplicates)) { $diffs.Add("frente-duplicada:$dup") | Out-Null }
+    foreach ($dup in @($aSig.Duplicates)) { $diffs.Add("acervo-duplicada:$dup") | Out-Null }
+    foreach ($fieldName in $copyAttributeSignaturePropertyNames) {
+        if ($fSig.Normalized[$fieldName] -ne $aSig.Normalized[$fieldName]) {
+            $diffs.Add($fieldName) | Out-Null
+        }
+    }
+    return @($diffs)
 }
 
 # Cache local por execução; nomes explícitos conservam o critério de arquivo-folha.
 function Find-AcervoObjectXmlByExplicitTarget {
-    param([string]$ObjectName, [string]$ObjectGuid, [string]$TypeGuid)
-    $matches = @($acervoMetas | Where-Object {
-        if (-not [string]::IsNullOrWhiteSpace($ObjectGuid)) {
-            (Normalize-GeneXusObjectTypeDriftValue $_.Guid) -eq $ObjectGuid
-        } else {
-            [System.IO.Path]::GetFileName($_.Path) -like "$ObjectName.xml" -and
-                $_.Name -eq $ObjectName -and
-                ([string]::IsNullOrEmpty($TypeGuid) -or (Normalize-GeneXusObjectTypeDriftValue $_.TypeGuid) -eq $TypeGuid)
+    param([string]$ObjectName, [string]$ObjectGuid, [string]$TypeGuid, [string]$RootKind = '')
+    if (-not [string]::IsNullOrWhiteSpace($ObjectGuid)) {
+        $guidMatches = @()
+        if ($allAcervoByGuid.ContainsKey($ObjectGuid)) {
+            $guidMatches = @($allAcervoByGuid[$ObjectGuid])
         }
+        $state = 'not-found'
+        $meta = $null
+        if ($guidMatches.Count -eq 1) { $state = 'found'; $meta = $guidMatches[0] }
+        if ($guidMatches.Count -gt 1) { $state = 'ambiguous' }
+        return [pscustomobject]@{ Status = $state; Meta = $meta; Candidates = $guidMatches }
+    }
+    $sourcePool = if ($RootKind -eq 'Attribute') { $acervoAttrMetas } else { $acervoMetas }
+    $matches = @($sourcePool | Where-Object {
+        [System.IO.Path]::GetFileName($_.Path) -like "$ObjectName.xml" -and
+            $_.Name -eq $ObjectName -and
+            ($RootKind -eq 'Attribute' -or [string]::IsNullOrEmpty($TypeGuid) -or (Normalize-GeneXusObjectTypeDriftValue $_.TypeGuid) -eq $TypeGuid)
     })
     $state = 'not-found'
     $meta = $null
@@ -269,13 +400,17 @@ function Add-CopyBlock {
 
 function Test-CopyIdentity {
     param([object]$Meta)
+    if ($Meta.RootKind -eq 'Attribute') {
+        return (Test-ValidNonZeroGuid $Meta.Guid)
+    }
     return (-not [string]::IsNullOrWhiteSpace($Meta.Guid) -and -not [string]::IsNullOrWhiteSpace($Meta.TypeGuid))
 }
 
 function Test-NameRequest {
     param([object]$Request, [object]$Meta, [switch]$IncludeType)
+    if ($Request.RootKind -ne $Meta.RootKind) { return $false }
     return ($Request.Name -eq $Meta.Name -and
-        (-not $IncludeType -or [string]::IsNullOrEmpty($Request.TypeGuid) -or
+        (-not $IncludeType -or $Request.RootKind -eq 'Attribute' -or [string]::IsNullOrEmpty($Request.TypeGuid) -or
             $Request.TypeGuid -eq (Normalize-GeneXusObjectTypeDriftValue $Meta.TypeGuid)))
 }
 
@@ -391,7 +526,7 @@ $nameRequestsProvided = ($null -ne $ObjectNames -and $ObjectNames.Count -gt 0) -
 $guidRequestsProvided = ($null -ne $ObjectGuids -and $ObjectGuids.Count -gt 0)
 $guidRequests = @()
 foreach ($item in $ObjectGuids) {
-    $guid = Normalize-GeneXusObjectTypeDriftValue $item
+    $guid = ConvertTo-CopyCanonicalGuid $item
     if (-not $guid) {
         Add-CopyBlock 'selector-invalid' 'Entrada de ObjectGuids vazia após normalização.'
         continue
@@ -409,6 +544,7 @@ foreach ($source in @('ObjectNames', 'ObjectList')) {
     foreach ($item in $items) {
         $name = [string]$item
         $typeGuid = ''
+        $requestRootKind = 'Object'
         if ($source -eq 'ObjectList' -and $name.Contains(':')) {
             $parts = $name.Split(':', 2)
             $typeName = $parts[0]
@@ -447,42 +583,86 @@ foreach ($source in @('ObjectNames', 'ObjectList')) {
                 continue
             }
             $entry = $entries[0].Value
-            $typeGuid = Normalize-GeneXusObjectTypeDriftValue (Get-GeneXusCatalogEntryValue $entry 'objectTypeGuid')
-            if (-not $typeGuid -or (Get-GeneXusCatalogEntryValue $entry 'rootKind') -ne 'Object') {
-                Add-CopyBlock 'selector-type-unsupported' "Tipo não suportado pelo Copy: '$typeName'." -Name $name
-                continue
+            $entryRootKind = [string](Get-GeneXusCatalogEntryValue $entry 'rootKind')
+            if ($entryRootKind -eq 'Attribute') {
+                $requestRootKind = 'Attribute'
+                $typeGuid = ''
+            } else {
+                $typeGuid = Normalize-GeneXusObjectTypeDriftValue (Get-GeneXusCatalogEntryValue $entry 'objectTypeGuid')
+                if (-not $typeGuid -or $entryRootKind -ne 'Object') {
+                    Add-CopyBlock 'selector-type-unsupported' "Tipo não suportado pelo Copy: '$typeName'." -Name $name
+                    continue
+                }
             }
         }
         if ([string]::IsNullOrWhiteSpace($name)) {
             Add-CopyBlock 'selector-invalid' "Entrada de $source com nome vazio ou composto apenas por espaços." -Name $name
             continue
         }
-        $requests += [pscustomobject]@{ Name = $name; TypeGuid = $typeGuid }
+        $requests += [pscustomobject]@{ Name = $name; TypeGuid = $typeGuid; RootKind = $requestRootKind }
     }
 }
 
 $frontXmls = @(Get-ChildItem -LiteralPath $FrontFolder -File -Filter '*.xml')
-$frontMetas = @($frontXmls | ForEach-Object { Get-ObjectMetadata $_.FullName } | Where-Object { $null -ne $_ })
+$frontMetas = @()
+$frontAttrMetas = @()
+foreach ($file in $frontXmls) {
+    $objMeta = Get-ObjectMetadata $file.FullName
+    if ($null -ne $objMeta) { $frontMetas += $objMeta; continue }
+    $attrMeta = Get-CopyAttributeMetadata $file.FullName
+    if ($null -ne $attrMeta) { $frontAttrMetas += $attrMeta }
+}
+$frontAllMetas = @($frontMetas) + @($frontAttrMetas)
 # Ocupação física independe da leitura XML. Reserva em DryRun e execução é a mesma.
 $reservedDestinations = [System.Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($file in $frontXmls) { $reservedDestinations[$file.FullName] = 'physical' }
-$existingFrontGuids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($meta in $frontMetas) {
-    $key = Normalize-GeneXusObjectTypeDriftValue $meta.Guid
-    if ($key) { [void]$existingFrontGuids.Add($key) }
+$existingFrontByGuid = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::Ordinal)
+foreach ($meta in $frontAllMetas) {
+    $key = ConvertTo-CopyCanonicalGuid $meta.Guid
+    if ($key) {
+        if (-not $existingFrontByGuid.ContainsKey($key)) {
+            $existingFrontByGuid[$key] = [System.Collections.Generic.List[object]]::new()
+        }
+        $existingFrontByGuid[$key].Add($meta) | Out-Null
+    }
 }
 $acervoMetas = @()
-if (($frontMetas.Count -gt 0 -and -not $explicitTargetsProvided) -or $requests.Count -gt 0 -or $guidRequests.Count -gt 0) {
-    $acervoMetas = @(Get-ChildItem -LiteralPath $AcervoFolder -Recurse -File -Filter '*.xml' |
-        Sort-Object FullName | ForEach-Object { Get-ObjectMetadata $_.FullName } | Where-Object { $null -ne $_ })
+$acervoAttrMetas = @()
+$allAcervoByGuid = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::Ordinal)
+if ((($frontMetas.Count -gt 0 -or $frontAttrMetas.Count -gt 0) -and -not $explicitTargetsProvided) -or $requests.Count -gt 0 -or $guidRequests.Count -gt 0) {
+    foreach ($acervoFile in @(Get-ChildItem -LiteralPath $AcervoFolder -Recurse -File -Filter '*.xml' | Sort-Object FullName)) {
+        $aObj = Get-ObjectMetadata $acervoFile.FullName
+        if ($null -ne $aObj) {
+            $acervoMetas += $aObj
+            $aKey = ConvertTo-CopyCanonicalGuid $aObj.Guid
+            if ($aKey) {
+                if (-not $allAcervoByGuid.ContainsKey($aKey)) { $allAcervoByGuid[$aKey] = [System.Collections.Generic.List[object]]::new() }
+                $allAcervoByGuid[$aKey].Add($aObj) | Out-Null
+            }
+            continue
+        }
+        $aAttr = Get-CopyAttributeMetadata $acervoFile.FullName
+        if ($null -ne $aAttr) {
+            $acervoAttrMetas += $aAttr
+            $aKey = ConvertTo-CopyCanonicalGuid $aAttr.Guid
+            if ($aKey) {
+                if (-not $allAcervoByGuid.ContainsKey($aKey)) { $allAcervoByGuid[$aKey] = [System.Collections.Generic.List[object]]::new() }
+                $allAcervoByGuid[$aKey].Add($aAttr) | Out-Null
+            }
+        }
+    }
 }
 
-foreach ($fMeta in $frontMetas) {
+foreach ($fMeta in $frontAllMetas) {
     if ($nameRequestsProvided -and @($requests | Where-Object { Test-NameRequest $_ $fMeta }).Count -eq 0) { continue }
-    $key = Normalize-GeneXusObjectTypeDriftValue $fMeta.Guid
+    $key = ConvertTo-CopyCanonicalGuid $fMeta.Guid
     if ($guidRequestsProvided -and $key -notin $guidRequests) { continue }
+    if ($key -and $existingFrontByGuid.ContainsKey($key) -and $existingFrontByGuid[$key].Count -gt 1) {
+        Add-CopyBlock 'front-acervo-guid-ambiguous-skip' "GUID duplicado na frente; nenhuma contraparte sobrescrita: '$key'." $fMeta
+        continue
+    }
     $matches = @()
-    if ($key) { $matches = @($acervoMetas | Where-Object { (Normalize-GeneXusObjectTypeDriftValue $_.Guid) -eq $key }) }
+    if ($key -and $allAcervoByGuid.ContainsKey($key)) { $matches = @($allAcervoByGuid[$key]) }
     if ($matches.Count -gt 1) {
         Add-CopyBlock 'front-acervo-guid-ambiguous-skip' "GUID duplicado no acervo; nenhuma contraparte escolhida: '$key'." $fMeta
         continue
@@ -494,7 +674,11 @@ foreach ($fMeta in $frontMetas) {
             Add-CopyBlock 'copy-identity-incomplete-skip' 'Identidade incompleta impede sobrescrita.' $fMeta
             continue
         }
-        if ((Normalize-GeneXusObjectTypeDriftValue $fMeta.TypeGuid) -ne (Normalize-GeneXusObjectTypeDriftValue $aMeta.TypeGuid)) {
+        if ($fMeta.RootKind -ne $aMeta.RootKind) {
+            Add-CopyBlock 'front-object-type-drift-skip' "Mesmo GUID com RootKind divergente (frente='$($fMeta.RootKind)', acervo='$($aMeta.RootKind)'); decisão humana requerida." $fMeta -AcervoMeta $aMeta
+            continue
+        }
+        if ($fMeta.RootKind -eq 'Object' -and (Normalize-GeneXusObjectTypeDriftValue $fMeta.TypeGuid) -ne (Normalize-GeneXusObjectTypeDriftValue $aMeta.TypeGuid)) {
             Add-CopyBlock 'front-object-type-drift-skip' "Mesmo GUID com Object/@type divergente (frente='$($fMeta.TypeGuid)', acervo='$($aMeta.TypeGuid)'); decisão humana requerida." $fMeta -AcervoMeta $aMeta
             continue
         }
@@ -502,8 +686,9 @@ foreach ($fMeta in $frontMetas) {
     # Tipo restringe TODOS os existentes, mas nunca apaga um bloqueio por identidade.
     if ($nameRequestsProvided -and @($requests | Where-Object { Test-NameRequest $_ $fMeta -IncludeType }).Count -eq 0) { continue }
     if ($null -eq $aMeta) {
-        # Classificação legada: arquivo-folha + atributo name/FQN, não nome efetivo do seed.
-        $homonyms = @($acervoMetas | Where-Object {
+        # Classificação legada: arquivo-folha + atributo name/FQN, no indice do mesmo RootKind.
+        $homonymPool = if ($fMeta.RootKind -eq 'Attribute') { $acervoAttrMetas } else { $acervoMetas }
+        $homonyms = @($homonymPool | Where-Object {
             ([System.IO.Path]::GetFileName($_.Path) -like "$($fMeta.Name).xml" -or
                 ($fMeta.Fqn -and [System.IO.Path]::GetFileName($_.Path) -like "$($fMeta.Fqn).xml")) -and
             ($_.AttributeName -eq $fMeta.Name -or ($fMeta.Fqn -and $_.Fqn -eq $fMeta.Fqn))
@@ -512,7 +697,11 @@ foreach ($fMeta in $frontMetas) {
             if ($explicitTargetsProvided -or $homonyms.Count -gt 0) { Add-CopyBlock 'copy-identity-incomplete-skip' 'Identidade da frente incompleta; preservar.' $fMeta }
             continue
         }
-        $sameType = @($homonyms | Where-Object { (Normalize-GeneXusObjectTypeDriftValue $_.TypeGuid) -eq (Normalize-GeneXusObjectTypeDriftValue $fMeta.TypeGuid) })
+        if ($fMeta.RootKind -eq 'Attribute') {
+            $sameType = @($homonyms)
+        } else {
+            $sameType = @($homonyms | Where-Object { (Normalize-GeneXusObjectTypeDriftValue $_.TypeGuid) -eq (Normalize-GeneXusObjectTypeDriftValue $fMeta.TypeGuid) })
+        }
         if ($sameType.Count -gt 0) {
             Add-CopyBlock 'front-object-identity-conflict-skip' 'Homônimo do mesmo tipo com outro GUID; preservar.' $fMeta
         } elseif (@($homonyms | Where-Object { -not (Test-CopyIdentity $_) }).Count -gt 0) {
@@ -525,23 +714,30 @@ foreach ($fMeta in $frontMetas) {
         continue
     }
     if ($fMeta.LastUpdate -gt $aMeta.LastUpdate -and -not $explicitTargetsProvided) { continue }
+    if ($fMeta.RootKind -eq 'Attribute') {
+        $attrSigDiffs = @(Get-CopyAttributeSignatureDifferences -FrontPath $fMeta.Path -AcervoPath $aMeta.Path)
+        if ($attrSigDiffs.Count -gt 0) {
+            Add-CopyBlock 'front-attribute-type-signature-drift-skip' ("Attribute '{0}' com assinatura divergente do acervo ({1}); decisão humana requerida antes de copiar/bumpar." -f $fMeta.Name, ($attrSigDiffs -join ', ')) $fMeta -AcervoMeta $aMeta
+            continue
+        }
+    }
     Copy-AcervoMetaToFront -AcervoMeta $aMeta -DestinationPath $fMeta.Path -ActionCode 'copied-and-bumped' -DryRunCode 'dry-run-copy' -MessagePrefix 'copiado do acervo' -FrontLastUpdateBefore (Format-GeneXusLastUpdate $fMeta.LastUpdate)
 }
 
-# Pedido simples atendido por nome efetivo; tipado atendido só por nome E tipo.
+# Pedido simples atendido por nome efetivo; tipado atendido só por nome E tipo/RootKind.
 # Atendimento precede interseção por GUID. Presença por GUID é independente do nome.
 $seedRequests = @()
 foreach ($request in $requests) {
-    if (@($frontMetas | Where-Object { Test-NameRequest $request $_ -IncludeType }).Count -gt 0) { continue }
-    $seedRequests += [pscustomobject]@{ Name = $request.Name; Guid = ''; TypeGuid = $request.TypeGuid }
+    if (@($frontAllMetas | Where-Object { Test-NameRequest $request $_ -IncludeType }).Count -gt 0) { continue }
+    $seedRequests += [pscustomobject]@{ Name = $request.Name; Guid = ''; TypeGuid = $request.TypeGuid; RootKind = $request.RootKind }
 }
 foreach ($guid in $guidRequests) {
-    if ($existingFrontGuids.Contains($guid)) { continue }
-    $seedRequests += [pscustomobject]@{ Name = ''; Guid = $guid; TypeGuid = '' }
+    if ($existingFrontByGuid.ContainsKey($guid)) { continue }
+    $seedRequests += [pscustomobject]@{ Name = ''; Guid = $guid; TypeGuid = ''; RootKind = '' }
 }
 $seededKeys = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($request in $seedRequests) {
-    $lookup = Find-AcervoObjectXmlByExplicitTarget -ObjectName $request.Name -ObjectGuid $request.Guid -TypeGuid $request.TypeGuid
+    $lookup = Find-AcervoObjectXmlByExplicitTarget -ObjectName $request.Name -ObjectGuid $request.Guid -TypeGuid $request.TypeGuid -RootKind $request.RootKind
     if ($lookup.Status -ne 'found') {
         $code = 'seed-target-not-found'
         if ($lookup.Status -eq 'ambiguous') { $code = 'seed-target-ambiguous' }
@@ -550,14 +746,21 @@ foreach ($request in $seedRequests) {
         continue
     }
     $seedMeta = $lookup.Meta
-    $key = Normalize-GeneXusObjectTypeDriftValue $seedMeta.Guid
-    if ($key -and $existingFrontGuids.Contains($key)) { continue }
+    $key = ConvertTo-CopyCanonicalGuid $seedMeta.Guid
     if (-not (Test-CopyIdentity $seedMeta)) {
         Add-CopyBlock 'copy-identity-incomplete-skip' 'Identidade do acervo incompleta; seed bloqueado.' $seedMeta
         continue
     }
-    if (@($acervoMetas | Where-Object { (Normalize-GeneXusObjectTypeDriftValue $_.Guid) -eq $key }).Count -gt 1) {
+    if ($key -and $allAcervoByGuid.ContainsKey($key) -and $allAcervoByGuid[$key].Count -gt 1) {
         Add-CopyBlock 'seed-target-ambiguous' "GUID do alvo duplicado no acervo: '$key'." $seedMeta
+        continue
+    }
+    if ($key -and $existingFrontByGuid.ContainsKey($key)) {
+        $frontOccupants = @($existingFrontByGuid[$key])
+        $mismatchOccupant = @($frontOccupants | Where-Object { $_.RootKind -ne $seedMeta.RootKind } | Select-Object -First 1)
+        if ($mismatchOccupant.Count -gt 0) {
+            Add-CopyBlock 'front-object-type-drift-skip' "Mesmo GUID com RootKind divergente (frente='$($mismatchOccupant[0].RootKind)', acervo='$($seedMeta.RootKind)'); decisão humana requerida." $mismatchOccupant[0] -AcervoMeta $seedMeta
+        }
         continue
     }
     # Diagnósticos de cada pedido precedem deduplicação de ações.
@@ -583,5 +786,6 @@ elseif ($frontXmls.Count -eq 0 -and -not $explicitTargetsProvided) { $status = '
     acervoFolder = $AcervoFolder
     dryRun = $DryRun.IsPresent
     objectsScanned = $frontMetas.Count
+    attributesScanned = $frontAttrMetas.Count
     findings = @($findings)
 } | ConvertTo-Json -Depth 10

@@ -660,6 +660,200 @@ $r = & pwsh -NoProfile -File $wrapper -FrontName Front -SharedSkillsRoot (Split-
 Assert-Matrix ($LASTEXITCODE -eq 0 -and $r.status -eq 'fail') 'molde preserva status e exit'
 $motorText = [IO.File]::ReadAllText($scriptPath)
 Assert-Matrix ([regex]::Matches($motorText, 'Get-ChildItem -LiteralPath \$AcervoFolder -Recurse').Count -eq 1 -and $motorText -notmatch 'Select-String') 'cache por execução'
+
+# --- Regressões de suporte conservador a Attribute top-level (Frente D) ---
+function Set-CopyAttributeXml {
+    param(
+        [string]$Root,
+        [string]$Relative,
+        [string]$Name,
+        [AllowEmptyString()][string]$Guid,
+        [string]$Date = '2026-01-01T00:00:00.0000000Z',
+        [string]$IdBasedOn = 'Domain:DomValor',
+        [switch]$UseCrlf,
+        [switch]$OmitGuid
+    )
+    $path = Join-Path $Root $Relative
+    [void](New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force)
+    $guidAttr = ''
+    if (-not $OmitGuid) { $guidAttr = " guid=`"$Guid`"" }
+    $nl = "`n"
+    if ($UseCrlf) { $nl = "`r`n" }
+    $lines = @(
+        "<Attribute$guidAttr name=`"$Name`" lastUpdate=`"$Date`">",
+        '  <Properties>',
+        '    <Property>',
+        '      <Name>Name</Name>',
+        "      <Value>$Name</Value>",
+        '    </Property>',
+        '    <Property>',
+        '      <Name>idBasedOn</Name>',
+        "      <Value>$IdBasedOn</Value>",
+        '    </Property>',
+        '  </Properties>',
+        '</Attribute>'
+    )
+    $text = $lines -join $nl
+    [IO.File]::WriteAllText($path, $text, (Get-Utf8NoBomEncoding))
+    return $path
+}
+
+# 1. Seed Attribute via -ObjectList 'Attribute:AttrA' preserva CRLF, BOM=False e faz bump em lastUpdate.
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/AttrA.xml' AttrA $g1 -Date '2026-01-01T00:00:00.0000000Z' -UseCrlf
+$r = Invoke-CopyCase $c @{ ObjectList = 'Attribute:AttrA' }
+Assert-Matrix ($r.status -eq 'pass') 'seed Attribute via ObjectList pass'
+Assert-Code $r 'seeded-and-bumped'
+$attrDest = Join-Path $c.Front 'AttrA.xml'
+$attrBytes = [IO.File]::ReadAllBytes($attrDest)
+Assert-Matrix (-not ($attrBytes.Length -ge 3 -and $attrBytes[0] -eq 0xEF -and $attrBytes[1] -eq 0xBB -and $attrBytes[2] -eq 0xBF)) 'seed Attribute sem BOM'
+$attrSaved = [IO.File]::ReadAllText($attrDest)
+Assert-Matrix ($attrSaved.Contains("`r`n") -and ($attrSaved -notmatch '(?<!\r)\n')) 'seed Attribute preserva CRLF'
+Assert-Matrix ($attrSaved -match 'lastUpdate="([^"]+)"' -and $Matches[1] -ne '2026-01-01T00:00:00.0000000Z') 'seed Attribute bumpa lastUpdate'
+
+# 2. Seed Attribute via -ObjectGuids com {D} casando D no acervo.
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/AttrG.xml' AttrG $g1
+$r = Invoke-CopyCase $c @{ ObjectGuids = "{$g1}" }
+Assert-Matrix ($r.status -eq 'pass') 'seed Attribute por GUID com chaves'
+Assert-Code $r 'seeded-and-bumped'
+Assert-Matrix (Test-Path -LiteralPath (Join-Path $c.Front 'AttrG.xml') -PathType Leaf) 'seed Attribute por GUID criou arquivo'
+
+# 3. Transaction:Cliente mais nova na frente + -ObjectList 'Attribute:Cliente' preserva Transaction e emite seed-destination-exists.
+$c = New-CopyCase
+$null = Set-CopyXml $c.Acervo 'Transaction/Cliente.xml' Cliente $g1 Transaction
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/Cliente.xml' Cliente $g2
+$frontCli = Set-CopyXml $c.Front 'Cliente.xml' Cliente $g1 Transaction -Date '2026-03-01T00:00:00.0000000Z'
+$beforeHash = (Get-FileHash -LiteralPath $frontCli).Hash
+$r = Invoke-CopyCase $c @{ ObjectList = 'Attribute:Cliente' }
+Assert-Code $r 'seed-destination-exists'
+Assert-Matrix ((Get-FileHash -LiteralPath $frontCli).Hash -eq $beforeHash) 'Transaction existente preservada contra seed Attribute'
+
+# 4. -ObjectNames 'Cliente' com Transaction:Cliente e Attribute:Cliente no acervo seleciona apenas Object.
+$c = New-CopyCase
+$null = Set-CopyXml $c.Acervo 'Transaction/Cliente.xml' Cliente $g1 Transaction
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/Cliente.xml' Cliente $g2
+$r = Invoke-CopyCase $c @{ ObjectNames = 'Cliente' } -DryRun
+Assert-Matrix ($r.status -eq 'pass') 'ObjectNames isola Object de Attribute homônimo'
+Assert-Code $r 'dry-run-seed'
+$seedFinding4 = @($r.findings | Where-Object code -eq 'dry-run-seed')[0]
+Assert-Matrix ($seedFinding4.objectGuid -eq $g1) 'ObjectNames selecionou Object GUID'
+
+# 5. -ObjectGuids de Attribute já presente na frente faz refresh sem segundo arquivo nem falso seed-destination-exists.
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/AttrRef.xml' AttrRef $g1 -Date '2026-02-01T00:00:00.0000000Z'
+$null = Set-CopyAttributeXml $c.Front 'AttrRef.xml' AttrRef $g1 -Date '2026-01-01T00:00:00.0000000Z'
+$r = Invoke-CopyCase $c @{ ObjectGuids = $g1 }
+Assert-Matrix ($r.status -eq 'pass') 'refresh Attribute por GUID pass'
+Assert-Code $r 'copied-and-bumped'
+Assert-Code $r 'seed-destination-exists' 0
+Assert-Matrix (@(Get-ChildItem $c.Front -File).Count -eq 1) 'refresh Attribute não criou segundo arquivo'
+
+# 6. Filtros cumulativos: -ObjectList 'Attribute:X' -ObjectGuids <guid de Y> preserva X existente.
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/X.xml' X $g1 -Date '2026-02-01T00:00:00.0000000Z'
+$frontX = Set-CopyAttributeXml $c.Front 'X.xml' X $g1 -Date '2026-01-01T00:00:00.0000000Z'
+$beforeHash = (Get-FileHash -LiteralPath $frontX).Hash
+$r = Invoke-CopyCase $c @{ ObjectList = 'Attribute:X'; ObjectGuids = $g2 }
+Assert-Code $r 'copied-and-bumped' 0
+Assert-Matrix ((Get-FileHash -LiteralPath $frontX).Hash -eq $beforeHash) 'filtros cumulativos preservam Attribute fora do GUID'
+
+# 7. Refresh sem alvos explícitos em frente contendo somente Attribute (mesma assinatura).
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/OnlyAttr.xml' OnlyAttr $g1 -Date '2026-02-01T00:00:00.0000000Z'
+$null = Set-CopyAttributeXml $c.Front 'OnlyAttr.xml' OnlyAttr $g1 -Date '2026-01-01T00:00:00.0000000Z'
+$r = Invoke-CopyCase $c
+Assert-Matrix ($r.status -eq 'pass' -and $r.attributesScanned -eq 1) 'refresh sem alvos escaneou Attribute'
+Assert-Code $r 'copied-and-bumped'
+
+# 8a. Proteção de drift de assinatura: acervo mais novo, idBasedOn divergente -> bloqueia sem e com alvo explícito.
+foreach ($sel in @(@{}, @{ ObjectList = 'Attribute:SigAttr' })) {
+    $c = New-CopyCase
+    $null = Set-CopyAttributeXml $c.Acervo 'Attribute/SigAttr.xml' SigAttr $g1 -Date '2026-02-01T00:00:00.0000000Z' -IdBasedOn 'Domain:DomValor'
+    $frontSig = Set-CopyAttributeXml $c.Front 'SigAttr.xml' SigAttr $g1 -Date '2026-01-01T00:00:00.0000000Z' -IdBasedOn 'Domain:DomQtd'
+    $beforeHash = (Get-FileHash -LiteralPath $frontSig).Hash
+    $r = Invoke-CopyCase $c $sel
+    Assert-Matrix ($r.status -eq 'fail') 'drift de assinatura bloqueia'
+    Assert-Code $r 'front-attribute-type-signature-drift-skip'
+    Assert-Matrix ((Get-FileHash -LiteralPath $frontSig).Hash -eq $beforeHash) 'drift de assinatura preserva XML da frente'
+}
+
+# 8b. Frente mais nova com assinatura divergente sem alvo explícito -> preservada, sem fail.
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/SigNewer.xml' SigNewer $g1 -Date '2026-01-01T00:00:00.0000000Z' -IdBasedOn 'Domain:DomValor'
+$frontSigN = Set-CopyAttributeXml $c.Front 'SigNewer.xml' SigNewer $g1 -Date '2026-03-01T00:00:00.0000000Z' -IdBasedOn 'Domain:DomQtd'
+$beforeHash = (Get-FileHash -LiteralPath $frontSigN).Hash
+$r = Invoke-CopyCase $c
+Assert-Matrix ($r.status -eq 'pass') 'Attribute mais novo na frente sem alvo não gera fail por assinatura'
+Assert-Code $r 'front-attribute-type-signature-drift-skip' 0
+Assert-Matrix ((Get-FileHash -LiteralPath $frontSigN).Hash -eq $beforeHash) 'Attribute mais novo preservado'
+
+# 9. Ambiguidade de GUID entre Object e Attribute no acervo ({D} vs D).
+$c = New-CopyCase
+$null = Set-CopyXml $c.Acervo 'Transaction/CrossObj.xml' CrossObj $g1 Transaction
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/CrossAttr.xml' CrossAttr "{$g1}"
+$r = Invoke-CopyCase $c @{ ObjectGuids = $g1 } -DryRun
+Assert-Code $r 'seed-target-ambiguous'
+$r = Invoke-CopyCase $c @{ ObjectList = 'Attribute:CrossAttr' } -DryRun
+Assert-Code $r 'seed-target-ambiguous'
+$null = Set-CopyAttributeXml $c.Front 'CrossAttr.xml' CrossAttr $g1 -Date '2026-01-01T00:00:00.0000000Z'
+$r = Invoke-CopyCase $c -DryRun
+Assert-Code $r 'front-acervo-guid-ambiguous-skip'
+
+# 10. Drift de raiz (Attribute frente x Object acervo e vice-versa, GUID único).
+$c = New-CopyCase
+$null = Set-CopyXml $c.Acervo 'Transaction/RootDrift.xml' RootDrift $g1 Transaction
+$frontRD = Set-CopyAttributeXml $c.Front 'RootDrift.xml' RootDrift $g1 -Date '2026-01-01T00:00:00.0000000Z'
+$beforeHash = (Get-FileHash -LiteralPath $frontRD).Hash
+foreach ($sel in @(@{}, @{ ObjectList = 'Attribute:RootDrift' }, @{ ObjectGuids = $g1 })) {
+    $r = Invoke-CopyCase $c $sel -DryRun
+    Assert-Code $r 'front-object-type-drift-skip'
+}
+Assert-Matrix ((Get-FileHash -LiteralPath $frontRD).Hash -eq $beforeHash) 'drift de raiz preserva Attribute'
+
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/RootDrift2.xml' RootDrift2 $g1
+$frontRD2 = Set-CopyXml $c.Front 'RootDrift2.xml' RootDrift2 $g1 Transaction -Date '2026-01-01T00:00:00.0000000Z'
+foreach ($sel in @(@{}, @{ ObjectList = 'Transaction:RootDrift2' }, @{ ObjectGuids = $g1 })) {
+    $r = Invoke-CopyCase $c $sel -DryRun
+    Assert-Code $r 'front-object-type-drift-skip'
+}
+
+# 11. GUID duplicado na frente (Object + Attribute com mesmo GUID) bloqueia preservando ambos.
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/DupF.xml' DupF $g1 -Date '2026-02-01T00:00:00.0000000Z'
+$dupFrontA = Set-CopyAttributeXml $c.Front 'DupFA.xml' DupF $g1 -Date '2026-01-01T00:00:00.0000000Z'
+$dupFrontO = Set-CopyXml $c.Front 'DupFO.xml' DupF $g1 Transaction -Date '2026-01-01T00:00:00.0000000Z'
+$hashA = (Get-FileHash -LiteralPath $dupFrontA).Hash
+$hashO = (Get-FileHash -LiteralPath $dupFrontO).Hash
+$r = Invoke-CopyCase $c
+Assert-Code $r 'front-acervo-guid-ambiguous-skip' 2
+Assert-Matrix ((Get-FileHash -LiteralPath $dupFrontA).Hash -eq $hashA -and (Get-FileHash -LiteralPath $dupFrontO).Hash -eq $hashO) 'GUID duplicado na frente preserva ambos XMLs'
+
+# 12. Homônimo de Attribute com GUID diferente no acervo.
+$c = New-CopyCase
+$null = Set-CopyAttributeXml $c.Acervo 'Attribute/HomAttr.xml' HomAttr $g2
+$null = Set-CopyAttributeXml $c.Front 'HomAttr.xml' HomAttr $g1
+$r = Invoke-CopyCase $c -DryRun
+Assert-Code $r 'front-object-identity-conflict-skip'
+
+# 13. Attribute sem GUID, GUID inválido e GUID zero em refresh (com alvo explícito ou homônimo) e seed.
+foreach ($bad in @(
+    @{ Label = 'ausente'; Guid = ''; Omit = $true },
+    @{ Label = 'invalido'; Guid = 'nao-e-guid'; Omit = $false },
+    @{ Label = 'zero'; Guid = '00000000-0000-0000-0000-000000000000'; Omit = $false }
+)) {
+    $c = New-CopyCase
+    $omit = [bool]$bad.Omit
+    $null = Set-CopyAttributeXml $c.Front 'BadAttr.xml' BadAttr $bad.Guid -OmitGuid:$omit
+    $r = Invoke-CopyCase $c @{ ObjectList = 'Attribute:BadAttr' } -DryRun
+    Assert-Code $r 'copy-identity-incomplete-skip'
+    $c2 = New-CopyCase
+    $null = Set-CopyAttributeXml $c2.Acervo 'Attribute/BadAttr.xml' BadAttr $bad.Guid -OmitGuid:$omit
+    $r2 = Invoke-CopyCase $c2 @{ ObjectList = 'Attribute:BadAttr' } -DryRun
+    Assert-Code $r2 'copy-identity-incomplete-skip'
+}
+
 Write-Output "MATRIX_OK: $script:matrixCount cenários v7"
 Write-Output 'OK: Test-CopyGeneXusAcervoToFrontSelfTest.ps1'
 exit 0

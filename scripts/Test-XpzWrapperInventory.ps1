@@ -515,6 +515,21 @@ foreach ($knownLegacyPair in $knownLegacyPairs) {
     }
 }
 
+# Lockstep do motor Invoke-GeneXusXpzImport.ps1 (sem molde em examples/):
+# wrappers locais que chamam Invoke-GeneXusXpzImport.ps1 diretamente sem
+# -StartWatcher nem -AllowWithoutWatcher passam a falhar com exit 46.
+foreach ($localScript in @(Get-ChildItem -LiteralPath $scriptsPath -Filter '*.ps1' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+    $localScriptText = [System.IO.File]::ReadAllText($localScript.FullName)
+    if (
+        $localScriptText -match 'Invoke-GeneXusXpzImport\.ps1' -and
+        $localScriptText -notmatch 'Invoke-GeneXusXpzImportThenBuild' -and
+        $localScriptText -notmatch '\bStartWatcher\b' -and
+        $localScriptText -notmatch '\bAllowWithoutWatcher\b'
+    ) {
+        $customized.Add(('{0}(reason=import_real_without_watcher)' -f $localScript.Name))
+    }
+}
+
 $statusParts = [System.Collections.Generic.List[string]]::new()
 if ($shortNaming.Count -gt 0) {
     $statusParts.Add("INVENTORY_SHORT_NAMING: $($shortNaming -join ', ')")

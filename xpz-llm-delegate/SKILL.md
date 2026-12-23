@@ -11,6 +11,10 @@ delegação é uma **ferramenta dirigida pelo humano**: nunca é acionada automa
 pelo agente — só a pedido do usuário ou com a concordância explícita dele a uma
 sugestão.
 
+> **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
+> - **Invariantes críticas:** acionamento sempre humano; nunca enviar payload sensível sem passar por `Resolve-LlmDelegateAuthorization.ps1`; nunca rotular parecer solo/família única como `revisão por pares` (piso ≥ 2 famílias distintas + recibo); usar comando atômico com `-MessagePath <arquivo>` (evita limite ~32 KB e hang de stdin).
+> - **Mapa de seções críticas (após 46 KB):** `## Forma canônica de invocação dos adapters`, `## MANUSCRITO/PROMPT PARA REVISORES`, `## WORKFLOW (uma delegação)`, `## LIMITE CONHECIDO — ...` (stdin, ~32 KB, HTTP 429, worktree), `## BACKENDS`.
+
 Os motores de delegação (backends) ativos são: o **opencode** (backend #1, agêntico), o
 **Codex** (backend #2, `codex exec`, usando o default da própria ferramenta quando `-Model` é omitido), o **Claude Code**
 (backend #3, `claude -p` com Opus 4.8 por padrão no adapter; o gate não herda esse default), o **GitHub Copilot CLI**

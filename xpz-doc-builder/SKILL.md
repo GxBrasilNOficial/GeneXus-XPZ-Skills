@@ -7,6 +7,8 @@ description: Gera e atualiza documentação Markdown a partir de acervo XML Gene
 
 Gera, recompõe e atualiza documentação Markdown a partir do acervo XML do repositório e de moldes sanitizados. Usa scripts locais do repositório ativo e evita depender de caminhos absolutos privados.
 
+> **Resumo rápido (invariantes e mapa):** nunca assumir caminhos absolutos privados; nunca editar `ObjetosDaKbEmXml`; nunca editar `.md` longos manualmente quando houver script apropriado; não tratar SQLite do KB Intelligence como prova funcional. Seções principais: `## MODOS`, `## SCRIPTS ESPERADOS`, `## WORKFLOW`, `## CONSTRAINTS`.
+
 ---
 
 ## GUIDELINE

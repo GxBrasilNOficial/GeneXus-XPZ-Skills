@@ -9,6 +9,8 @@ Roda a rotina pré-push de uma **pasta paralela de KB GeneXus**: invoca o orques
 
 **Esta skill NÃO é a rotina pré-push do repositório de skills `GeneXus-XPZ-Skills`** — essa é o documento [`13-revisao-pre-push.md`](../13-revisao-pre-push.md) (e o tier reforçado [`14-revisao-pre-push-reforcada.md`](../14-revisao-pre-push-reforcada.md)). Aquela rotina valida o **repositório de skills** antes de publicar; esta valida o estado de uma **pasta paralela de KB** (com `ObjetosDaKbEmXml/`, `KbIntelligence/` etc.) antes de o usuário fazer push dessa KB. São coisas diferentes, com autoridade documental diferente.
 
+> **Resumo rápido (invariantes e mapa):** `unknown` consolida em `pushReadiness=blocked`; nunca liberar push com `pushReadiness` ≠ `ready` sem decisão explícita; nunca editar arquivos nem fazer push entre relatório e aprovação; nunca delegar o veredito de gate. Seções principais: `## WORKFLOW (uma rodada de pré-push de pasta paralela)`, `## SATÉLITES`, `## CONSTRAINTS`.
+
 ---
 
 ## GUIDELINE

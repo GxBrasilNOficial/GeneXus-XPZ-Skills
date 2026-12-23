@@ -27,6 +27,7 @@ trap {
 }
 
 $GuidPattern        = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+$ZeroGuidPattern    = '^0{8}-0{4}-0{4}-0{4}-0{12}$'
 $PlaceholderPattern = '(?i)(YOUR[-_]GUID|GUID[-_]HERE|PLACEHOLDER|TODO[-_]GUID|INSERT[-_]HERE|OBJECT[-_]HERE)'
 $PanelObjectTypeGuid = 'd82625fd-5892-40b0-99c9-5c8559c197fc'
 
@@ -132,11 +133,14 @@ $result = [ordered]@{
         noEmbeddedXmlDeclaration  = $false
         noTextContentInObjects    = $false
         objectsNotEmpty           = $false
+        attributesNotEmpty        = $false
+        attributesValid           = $null
         noPlaceholderContent      = $false
         objectGuidsValid          = $false
         sourceGuidsPresent        = $false
     }
     objectCount     = 0
+    attributeCount  = 0
     blockingReasons = @()
     warnings        = @()
     information     = @()
@@ -237,10 +241,103 @@ if ($null -ne $objectsNode) {
     })
     $piNodes       = @($objectsNode.ChildNodes | Where-Object { $_ -is [System.Xml.XmlProcessingInstruction] })
 
-    # 5a - Objects não vazio
+    $attributesNodes = @($root.SelectNodes("./Attributes"))
+    if ($attributesNodes.Count -eq 1) {
+        $result.attributeCount = @($attributesNodes[0].ChildNodes | Where-Object {
+            $_ -is [System.Xml.XmlElement] -and $_.LocalName -eq "Attribute"
+        }).Count
+        if ($result.attributeCount -gt 0) {
+            $result.checks.attributesNotEmpty = $true
+        }
+    }
+
+    $attributesOnlyValid = $false
+    $attributesOnlyNoPlaceholder = $true
     if ($childElements.Count -eq 0 -and $textNodes.Count -eq 0) {
-        $allFindings.Add((New-Finding -Severity "fail" -Code "objects-empty" `
-            -Message "'<Objects>' nao contem nenhum objeto; verificar se o XML do objeto foi embutido corretamente.")) | Out-Null
+        $result.checks.attributesValid = $false
+        if ($attributesNodes.Count -gt 1) {
+            $allFindings.Add((New-Finding -Severity "fail" -Code "attributes-duplicate-block" `
+                -Message ("Encontrados {0} blocos '<Attributes>' no envelope." -f $attributesNodes.Count))) | Out-Null
+        } elseif ($attributesNodes.Count -eq 1) {
+            $attributesNode = $attributesNodes[0]
+            $attrChildElements = @($attributesNode.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] })
+            $attrTextNodes = @($attributesNode.ChildNodes | Where-Object {
+                $_ -is [System.Xml.XmlText] -and -not [string]::IsNullOrWhiteSpace($_.Value)
+            })
+            $attrPiNodes = @($attributesNode.ChildNodes | Where-Object { $_ -is [System.Xml.XmlProcessingInstruction] })
+            $attrValid = $true
+
+            if ($attrTextNodes.Count -gt 0) {
+                $preview = $attrTextNodes[0].Value.Trim()
+                if ($preview.Length -gt 120) { $preview = $preview.Substring(0, 120) + "..." }
+                $allFindings.Add((New-Finding -Severity "fail" -Code "attributes-text-content" `
+                    -Message "'<Attributes>' contem texto solto em vez de elemento XML. Preview: $preview")) | Out-Null
+                $attrValid = $false
+            }
+            if ($attrPiNodes.Count -gt 0) {
+                foreach ($pi in $attrPiNodes) {
+                    $allFindings.Add((New-Finding -Severity "fail" -Code "attributes-xml-declaration" `
+                        -Message "'<Attributes>' contem declaracao/PI XML interna '<?$($pi.Target) ...' — remover antes de empacotar.")) | Out-Null
+                }
+                $attrValid = $false
+            }
+            if ($attrChildElements.Count -eq 0) {
+                $attrValid = $false
+            }
+            foreach ($attrNode in $attrChildElements) {
+                $attrGuid = $attrNode.GetAttribute("guid")
+                $attrName = $attrNode.GetAttribute("name")
+                $attrTag  = $attrNode.LocalName
+
+                if ($attrTag -ne "Attribute") {
+                    $allFindings.Add((New-Finding -Severity "fail" -Code "attributes-invalid-child-element" `
+                        -Message "'<Attributes>' deve conter apenas elementos '<Attribute>'; encontrado '<$attrTag>' (name='$attrName').")) | Out-Null
+                    $attrValid = $false
+                }
+                if ([string]::IsNullOrEmpty($attrGuid)) {
+                    $allFindings.Add((New-Finding -Severity "fail" -Code "attribute-guid-missing" `
+                        -Message "Elemento '<$attrTag>' (name='$attrName') sem atributo 'guid'.")) | Out-Null
+                    $attrValid = $false
+                } elseif ($attrGuid -match $PlaceholderPattern) {
+                    $allFindings.Add((New-Finding -Severity "fail" -Code "attribute-guid-placeholder" `
+                        -Message "Elemento '<$attrTag>' (name='$attrName'): guid='$attrGuid' parece ser texto de placeholder.")) | Out-Null
+                    $attrValid = $false
+                    $attributesOnlyNoPlaceholder = $false
+                } elseif ($attrGuid -notmatch $GuidPattern) {
+                    $allFindings.Add((New-Finding -Severity "fail" -Code "attribute-guid-invalid" `
+                        -Message "Elemento '<$attrTag>' (name='$attrName'): guid='$attrGuid' nao esta em formato GUID valido.")) | Out-Null
+                    $attrValid = $false
+                } elseif ($attrGuid -match $ZeroGuidPattern) {
+                    $allFindings.Add((New-Finding -Severity "fail" -Code "attribute-guid-zero" `
+                        -Message "Elemento '<$attrTag>' (name='$attrName'): guid zero '$attrGuid' nao permitido.")) | Out-Null
+                    $attrValid = $false
+                }
+                if (-not [string]::IsNullOrEmpty($attrName) -and $attrName -match $PlaceholderPattern) {
+                    $allFindings.Add((New-Finding -Severity "warn" -Code "attribute-name-placeholder" `
+                        -Message "Elemento '<$attrTag>': name='$attrName' parece ser texto de placeholder.")) | Out-Null
+                }
+                if ([string]::IsNullOrEmpty($attrName)) {
+                    $allFindings.Add((New-Finding -Severity "warn" -Code "attribute-name-missing" `
+                        -Message "Elemento '<$attrTag>' sem atributo 'name'.")) | Out-Null
+                }
+            }
+
+            if ($attrValid) {
+                $attributesOnlyValid = $true
+                $result.checks.attributesValid = $true
+            }
+        }
+    }
+
+    # 5a - Objects não vazio (ou pacote valido somente de Attributes top-level)
+    if ($childElements.Count -eq 0 -and $textNodes.Count -eq 0) {
+        if ($attributesOnlyValid) {
+            $allFindings.Add((New-Finding -Severity "info" -Code "attributes-only-package" `
+                -Message ("Pacote contem apenas '<Attributes>' top-level ({0} atributo(s), 0 '<Object>'); aceitacao operacional pela task Import do GeneXus 18 comprovada em KB real (forma '<Objects>' + quebra de linha + '</Objects>'); DDL/reorg, tipo fisico, build e runtime nao comprovados." -f $result.attributeCount))) | Out-Null
+        } else {
+            $allFindings.Add((New-Finding -Severity "fail" -Code "objects-empty" `
+                -Message "'<Objects>' nao contem nenhum objeto; verificar se o XML do objeto foi embutido corretamente.")) | Out-Null
+        }
     } else {
         $result.checks.objectsNotEmpty = $true
     }
@@ -336,7 +433,7 @@ if ($null -ne $objectsNode) {
     if ($allGuidsValid) {
         $result.checks.objectGuidsValid = $true
     }
-    if ($noPlaceholder -and $textNodes.Count -eq 0) {
+    if ($noPlaceholder -and $attributesOnlyNoPlaceholder -and $textNodes.Count -eq 0) {
         $result.checks.noPlaceholderContent = $true
     }
 }

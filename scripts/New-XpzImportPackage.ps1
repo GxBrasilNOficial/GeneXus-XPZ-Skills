@@ -44,6 +44,13 @@
     SDT moderno. O arquivo é validado pelo gate antes do empacotamento; só informar
     após solicitação explícita do usuário para cada troca exata.
 
+.PARAMETER ApprovedAttributeChangesPath
+    Caminho opcional para JSON UTF-8 sem BOM (kind=attribute-drift-approvals,
+    schemaVersion=1) com autorizações exatas de reponteio idBasedOn
+    (Domain:X -> Domain:Y) em Attribute top-level. O arquivo é validado pelo gate
+    antes do empacotamento; caminho vazio explícito bloqueia. Só informar após
+    solicitação explícita do usuário para cada transição exata.
+
 .PARAMETER ReportPath
     Caminho absoluto, novo e terminado em .json para o relatorio de execucao.
     A pasta pai deve existir e nao pode ser area de fonte, acervo, script,
@@ -75,7 +82,9 @@ param(
 
     [string]$ReportPath,
 
-    [string]$ApprovedSdtItemGuidChurnPath = ''
+    [string]$ApprovedSdtItemGuidChurnPath = '',
+
+    [string]$ApprovedAttributeChangesPath
 )
 
 Set-StrictMode -Version Latest
@@ -332,6 +341,7 @@ $RepoRoot = Resolve-XpzPowerShellInputPath -Path $RepoRoot
 $TemplatePackagePath = Resolve-XpzPowerShellInputPath -Path $TemplatePackagePath
 $ApprovedDomainChangesPath = Resolve-XpzPowerShellInputPath -Path $ApprovedDomainChangesPath
 $ApprovedSdtItemGuidChurnPath = Resolve-XpzPowerShellInputPath -Path $ApprovedSdtItemGuidChurnPath
+$ApprovedAttributeChangesPath = Resolve-XpzPowerShellInputPath -Path $ApprovedAttributeChangesPath
 
 $repoCanonical = [IO.Path]::GetFullPath($RepoRoot)
 $roundText = $null
@@ -388,6 +398,9 @@ if (-not (Test-Path -LiteralPath $driftGatePath -PathType Leaf)) {
 if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath') -and [string]::IsNullOrWhiteSpace($ApprovedSdtItemGuidChurnPath)) {
     Write-XpzPackageJsonAndExit -InputObject ([ordered]@{ status = 'bloqueado'; exitCode = 20; stage = 'front-acervo-drift'; repoRoot = $RepoRoot; frontName = $FrontName; acervoResolvedBy = $acervoResolvedBy; blockingReasons = @('autorizacao explicita invalida: caminho de autorizacoes vazio'); warnings = @() }) -ExitCode 20
 }
+if ($PSBoundParameters.ContainsKey('ApprovedAttributeChangesPath') -and [string]::IsNullOrWhiteSpace($ApprovedAttributeChangesPath)) {
+    Write-XpzPackageJsonAndExit -InputObject ([ordered]@{ status = 'bloqueado'; exitCode = 20; stage = 'front-acervo-drift'; repoRoot = $RepoRoot; frontName = $FrontName; acervoResolvedBy = $acervoResolvedBy; blockingReasons = @('autorizacao explicita de Attribute invalida: caminho de autorizacoes vazio'); warnings = @() }) -ExitCode 20
+}
 if ($null -ne $script:reportContext) { Update-XpzExecutionReport -Context $script:reportContext -Stage 'front-acervo-drift' -Writer 'powershell' -Note 'executando gate de drift' }
 $pwshCommand = Get-Command pwsh -ErrorAction Stop
 $driftArgs = @('-NoProfile', '-File', $driftGatePath, '-FrontFolder', $frontDir, '-AcervoFolder', $acervoEffective)
@@ -402,6 +415,10 @@ if ($PSBoundParameters.ContainsKey('ApprovedDomainChangesPath')) {
 if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
     $driftArgs += '-ApprovedSdtItemGuidChurnPath'
     $driftArgs += $ApprovedSdtItemGuidChurnPath
+}
+if ($PSBoundParameters.ContainsKey('ApprovedAttributeChangesPath')) {
+    $driftArgs += '-ApprovedAttributeChangesPath'
+    $driftArgs += $ApprovedAttributeChangesPath
 }
 $driftArgs += '-AsJson'
 $driftChild = Invoke-XpzChildProcess -FileName $pwshCommand.Source -Arguments $driftArgs -OnHeartbeat {

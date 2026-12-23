@@ -116,7 +116,11 @@ param(
     [int]$WatcherIntervalSeconds = 5,
 
     [ValidateRange(30, 3600)]
-    [int]$WatcherSilenceThresholdSeconds = 120
+    [int]$WatcherSilenceThresholdSeconds = 120,
+
+    [switch]$AllowWithoutWatcher,
+
+    [string]$WithoutWatcherReason
 )
 
 Set-StrictMode -Version Latest
@@ -334,8 +338,9 @@ function Invoke-RoundtripChildScript {
         -RedirectStandardOutput $StdOutPath `
         -RedirectStandardError $StdErrPath `
         -NoNewWindow `
-        -PassThru `
-        -Wait
+        -PassThru
+    $null = $process.Handle
+    $process.WaitForExit()
 
     return [ordered]@{
         exitCode = [int]$process.ExitCode
@@ -441,7 +446,13 @@ function New-ImportArguments {
     Add-ArgumentPair -Arguments $arguments -Name '-RedefineExternalPrograms' -Value $RedefineExternalPrograms
     Add-ArgumentPair -Arguments $arguments -Name '-ImportKbInformation' -Value $ImportKbInformation
     Add-SwitchArgument -Arguments $arguments -Name '-VerboseLog' -Enabled $VerboseLog.IsPresent
-    Add-SwitchArgument -Arguments $arguments -Name '-StartWatcher' -Enabled $StartWatcher.IsPresent
+    $effectiveImportStartWatcher = ($StartWatcher.IsPresent -or -not $AllowWithoutWatcher.IsPresent)
+    if ($effectiveImportStartWatcher) {
+        Add-SwitchArgument -Arguments $arguments -Name '-StartWatcher' -Enabled $true
+    } else {
+        Add-SwitchArgument -Arguments $arguments -Name '-AllowWithoutWatcher' -Enabled $true
+        Add-OptionalArgumentPair -Arguments $arguments -Name '-WithoutWatcherReason' -Value $WithoutWatcherReason
+    }
     Add-OptionalArgumentPair -Arguments $arguments -Name '-MonitorLogPath' -Value $EffectiveImportMonitorLogPath
     Add-ArgumentPair -Arguments $arguments -Name '-WatcherIntervalSeconds' -Value $WatcherIntervalSeconds
     Add-ArgumentPair -Arguments $arguments -Name '-WatcherSilenceThresholdSeconds' -Value $WatcherSilenceThresholdSeconds
@@ -535,6 +546,28 @@ try {
         exit 46
     }
 
+    if ($StartWatcher.IsPresent -and $AllowWithoutWatcher.IsPresent) {
+        Add-WarningMessage -Message 'Parametro -AllowWithoutWatcher ignorado na etapa de import porque -StartWatcher foi informado.'
+    }
+    $importStartWatcherEffective = ($StartWatcher.IsPresent -or -not $AllowWithoutWatcher.IsPresent)
+    if (-not $StartWatcher.IsPresent -and $AllowWithoutWatcher.IsPresent -and [string]::IsNullOrWhiteSpace($WithoutWatcherReason)) {
+        Add-BlockingReason -Reason '-AllowWithoutWatcher exige -WithoutWatcherReason nao vazio.'
+        $blocked = [ordered]@{
+            status = 'bloqueado por politica de seguranca'
+            causeId = 'import-real-sem-watcher'
+            summary = 'Escape -AllowWithoutWatcher recusado sem justificativa em -WithoutWatcherReason.'
+            exitCode = 46
+            stage = 'pre-roundtrip'
+            blockingReasons = @($script:BlockingReasons)
+            warnings = @($script:Warnings)
+            strategyTrace = @($script:StrategyTrace)
+        }
+        $blockedJson = ConvertTo-JsonText -InputObject $blocked
+        Write-JsonLogIfSafe -TargetLogPath $resolvedLogPath -JsonPayload $blockedJson
+        Write-Output $blockedJson
+        exit 46
+    }
+
     $scriptsDirectory = Split-Path -Parent $PSCommandPath
     $importScriptPath = Join-Path $scriptsDirectory 'Invoke-GeneXusXpzImport.ps1'
     $buildScriptPath = Join-Path $scriptsDirectory 'Invoke-GeneXusKbBuildAll.ps1'
@@ -611,6 +644,9 @@ try {
             VersionName = $VersionName
             EnvironmentName = $EnvironmentName
             StartWatcher = $StartWatcher.IsPresent
+            ImportStartWatcherEffective = $importStartWatcherEffective
+            AllowWithoutWatcher = $AllowWithoutWatcher.IsPresent
+            WithoutWatcherReason = if ([string]::IsNullOrWhiteSpace($WithoutWatcherReason)) { $null } else { $WithoutWatcherReason.Trim() }
             PostImportDeployValidation = $PostImportDeployValidation.IsPresent
         }
         resolvedPaths = [ordered]@{

@@ -985,6 +985,27 @@ if ($LASTEXITCODE -eq 0) { Write-Output 'ok' }
         ForEach-Object { $_.ToString() }) -join ' '
     Assert-Contains -Text $output -Pattern 'Update-DemoKbFromXpz\.ps1\(reason=roundtrip_exit_only_without_status\)' -Message 'wrapper ImportThenBuild sem roundtripStatus deve ser sinalizado'
 
+    # Lockstep import-real-sem-watcher: wrapper local chamando Invoke-GeneXusXpzImport.ps1 sem StartWatcher nem AllowWithoutWatcher.
+    $importLocalPath = Join-Path $scriptsPath 'Invoke-DemoKbXpzImport.ps1'
+    @'
+#requires -Version 7.4
+param([string]$InputPath)
+& (Join-Path $SharedSkillsRoot 'scripts/Invoke-GeneXusXpzImport.ps1') -InputPath $InputPath
+'@ | Set-Content -LiteralPath $importLocalPath -Encoding utf8NoBOM
+    $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
+        ForEach-Object { $_.ToString() }) -join ' '
+    Assert-Contains -Text $output -Pattern 'Invoke-DemoKbXpzImport\.ps1\(reason=import_real_without_watcher\)' -Message 'wrapper local Import sem StartWatcher/AllowWithoutWatcher deve ser sinalizado'
+
+    @'
+#requires -Version 7.4
+param([string]$InputPath)
+& (Join-Path $SharedSkillsRoot 'scripts/Invoke-GeneXusXpzImport.ps1') -InputPath $InputPath -StartWatcher -MonitorLogPath 'C:\Temp\w.log'
+'@ | Set-Content -LiteralPath $importLocalPath -Encoding utf8NoBOM
+    $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
+        ForEach-Object { $_.ToString() }) -join ' '
+    Assert-NotContains -Text $output -Pattern 'import_real_without_watcher' -Message 'wrapper local Import com StartWatcher nao deve ser sinalizado'
+    Remove-Item -LiteralPath $importLocalPath -Force -ErrorAction SilentlyContinue
+
     @'
 #requires -Version 7.4
 param([string]$InputPath)

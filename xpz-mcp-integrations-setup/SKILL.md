@@ -15,6 +15,8 @@ preset **Command Code**.
 `AGENTS.md`). Seus efeitos, como a configuracao do Jev nos clientes, valem globalmente
 para todas as sessoes; a skill em si nao e vinculada nos harnesses.
 
+> **Resumo rápido (invariantes e mapa):** nada é gravado sem aprovação; credencial somente em cofre DPAPI; operar apenas a partir da raiz de `GeneXus-XPZ-Skills`. Seções principais: `## FRONTEIRA COM A xpz-skills-setup`, `## FLUXO OPERACIONAL`, `## AUDITORIA, ESTADOS E EXIT CODES`, `## SEGURANCA E LIMITES`.
+
 Esta skill **nao** gerencia skills, instrucionais globais, skills oficiais do GeneXus for Agents (payload), bootstrap
 git nem o MCP interno do Cursor. Isso continua com a `xpz-skills-setup`.
 

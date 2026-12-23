@@ -229,6 +229,39 @@ else {
                     }
                 }
             }
+
+            $importWatcherCause = @($exit46Entry.causes | Where-Object { $_.id -eq 'import-real-sem-watcher' })[0]
+            if ($null -eq $importWatcherCause) {
+                Add-Finding -Code 'CATALOG_46_CAUSE' -Message "Causa 'import-real-sem-watcher' ausente em causes[] do exit 46."
+            }
+            else {
+                $expectedImportWatcherWrappers = @(
+                    'Invoke-GeneXusXpzImport.ps1'
+                    'Invoke-GeneXusXpzImportThenBuild.ps1'
+                )
+                $actualImportWatcherWrappers = @($importWatcherCause.wrappers)
+                foreach ($expected in $expectedImportWatcherWrappers) {
+                    if ($actualImportWatcherWrappers -notcontains $expected) {
+                        Add-Finding -Code 'CATALOG_46_CAUSE' -Message "Wrapper esperado ausente na causa 'import-real-sem-watcher': $expected"
+                    }
+                }
+                foreach ($w in $actualImportWatcherWrappers) {
+                    if ($expectedImportWatcherWrappers -notcontains $w) {
+                        Add-Finding -Code 'CATALOG_46_CAUSE' -Message "Wrapper inesperado na causa 'import-real-sem-watcher': $w"
+                    }
+                }
+                foreach ($w in $actualImportWatcherWrappers) {
+                    $wrapperPath = Join-Path $PSScriptRoot $w
+                    if (-not (Test-Path -LiteralPath $wrapperPath -PathType Leaf)) {
+                        Add-Finding -Code 'WRAPPER_MISSING' -Message "Wrapper ausente: $w"
+                        continue
+                    }
+                    $text = [System.IO.File]::ReadAllText($wrapperPath)
+                    if ($text -notmatch 'causeId\s*=\s*''import-real-sem-watcher''') {
+                        Add-Finding -Code 'CAUSEID_LITERAL' -Message "Wrapper $w deve conter a atribuicao literal causeId = 'import-real-sem-watcher'."
+                    }
+                }
+            }
         }
     }
 }

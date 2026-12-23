@@ -173,5 +173,27 @@ if ($mobileAlias.rule -ne 'exportTaskLabel' -or $mobileAlias.declaredTypeName -n
     throw 'alias deve ligar WorkWithDevices declarado a WorkWith mobile no inventario'
 }
 
+$attributesOnlyXml = @'
+<ExportFile>
+  <Objects />
+  <Attributes>
+    <Attribute name="AttrOnlyA" guid="66666666-6666-6666-6666-666666666601" />
+    <Attribute name="AttrOnlyB" guid="66666666-6666-6666-6666-666666666602" />
+  </Attributes>
+</ExportFile>
+'@
+$attributesOnlyPath = Join-Path $tempRoot 'package-attributes-only.import_file.xml'
+[System.IO.File]::WriteAllText($attributesOnlyPath, $attributesOnlyXml, (Get-Utf8NoBomEncoding))
+$resultAttrsOnly = (& $inventoryScript -InputPath $attributesOnlyPath | ConvertFrom-Json)
+if ($resultAttrsOnly.status -ne 'INVENTORY_OK' -or $resultAttrsOnly.exitCode -ne 0) {
+    throw "attributes-only: esperado INVENTORY_OK/0; obtido $($resultAttrsOnly.status)/$($resultAttrsOnly.exitCode)"
+}
+if ($resultAttrsOnly.objectCount -ne 0 -or $resultAttrsOnly.attributeCount -ne 2 -or $resultAttrsOnly.totalItemCount -ne 2) {
+    throw "attributes-only: contagens inesperadas obj=$($resultAttrsOnly.objectCount) attr=$($resultAttrsOnly.attributeCount) total=$($resultAttrsOnly.totalItemCount)"
+}
+if ($resultAttrsOnly.selectiveExport -or $resultAttrsOnly.attributesTopLevelUnreconciled -or $null -ne $resultAttrsOnly.deltaComparison) {
+    throw 'attributes-only: sem delta declarado, selectiveExport e attributesTopLevelUnreconciled devem ser false e deltaComparison nulo.'
+}
+
 Remove-Item -LiteralPath $tempRoot -Recurse -Force
 Write-Output 'GENEXUS_PKG_INVENTORY_SELFTEST_OK'

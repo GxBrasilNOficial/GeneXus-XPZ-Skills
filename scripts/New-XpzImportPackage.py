@@ -24,6 +24,7 @@ from xml.sax.saxutils import quoteattr
 
 
 GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+ZERO_GUID_RE = re.compile(r"^0{8}-0{4}-0{4}-0{4}-0{12}$")
 PLACEHOLDER_RE = re.compile(r"(YOUR[-_]GUID|GUID[-_]HERE|PLACEHOLDER|TODO[-_]GUID|INSERT[-_]HERE|OBJECT[-_]HERE)", re.I)
 PANEL_OBJECT_TYPE_GUID = "d82625fd-5892-40b0-99c9-5c8559c197fc"
 FRONT_REFERENCE_XML_RE = re.compile(
@@ -336,8 +337,8 @@ def classify_front_xmls(front_dir: Path) -> tuple[list[tuple[Path, ET.Element, s
         )
     if unsupported:
         block("raiz XML nao suportada para empacotamento local: " + "; ".join(unsupported))
-    if not objects:
-        block(f"nenhum XML com raiz <Object> encontrado na pasta da frente: {front_dir}")
+    if not objects and not attributes:
+        block(f"nenhum XML com raiz <Object> ou <Attribute> encontrado na pasta da frente: {front_dir}")
     return objects, attributes
 
 
@@ -505,12 +506,68 @@ def build_package_text(
     return "\n".join(lines) + "\n"
 
 
+def _validate_attributes_only_block(
+    attributes_nodes: list[ET.Element],
+) -> tuple[bool, int, list[str], list[str]]:
+    blocking: list[str] = []
+    warnings: list[str] = []
+    if not attributes_nodes:
+        return False, 0, blocking, warnings
+    if len(attributes_nodes) > 1:
+        blocking.append(
+            f"attributes-duplicate-block: encontrados {len(attributes_nodes)} blocos <Attributes>"
+        )
+        return False, 0, blocking, warnings
+    attributes = attributes_nodes[0]
+    if attributes.text and attributes.text.strip():
+        preview = attributes.text.strip()
+        if len(preview) > 120:
+            preview = preview[:120] + "..."
+        blocking.append(f"attributes-text-content: <Attributes> contem texto solto: {preview}")
+    attr_children: list[ET.Element] = []
+    for child in list(attributes):
+        if child.tag is ET.PI:
+            blocking.append(
+                f"attributes-xml-declaration: <Attributes> contem declaracao/PI XML interna '{child.text or ''}'"
+            )
+        elif isinstance(child.tag, str):
+            attr_children.append(child)
+        if child.tail and child.tail.strip():
+            preview = child.tail.strip()
+            if len(preview) > 120:
+                preview = preview[:120] + "..."
+            blocking.append(f"attributes-text-content: <Attributes> contem texto solto: {preview}")
+    if not attr_children:
+        return False, 0, blocking, warnings
+    for child in attr_children:
+        tag_name = local_name(child.tag)
+        name = child.attrib.get("name", "")
+        guid = child.attrib.get("guid", "")
+        if tag_name != "Attribute":
+            blocking.append(
+                f"attributes-invalid-child-element: <Attributes> deve conter apenas <Attribute>; encontrado <{tag_name}> (name='{name}')"
+            )
+        if not guid:
+            blocking.append(f"attribute-guid-missing: elemento <{tag_name}> (name='{name}') sem atributo guid")
+        elif PLACEHOLDER_RE.search(guid):
+            blocking.append(f"attribute-guid-placeholder: elemento <{tag_name}> (name='{name}') parece placeholder")
+        elif not GUID_RE.match(guid):
+            blocking.append(f"attribute-guid-invalid: elemento <{tag_name}> (name='{name}') guid invalido: {guid}")
+        elif ZERO_GUID_RE.match(guid):
+            blocking.append(f"attribute-guid-zero: elemento <{tag_name}> (name='{name}') guid zero nao permitido: {guid}")
+        if PLACEHOLDER_RE.search(name):
+            warnings.append(f"attribute-name-placeholder: elemento <{tag_name}> name parece placeholder: {name}")
+        if not name:
+            warnings.append(f"attribute-name-missing: elemento <{tag_name}> sem atributo name")
+    return (not blocking and len(attr_children) > 0), len(attr_children), blocking, warnings
+
+
 def validate_envelope(package_root: ET.Element) -> tuple[str, list[str], list[str]]:
     blocking: list[str] = []
     warnings: list[str] = []
     if local_name(package_root.tag) != "ExportFile":
         blocking.append(f"root-not-export-file: raiz encontrada {local_name(package_root.tag)}")
-    children = {local_name(child.tag): child for child in list(package_root)}
+    children = {local_name(child.tag): child for child in list(package_root) if isinstance(child.tag, str)}
     for block_name in ("KMW", "Source", "Objects", "Dependencies"):
         if block_name not in children:
             blocking.append(f"missing-{block_name.lower()}: bloco <{block_name}> ausente")
@@ -519,7 +576,7 @@ def validate_envelope(package_root: ET.Element) -> tuple[str, list[str], list[st
     source = children.get("Source")
     if source is not None:
         kb_guid = source.attrib.get("kb", "")
-        version = next((child for child in list(source) if local_name(child.tag) == "Version"), None)
+        version = next((child for child in list(source) if isinstance(child.tag, str) and local_name(child.tag) == "Version"), None)
         version_guid = "" if version is None else version.attrib.get("guid", "")
         if not kb_guid:
             blocking.append("source-kb-missing: Source/@kb ausente")
@@ -535,7 +592,16 @@ def validate_envelope(package_root: ET.Element) -> tuple[str, list[str], list[st
     if objects is not None:
         object_children = [child for child in list(objects) if isinstance(child.tag, str)]
         if not object_children:
-            blocking.append("objects-empty: <Objects> nao contem nenhum objeto")
+            attributes_nodes = [
+                child
+                for child in list(package_root)
+                if isinstance(child.tag, str) and local_name(child.tag) == "Attributes"
+            ]
+            attrs_ok, _, attr_blocking, attr_warnings = _validate_attributes_only_block(attributes_nodes)
+            blocking.extend(attr_blocking)
+            warnings.extend(attr_warnings)
+            if not attrs_ok:
+                blocking.append("objects-empty: <Objects> nao contem nenhum objeto")
         for child in object_children:
             tag_name = local_name(child.tag)
             name = child.attrib.get("name", "")
@@ -632,7 +698,10 @@ def main(argv: list[str]) -> int:
         template_root, envelope_source, envelope_warnings = load_template(template_path, metadata_path)
         validate_template(template_root)
         package_text = build_package_text(template_root, object_roots, attribute_roots)
-        package_root = ET.fromstring(package_text)
+        package_root = ET.fromstring(
+            package_text,
+            parser=ET.XMLParser(target=ET.TreeBuilder(insert_pis=True)),
+        )
         if reporter is not None:
             reporter.update(stage="write-package", note="gravando pacote candidato")
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -654,6 +723,10 @@ def main(argv: list[str]) -> int:
             reporter.update(stage="validate-envelope", note="validando envelope e regras de tipo")
         status, blocking, validation_warnings = validate_envelope(package_root)
         panel_warnings, panel_information = panel_package_findings(object_roots, envelope_source, template_root)
+        if not object_roots and attribute_roots and status != "não apto para prosseguir":
+            panel_information.append(
+                f"attributes-only-package: pacote contem apenas <Attributes> top-level ({len(attribute_roots)} atributo(s), 0 <Object>); aceitacao operacional pela task Import do GeneXus 18 comprovada em KB real (forma <Objects> + quebra de linha + </Objects>); DDL/reorg, tipo fisico, build e runtime nao comprovados."
+            )
         all_warnings = envelope_warnings + validation_warnings + panel_warnings
         if not blocking and all_warnings:
             status = "apto com ressalvas"

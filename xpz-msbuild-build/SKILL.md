@@ -9,6 +9,10 @@ Skill para execução do pipeline de build do GeneXus por `MSBuild`, em execuç�
 interface gráfica. Destina-se a validação pós-import: detectar erros de especificação,
 geração e compilação sem abrir a IDE.
 
+> **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
+> - **Invariantes críticas:** nunca gravar em `C:\Program Files (x86)` nem executar `icacls` na instalação do GeneXus; nunca executar reorg sem autorização explícita; nunca rodar `BuildAll`/`SpecifyGenerate` sem monitoramento legível (`-StartWatcher` ou modo desacoplado `Start-GeneXusKbBuildDetached.ps1`); abortar se `msBuildConcurrency` acusar `MSBuild.exe` na mesma KB; nunca tratar `SpecifyDone`/`GenerateDone` como Build All com pós-build fechado; consultar `scripts/msbuild-exit-codes.catalog.json`.
+> - **Mapa de seções críticas (após 46 KB):** `## ORQUESTRAÇÃO — PASSO A PASSO EXECUTÁVEL`, `## WORKFLOW`, `## QUALITY CHECKLIST`, `## CONSTRAINTS`.
+
 Esta skill não executa reorg por padrão, não substitui o fluxo oficial da trilha paralela
 da KB e não trata sucesso operacional como evidência suficiente de sucesso funcional.
 

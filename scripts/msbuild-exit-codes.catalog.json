@@ -293,6 +293,15 @@
           "jsonHints": ["causeId", "watcherContext.startWatcherRequested", "resolvedPaths", "blockingReasons"]
         },
         {
+          "id": "import-real-sem-watcher",
+          "condition": "Importacao real sem -StartWatcher/-MonitorLogPath (ou com -MonitorLogPath apontando para diretorio existente, ou com -AllowWithoutWatcher sem -WithoutWatcherReason nao vazio).",
+          "wrappers": [
+            "Invoke-GeneXusXpzImport.ps1",
+            "Invoke-GeneXusXpzImportThenBuild.ps1"
+          ],
+          "jsonHints": ["causeId", "watcherContext.withoutWatcherAllowed", "watcherContext.withoutWatcherReason", "resolvedPaths.MonitorLogPath", "blockingReasons"]
+        },
+        {
           "id": "roundtrip-import-nao-apto-build",
           "condition": "Invoke-GeneXusXpzImportThenBuild.ps1 nao executou BuildAll porque o JSON de importacao nao ficou apto para build, apesar de nao haver codigo de import mais especifico a propagar.",
           "wrappers": ["Invoke-GeneXusXpzImportThenBuild.ps1"],

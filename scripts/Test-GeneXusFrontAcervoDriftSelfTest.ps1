@@ -1099,6 +1099,230 @@ try {
     Assert-True ($unreadableFindings[0].severity -eq 'fail') 'Caso 69: domain-input-unreadable deveria ser fail.'
     Assert-True ($rUnreadable.domainsScanned -eq 0) "Caso 69: Domain ilegivel nao deve ser contado como escaneado; domainsScanned=$($rUnreadable.domainsScanned)"
 
+    # --- Casos 70-80: -ApprovedAttributeChangesPath (idBasedOn Domain:X -> Domain:Y) e normalizacao canonica de GUID ---
+    function New-FixtureIdBasedOnAttributeXml {
+        param(
+            [string]$Name,
+            [string]$Guid,
+            [string]$IdBasedOn = '',
+            [string]$TypeValue = '',
+            [string]$Length = ''
+        )
+        $props = [System.Collections.Generic.List[string]]::new()
+        if (-not [string]::IsNullOrEmpty($TypeValue)) {
+            $props.Add("    <Property><Name>ATTCUSTOMTYPE</Name><Value>$TypeValue</Value></Property>") | Out-Null
+        }
+        if ($PSBoundParameters.ContainsKey('IdBasedOn') -and $null -ne $IdBasedOn) {
+            if ($IdBasedOn -eq '') {
+                $props.Add("    <Property><Name>idBasedOn</Name><Value></Value></Property>") | Out-Null
+            } else {
+                $props.Add("    <Property><Name>idBasedOn</Name><Value>$IdBasedOn</Value></Property>") | Out-Null
+            }
+        }
+        if (-not [string]::IsNullOrEmpty($Length)) {
+            $props.Add("    <Property><Name>Length</Name><Value>$Length</Value></Property>") | Out-Null
+        }
+        return @"
+<Attribute name="$Name" fullyQualifiedName="$Name" guid="$Guid">
+  <Properties>
+$($props -join "`n")
+  </Properties>
+</Attribute>
+"@
+    }
+    function Write-AttributeApprovalFile {
+        param([string]$Path, [object[]]$Approvals)
+        $parent = Split-Path -Parent $Path
+        if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force) }
+        $payload = [ordered]@{
+            kind = 'attribute-drift-approvals'
+            schemaVersion = 1
+            approvals = @($Approvals)
+        }
+        Write-Utf8NoBomText -Path $Path -Content (ConvertTo-Json -InputObject $payload -Depth 8)
+    }
+
+    $attrIdGuid = 'dddddddd-4444-4444-4444-444444444444'
+    $attrIdGuidBraced = "{$attrIdGuid}"
+    $attrIdGuidUpper = $attrIdGuid.ToUpperInvariant()
+
+    # Caso 70: idBasedOn Domain:DomA -> Domain:DomB sem aprovacao bloqueia com requiredApproval em objeto.
+    $c70Front = Join-Path $tempRoot 'case70-front'
+    $c70Acervo = Join-Path $tempRoot 'case70-acervo'
+    [void](New-Item -ItemType Directory -Path $c70Front, (Join-Path $c70Acervo 'Attribute') -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c70Front 'AttrMono.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrMono' -Guid $attrIdGuid -IdBasedOn 'Domain:DomB')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c70Acervo 'Attribute') 'AttrMono.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrMono' -Guid $attrIdGuid -IdBasedOn 'Domain:DomA')
+    $r70 = & $gateScript -FrontFolder $c70Front -AcervoFolder $c70Acervo -AsJson | ConvertFrom-Json
+    Assert-True ($r70.status -eq 'fail') "Caso 70: idBasedOn sem aprovacao deveria falhar; obtido $($r70.status)"
+    $f70 = @($r70.findings | Where-Object { $_.code -eq 'front-attribute-type-signature-drift' })
+    Assert-True ($f70.Count -eq 1) "Caso 70: esperado 1 finding front-attribute-type-signature-drift; obtido $($f70.Count)"
+    Assert-True ($f70[0].message -match '-ApprovedAttributeChangesPath' -and $f70[0].message -notmatch 'sempre bloqueadas') "Caso 70: mensagem deveria orientar aprovacao exata; obtido '$($f70[0].message)'"
+    Assert-True ($f70[0].requiredApproval.objectGuid -eq $attrIdGuid -and $f70[0].requiredApproval.field -eq 'idBasedOn' -and $f70[0].requiredApproval.oldValue -eq 'Domain:DomA' -and $f70[0].requiredApproval.newValue -eq 'Domain:DomB') 'Caso 70: requiredApproval objeto inesperado.'
+
+    # Caso 71: aprovacao exata libera e emite info com ressalva de SGBD/reorg/consumidores.
+    $c71Approval = Join-Path $tempRoot 'case71-approval.json'
+    Write-AttributeApprovalFile -Path $c71Approval -Approvals @([ordered]@{ objectGuid = $attrIdGuid; field = 'idBasedOn'; oldValue = 'Domain:DomA'; newValue = 'Domain:DomB' })
+    $r71 = & $gateScript -FrontFolder $c70Front -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath $c71Approval -AsJson | ConvertFrom-Json
+    Assert-True ($r71.status -eq 'pass') "Caso 71: aprovacao exata deveria passar; obtido $($r71.status)"
+    $f71 = @($r71.findings | Where-Object { $_.code -eq 'front-attribute-change-approved' })
+    Assert-True ($f71.Count -eq 1 -and $f71[0].severity -eq 'info' -and $f71[0].message -match 'SGBD') 'Caso 71: finding informativo com ressalva ausente.'
+
+    # Caso 72: caminho relativo do JSON resolve pela localizacao do PowerShell (CWD divergente).
+    $c72Dir = Join-Path $tempRoot 'case72-rel'
+    $c72Name = 'attr-rel-approval.json'
+    Write-AttributeApprovalFile -Path (Join-Path $c72Dir $c72Name) -Approvals @([ordered]@{ objectGuid = $attrIdGuid; field = 'idBasedOn'; oldValue = 'Domain:DomA'; newValue = 'Domain:DomB' })
+    $origPsLoc72 = (Get-Location).Path
+    $origCwd72 = [System.IO.Directory]::GetCurrentDirectory()
+    try {
+        Push-Location -LiteralPath $c72Dir
+        [System.IO.Directory]::SetCurrentDirectory($tempRoot)
+        Assert-True (-not [System.IO.File]::Exists($c72Name)) 'Caso 72: arquivo nao deveria existir no CWD do processo.'
+        $r72 = & $gateScript -FrontFolder $c70Front -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath $c72Name -AsJson | ConvertFrom-Json
+        Assert-True ($r72.status -eq 'pass' -and @($r72.findings | Where-Object { $_.code -eq 'front-attribute-change-approved' }).Count -eq 1) 'Caso 72: aprovacao relativa deveria passar.'
+    } finally {
+        [System.IO.Directory]::SetCurrentDirectory($origCwd72)
+        Pop-Location
+        Set-Location -LiteralPath $origPsLoc72
+    }
+
+    # Caso 73: arquivos de aprovacao invalidos bloqueiam com front-attribute-change-approval-invalid.
+    $r73Empty = & $gateScript -FrontFolder $c70Front -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath '' -AsJson | ConvertFrom-Json
+    Assert-True ($r73Empty.status -eq 'fail' -and @($r73Empty.findings | Where-Object { $_.code -eq 'front-attribute-change-approval-invalid' }).Count -eq 1) 'Caso 73: caminho vazio deveria bloquear.'
+    $r73Missing = & $gateScript -FrontFolder $c70Front -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath (Join-Path $tempRoot 'nao-existe-73.json') -AsJson | ConvertFrom-Json
+    Assert-True ($r73Missing.status -eq 'fail' -and @($r73Missing.findings | Where-Object { $_.code -eq 'front-attribute-change-approval-invalid' }).Count -eq 1) 'Caso 73: arquivo ausente deveria bloquear.'
+    $c73Bom = Join-Path $tempRoot 'case73-bom.json'
+    [System.IO.File]::WriteAllText($c73Bom, '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[]}', [System.Text.UTF8Encoding]::new($true))
+    $invalidRawCases73 = @(
+        @{ label = 'bom'; path = $c73Bom },
+        @{ label = 'malformed'; raw = '{bad' },
+        @{ label = 'root-array'; raw = '[]' },
+        @{ label = 'root-missing-approvals'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1}' },
+        @{ label = 'root-unknown'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[],"extra":1}' },
+        @{ label = 'root-dup'; raw = '{"kind":"attribute-drift-approvals","kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[]}' },
+        @{ label = 'kind-wrong'; raw = '{"kind":"domain-drift-approvals","schemaVersion":1,"approvals":[]}' },
+        @{ label = 'ver-float'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1.5,"approvals":[]}' },
+        @{ label = 'ver-str'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":"1","approvals":[]}' },
+        @{ label = 'ver-overflow'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":999999999999,"approvals":[]}' },
+        @{ label = 'item-missing'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"Domain:A"}]}' },
+        @{ label = 'item-unknown'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"Domain:A","newValue":"Domain:B","x":1}]}' },
+        @{ label = 'item-dup-key'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","field":"idBasedOn","oldValue":"Domain:A","newValue":"Domain:B"}]}' },
+        @{ label = 'field-blocked'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"ATTCUSTOMTYPE","oldValue":"Domain:A","newValue":"Domain:B"}]}' },
+        @{ label = 'guid-invalid'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"not-a-guid","field":"idBasedOn","oldValue":"Domain:A","newValue":"Domain:B"}]}' },
+        @{ label = 'guid-zero'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"00000000-0000-0000-0000-000000000000","field":"idBasedOn","oldValue":"Domain:A","newValue":"Domain:B"}]}' },
+        @{ label = 'old-empty'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"","newValue":"Domain:B"}]}' },
+        @{ label = 'no-domain-prefix'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"Attribute:A","newValue":"Domain:B"}]}' },
+        @{ label = 'edge-spaces'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":" Domain:A ","newValue":"Domain:B"}]}' },
+        @{ label = 'blank-after-prefix'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"Domain:   ","newValue":"Domain:B"}]}' },
+        @{ label = 'noop-equal'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"Domain:A","newValue":"Domain:A"}]}' },
+        @{ label = 'duplicate-entry'; raw = '{"kind":"attribute-drift-approvals","schemaVersion":1,"approvals":[{"objectGuid":"dddddddd-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"Domain:A","newValue":"Domain:B"},{"objectGuid":"DDDDDDDD-4444-4444-4444-444444444444","field":"idBasedOn","oldValue":"Domain:A","newValue":"Domain:B"}]}' }
+    )
+    foreach ($badCase in $invalidRawCases73) {
+        $badPath = if ($badCase.ContainsKey('path')) { [string]$badCase.path } else {
+            $p = Join-Path $tempRoot "case73-$($badCase.label).json"
+            Write-Utf8NoBomText -Path $p -Content ([string]$badCase.raw)
+            $p
+        }
+        $rBad = & $gateScript -FrontFolder $c70Front -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath $badPath -AsJson | ConvertFrom-Json
+        Assert-True ($rBad.status -eq 'fail' -and @($rBad.findings | Where-Object { $_.code -eq 'front-attribute-change-approval-invalid' }).Count -ge 1) "Caso 73 ($($badCase.label)): deveria falhar com front-attribute-change-approval-invalid."
+    }
+
+    # Caso 74: unmatched em diferenca so de caixa e em frente vazia (0 XMLs) preserva suppliedApproval.
+    $c74CaseFront = Join-Path $tempRoot 'case74-front-case'
+    $c74EmptyFront = Join-Path $tempRoot 'case74-front-empty'
+    [void](New-Item -ItemType Directory -Path $c74CaseFront, $c74EmptyFront -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c74CaseFront 'AttrMono.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrMono' -Guid $attrIdGuid -IdBasedOn 'Domain:doma')
+    $c74CaseApproval = Join-Path $tempRoot 'case74-case-approval.json'
+    Write-AttributeApprovalFile -Path $c74CaseApproval -Approvals @([ordered]@{ objectGuid = $attrIdGuid; field = 'idBasedOn'; oldValue = 'Domain:DomA'; newValue = 'Domain:doma' })
+    $r74Case = & $gateScript -FrontFolder $c74CaseFront -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath $c74CaseApproval -AsJson | ConvertFrom-Json
+    $u74Case = @($r74Case.findings | Where-Object { $_.code -eq 'front-attribute-change-approval-unmatched' })
+    Assert-True ($r74Case.status -eq 'fail' -and $u74Case.Count -eq 1 -and $u74Case[0].suppliedApproval.newValue -eq 'Domain:doma') 'Caso 74a: diferenca so de caixa deveria deixar aprovacao unmatched.'
+    $r74Empty = & $gateScript -FrontFolder $c74EmptyFront -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath $c71Approval -AsJson | ConvertFrom-Json
+    $u74Empty = @($r74Empty.findings | Where-Object { $_.code -eq 'front-attribute-change-approval-unmatched' })
+    Assert-True ($r74Empty.status -eq 'fail' -and $u74Empty.Count -eq 1 -and $u74Empty[0].suppliedApproval.objectGuid -eq $attrIdGuid) 'Caso 74b: frente vazia com aprovacao carregada nao pode sair not-applicable.'
+
+    # Caso 75: idBasedOn ausente/vazio em um dos lados ou sem prefixo Domain: nao e elegivel (IDE).
+    $c75Front = Join-Path $tempRoot 'case75-front'
+    [void](New-Item -ItemType Directory -Path $c75Front -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c75Front 'AttrMono.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrMono' -Guid $attrIdGuid -IdBasedOn '')
+    $r75 = & $gateScript -FrontFolder $c75Front -AcervoFolder $c70Acervo -AsJson | ConvertFrom-Json
+    $f75 = @($r75.findings | Where-Object { $_.code -eq 'front-attribute-type-signature-drift' })
+    Assert-True ($r75.status -eq 'fail' -and $f75.Count -eq 1 -and $null -eq $f75[0].PSObject.Properties['requiredApproval'] -and $f75[0].message -match 'IDE GeneXus') 'Caso 75: idBasedOn vazio nao pode ser elegivel para aprovacao.'
+
+    # Caso 76: caso misto (idBasedOn aprovado + ATTCUSTOMTYPE divergente ou Length reduzido) continua bloqueando.
+    $c76Front = Join-Path $tempRoot 'case76-front'
+    $c76Acervo = Join-Path $tempRoot 'case76-acervo'
+    [void](New-Item -ItemType Directory -Path $c76Front, (Join-Path $c76Acervo 'Attribute') -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c76Front 'AttrMix.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrMix' -Guid $attrIdGuid -IdBasedOn 'Domain:DomB' -TypeValue 'bas:VarChar' -Length '8')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c76Acervo 'Attribute') 'AttrMix.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrMix' -Guid $attrIdGuid -IdBasedOn 'Domain:DomA' -TypeValue 'bas:Numeric' -Length '10')
+    $r76 = & $gateScript -FrontFolder $c76Front -AcervoFolder $c76Acervo -ApprovedAttributeChangesPath $c71Approval -AsJson | ConvertFrom-Json
+    Assert-True ($r76.status -eq 'fail') 'Caso 76: caso misto deveria continuar bloqueando.'
+    Assert-True (@($r76.findings | Where-Object { $_.code -eq 'front-attribute-change-approved' }).Count -eq 1) 'Caso 76: finding aprovado separado ausente.'
+    Assert-True (@($r76.findings | Where-Object { $_.code -eq 'front-attribute-type-signature-drift' }).Count -eq 1) 'Caso 76: ATTCUSTOMTYPE deveria permanecer bloqueado.'
+    Assert-True (@($r76.findings | Where-Object { $_.code -eq 'front-attribute-size-reduction' }).Count -eq 1) 'Caso 76: reducao de Length deveria permanecer bloqueada.'
+
+    # Caso 77: convivencia com -ApprovedAttributeSizeGrowth.
+    $c77Front = Join-Path $tempRoot 'case77-front'
+    $c77Acervo = Join-Path $tempRoot 'case77-acervo'
+    [void](New-Item -ItemType Directory -Path $c77Front, (Join-Path $c77Acervo 'Attribute') -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c77Front 'AttrCoex.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrCoex' -Guid $attrIdGuid -IdBasedOn 'Domain:DomB' -Length '12')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c77Acervo 'Attribute') 'AttrCoex.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrCoex' -Guid $attrIdGuid -IdBasedOn 'Domain:DomA' -Length '10')
+    $r77 = & $gateScript -FrontFolder $c77Front -AcervoFolder $c77Acervo -ApprovedAttributeSizeGrowth "$attrIdGuid|Length|10|12" -ApprovedAttributeChangesPath $c71Approval -AsJson | ConvertFrom-Json
+    Assert-True ($r77.status -eq 'pass') "Caso 77: convivencia deveria passar; obtido $($r77.status)"
+    Assert-True (@($r77.findings | Where-Object { $_.code -eq 'front-attribute-change-approved' }).Count -eq 1 -and @($r77.findings | Where-Object { $_.code -eq 'front-attribute-size-growth-authorized' }).Count -eq 1) 'Caso 77: ambas as aprovacoes deveriam constar.'
+
+    # Caso 78: os 4 cenarios empiricos de normalizacao canonica de GUID de Attribute.
+    $c78aFront = Join-Path $tempRoot 'case78a-front'
+    [void](New-Item -ItemType Directory -Path $c78aFront -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c78aFront 'AttrMono.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrMono' -Guid $attrIdGuidBraced -IdBasedOn 'Domain:DomB')
+    $r78aBlock = & $gateScript -FrontFolder $c78aFront -AcervoFolder $c70Acervo -AsJson | ConvertFrom-Json
+    Assert-True ($r78aBlock.status -eq 'fail' -and @($r78aBlock.findings | Where-Object { $_.code -eq 'front-attribute-type-signature-drift' }).Count -eq 1 -and @($r78aBlock.findings | Where-Object { $_.code -eq 'front-only-new-attribute' }).Count -eq 0) 'Caso 78a: acervo=D e frente={D} sem aprovacao deve bloquear.'
+    $r78aOk = & $gateScript -FrontFolder $c78aFront -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath $c71Approval -AsJson | ConvertFrom-Json
+    Assert-True ($r78aOk.status -eq 'pass' -and @($r78aOk.findings | Where-Object { $_.code -eq 'front-attribute-change-approved' }).Count -eq 1) 'Caso 78a: acervo=D e frente={D} com aprovacao em D deve passar.'
+
+    $c78bFront = Join-Path $tempRoot 'case78b-front'
+    $c78bAcervo = Join-Path $tempRoot 'case78b-acervo'
+    [void](New-Item -ItemType Directory -Path $c78bFront, (Join-Path $c78bAcervo 'Attribute') -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c78bFront 'AttrT.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrT' -Guid $attrIdGuidBraced -TypeValue 'bas:VarChar')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c78bAcervo 'Attribute') 'AttrT.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrT' -Guid $attrIdGuid -TypeValue 'bas:Numeric')
+    $r78b = & $gateScript -FrontFolder $c78bFront -AcervoFolder $c78bAcervo -AsJson | ConvertFrom-Json
+    Assert-True ($r78b.status -eq 'fail' -and @($r78b.findings | Where-Object { $_.code -eq 'front-attribute-type-signature-drift' }).Count -eq 1 -and @($r78b.findings | Where-Object { $_.code -eq 'front-only-new-attribute' }).Count -eq 0) 'Caso 78b: Numeric->VarChar com {D} vs D deve bloquear.'
+
+    $c78cFront = Join-Path $tempRoot 'case78c-front'
+    $c78cAcervo = Join-Path $tempRoot 'case78c-acervo'
+    [void](New-Item -ItemType Directory -Path $c78cFront, (Join-Path $c78cAcervo 'Attribute') -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c78cFront 'AttrA.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrA' -Guid $attrIdGuidUpper -IdBasedOn 'Domain:DomB')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c78cAcervo 'Attribute') 'AttrA.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrA' -Guid $attrIdGuid -IdBasedOn 'Domain:DomA')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c78cAcervo 'Attribute') 'AttrADup.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrADup' -Guid $attrIdGuidBraced -IdBasedOn 'Domain:DomC')
+    $r78c = & $gateScript -FrontFolder $c78cFront -AcervoFolder $c78cAcervo -AsJson | ConvertFrom-Json
+    Assert-True ($r78c.status -eq 'fail' -and @($r78c.findings | Where-Object { $_.code -eq 'front-attribute-type-signature-ambiguous-acervo' }).Count -eq 1) 'Caso 78c: acervo com D e {D} deve detectar ambiguidade.'
+
+    $c78dFront = Join-Path $tempRoot 'case78d-front'
+    $c78dAcervo = Join-Path $tempRoot 'case78d-acervo'
+    [void](New-Item -ItemType Directory -Path $c78dFront, (Join-Path $c78dAcervo 'Attribute') -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c78dFront 'AttrS.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrS' -Guid $attrIdGuidBraced -Length '12')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c78dAcervo 'Attribute') 'AttrS.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrS' -Guid $attrIdGuidBraced -Length '10')
+    $r78d = & $gateScript -FrontFolder $c78dFront -AcervoFolder $c78dAcervo -ApprovedAttributeSizeGrowth "$attrIdGuid|Length|10|12" -AsJson | ConvertFrom-Json
+    Assert-True ($r78d.status -eq 'pass' -and @($r78d.findings | Where-Object { $_.code -eq 'front-attribute-size-growth-authorized' }).Count -eq 1) 'Caso 78d: SizeGrowth em formato D deve casar com XML {D}.'
+
+    # Caso 79: GUID zero nao e elegivel para aprovacao de idBasedOn nem emite requiredApproval.
+    $c79Front = Join-Path $tempRoot 'case79-front'
+    $c79Acervo = Join-Path $tempRoot 'case79-acervo'
+    [void](New-Item -ItemType Directory -Path $c79Front, (Join-Path $c79Acervo 'Attribute') -Force)
+    Write-Utf8NoBomText -Path (Join-Path $c79Front 'AttrZero.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrZero' -Guid '00000000-0000-0000-0000-000000000000' -IdBasedOn 'Domain:DomB')
+    Write-Utf8NoBomText -Path (Join-Path (Join-Path $c79Acervo 'Attribute') 'AttrZero.xml') -Content (New-FixtureIdBasedOnAttributeXml -Name 'AttrZero' -Guid '00000000-0000-0000-0000-000000000000' -IdBasedOn 'Domain:DomA')
+    $r79 = & $gateScript -FrontFolder $c79Front -AcervoFolder $c79Acervo -AsJson | ConvertFrom-Json
+    $f79 = @($r79.findings | Where-Object { $_.code -eq 'front-attribute-type-signature-drift' })
+    Assert-True ($r79.status -eq 'fail' -and $f79.Count -eq 1 -and $null -eq $f79[0].PSObject.Properties['requiredApproval']) 'Caso 79: GUID zero nao pode ser elegivel nem emitir requiredApproval.'
+
+    # Caso 80: -ApprovedAttributeChangesPath e recusado no modo explicito (-ObjectXmlPaths).
+    $c80Threw = $false
+    try {
+        [void](& $gateScript -ObjectXmlPaths @((Join-Path $c70Front 'AttrMono.xml')) -AcervoFolder $c70Acervo -ApprovedAttributeChangesPath $c71Approval -AsJson)
+    } catch {
+        $c80Threw = $true
+    }
+    Assert-True $c80Threw 'Caso 80: -ApprovedAttributeChangesPath deve ser recusado com -ObjectXmlPaths.'
+
     Write-Output 'GENEXUS_FRONT_ACERVO_DRIFT_SELFTEST_OK'
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {

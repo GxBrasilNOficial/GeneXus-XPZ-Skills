@@ -10,6 +10,8 @@ para arquivos `.xpz` novos e dispara sincronização automaticamente. O monitor 
 após reboots e continua rodando enquanto o sistema estiver ligado. Cada KB pode ter 
 seu próprio daemon independente.
 
+> **Resumo rápido (invariantes e mapa):** requer permissões de administrador (Task Scheduler); validar existência da pasta antes de instalar; esperar alguns segundos após criação de `.xpz`; nunca corromper/perder logs; nome único `XpzDaemon_<NomeDaKB>`. Seções principais: `## WORKFLOW - INSTALAR`, `## WORKFLOW - PARAR`, `## WORKFLOW - REMOVER`, `## CONSTRAINTS`, `## LIMITES`.
+
 ---
 
 ## GUIDELINE

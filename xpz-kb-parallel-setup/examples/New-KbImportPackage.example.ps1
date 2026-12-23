@@ -34,7 +34,7 @@ detecta introducao de trailing whitespace novo e nao e detector completo de
 whitespace, reindentacao ou EOL. Acervo ambiguo por guid gera diagnostico informativo
 front-object-type-drift-ambiguous-acervo, sem escolher tipo automaticamente.
 
-O gate 9-FD também compara assinaturas funcionais de Attribute, Domains autônomos e a identidade de Item/LevelInfo de SDTs modernos da frente com o baseline em SDT/ do acervo. -ApprovedAttributeSizeGrowth encaminha ao motor cada tupla exata <GUID>|<campo>|<valor-acervo>|<valor-frente>, após solicitação explícita do usuário nesta execução. -ApprovedDomainChangesPath encaminha o arquivo JSON UTF-8 sem BOM kind=domain-drift-approvals/schemaVersion=1; cada autorização deve corresponder exatamente a um finding. -ApprovedSdtItemGuidChurnPath encaminha o arquivo JSON UTF-8 sem BOM kind=sdt-item-guid-churn-approvals/schemaVersion=1 com a autorização exata de cada troca de GUID de Item/LevelInfo de SDT moderno; caminho vazio explícito bloqueia. Identidade inválida ou ambígua, colisões, leitura incompleta, entrada de Domain ilegível, não resolvida ou sem raiz (domain-input-unreadable, no modo explícito e na rota por pasta da frente), Domain aninhado, campos destrutivos, redução de tamanho e autorizações inválidas ou sem correspondência continuam bloqueando.
+O gate 9-FD também compara assinaturas funcionais de Attribute, Domains autônomos e a identidade de Item/LevelInfo de SDTs modernos da frente com o baseline em SDT/ do acervo. -ApprovedAttributeSizeGrowth encaminha ao motor cada tupla exata <GUID>|<campo>|<valor-acervo>|<valor-frente>, após solicitação explícita do usuário nesta execução. -ApprovedAttributeChangesPath encaminha o arquivo JSON UTF-8 sem BOM kind=attribute-drift-approvals/schemaVersion=1 com autorizações exatas de reponteio idBasedOn (Domain:X -> Domain:Y) em Attribute top-level; caminho vazio explícito bloqueia. -ApprovedDomainChangesPath encaminha o arquivo JSON UTF-8 sem BOM kind=domain-drift-approvals/schemaVersion=1; cada autorização deve corresponder exatamente a um finding. -ApprovedSdtItemGuidChurnPath encaminha o arquivo JSON UTF-8 sem BOM kind=sdt-item-guid-churn-approvals/schemaVersion=1 com a autorização exata de cada troca de GUID de Item/LevelInfo de SDT moderno; caminho vazio explícito bloqueia. Identidade inválida ou ambígua, colisões, leitura incompleta, entrada de Domain ilegível, não resolvida ou sem raiz (domain-input-unreadable, no modo explícito e na rota por pasta da frente), Domain aninhado, campos destrutivos, redução de tamanho e autorizações inválidas ou sem correspondência continuam bloqueando.
 
 .PARAMETER FrontName
 Nome da subpasta da frente no formato `NomeCurto_GUID_YYYYMMDD`.
@@ -70,6 +70,9 @@ Caminho do JSON UTF-8 sem BOM de aprovações exatas, com kind=domain-drift-appr
 .PARAMETER ApprovedSdtItemGuidChurnPath
 Caminho do JSON UTF-8 sem BOM de aprovações exatas de troca de GUID de Item/LevelInfo de SDT moderno, com kind=sdt-item-guid-churn-approvals e schemaVersion=1; só informar após decisão explícita do usuário sobre cada troca. O wrapper encaminha o caminho, inclusive vazio explícito (que bloqueia), ao motor compartilhado.
 
+.PARAMETER ApprovedAttributeChangesPath
+Caminho do JSON UTF-8 sem BOM de aprovações exatas de reponteio idBasedOn (Domain:X -> Domain:Y) em Attribute top-level, com kind=attribute-drift-approvals e schemaVersion=1; só informar após decisão explícita do usuário sobre cada transição. O wrapper encaminha o caminho, inclusive vazio explícito (que bloqueia), ao motor compartilhado.
+
 .PARAMETER ReportPath
 Caminho absoluto, novo e terminado em `.json`, preferencialmente sob `Temp`.
 A pasta pai deve existir; caminhos em areas de acervo, frente, scripts,
@@ -104,7 +107,9 @@ param(
 
     [string]$SharedSkillsRoot = "C:\CAMINHO\PARA\GeneXus-XPZ-Skills",
 
-    [string]$ApprovedSdtItemGuidChurnPath
+    [string]$ApprovedSdtItemGuidChurnPath,
+
+    [string]$ApprovedAttributeChangesPath
 )
 
 Set-StrictMode -Version Latest
@@ -145,6 +150,10 @@ if (-not [string]::IsNullOrWhiteSpace($ApprovedDomainChangesPath)) {
 
 if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
     $argsForEngine.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
+}
+
+if ($PSBoundParameters.ContainsKey('ApprovedAttributeChangesPath')) {
+    $argsForEngine.ApprovedAttributeChangesPath = $ApprovedAttributeChangesPath
 }
 
 & $enginePath @argsForEngine

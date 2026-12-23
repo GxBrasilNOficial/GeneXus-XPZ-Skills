@@ -18,11 +18,18 @@
     funcional contra XMLs Attribute do acervo: ATTCUSTOMTYPE, idBasedOn, Length,
     Decimals, AttMaxLen, AttAvgLen, AttCollection, Signed e idDATEFORMAT. Drift,
     identidade sem GUID, GUID duplicado no acervo ou propriedade de assinatura
-    duplicada bloqueiam. Mudança de tipo e redução de Length/AttMaxLen sempre
-    bloqueiam. Aumento desses campos só passa com -ApprovedAttributeSizeGrowth,
-    vinculado a GUID, campo e valores exatos, após solicitação explícita do
-    usuário na sessão. Attribute sem GUID correspondente no acervo é tratado
-    como novo e não tem baseline comparável.
+    duplicada bloqueiam. Redução de Length/AttMaxLen e mudanças estruturais fora
+    das exceções pontuais sempre bloqueiam. Aumento numérico de Length/AttMaxLen
+    só passa com -ApprovedAttributeSizeGrowth, vinculado a GUID, campo e valores
+    exatos, após solicitação explícita do usuário na sessão. Reponteio exato de
+    idBasedOn entre Domains (Domain:X -> Domain:Y) só passa com
+    -ApprovedAttributeChangesPath (JSON UTF-8 sem BOM,
+    kind=attribute-drift-approvals, schemaVersion=1), após solicitação explícita
+    do usuário para cada troca exata. A indexação e busca de Attribute
+    normalizam GUIDs válidos para o formato D minúsculo (com fallback textual
+    apenas para string não parseável); a aprovação de idBasedOn exige GUID
+    válido não zero em formato canônico. Attribute sem GUID correspondente no
+    acervo é tratado como novo e não tem baseline comparável.
 
     Também compara a identidade dos itens (Item/LevelInfo) dos SDTs modernos da
     frente contra o baseline em AcervoFolder/SDT, bloqueando troca de GUID sem
@@ -53,6 +60,13 @@
     explícito Domain-only. O mesmo formato já usado pela sincronização; só informar
     após solicitação explícita do usuário para cada troca exata.
 
+.PARAMETER ApprovedAttributeChangesPath
+    Caminho opcional para JSON UTF-8 sem BOM (kind=attribute-drift-approvals,
+    schemaVersion=1) com autorizações exatas de reponteio idBasedOn
+    (Domain:X -> Domain:Y) em Attribute top-level. Restrito ao conjunto de
+    parâmetros Folder (não aceito com -ObjectXmlPaths). Só informar após
+    solicitação explícita do usuário para cada transição exata.
+
 .PARAMETER AsJson
     Emite resultado estruturado em JSON.
 
@@ -80,7 +94,10 @@ param(
 
     [switch]$AsJson,
 
-    [string]$ApprovedSdtItemGuidChurnPath = ''
+    [string]$ApprovedSdtItemGuidChurnPath = '',
+
+    [Parameter(ParameterSetName = 'Folder')]
+    [string]$ApprovedAttributeChangesPath
 )
 
 Set-StrictMode -Version Latest
@@ -460,6 +477,172 @@ function Normalize-GeneXusAttributeSignatureValue {
     return $Value.Trim().ToLowerInvariant()
 }
 
+function ConvertTo-GeneXusCanonicalAttributeGuid {
+    param([AllowNull()][string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) { return '' }
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse($Value.Trim(), [ref]$parsed) -or $parsed -eq [guid]::Empty) { return '' }
+    return $parsed.ToString('D').ToLowerInvariant()
+}
+
+function ConvertTo-GeneXusAttributeLookupGuid {
+    param([AllowNull()][string]$Value)
+
+    $canonical = ConvertTo-GeneXusCanonicalAttributeGuid -Value $Value
+    if (-not [string]::IsNullOrWhiteSpace($canonical)) { return $canonical }
+    return (Normalize-GeneXusAttributeSignatureValue -Value $Value)
+}
+
+function Test-GeneXusAttributeDomainReferenceValue {
+    param([AllowNull()][string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $false }
+    if ($Value -cne $Value.Trim()) { return $false }
+    if (-not $Value.StartsWith('Domain:', [System.StringComparison]::Ordinal)) { return $false }
+    return ($Value.Length -gt 7 -and -not [string]::IsNullOrWhiteSpace($Value.Substring(7)))
+}
+
+function Get-GeneXusAttributeChangeApprovalKey {
+    param(
+        [Parameter(Mandatory = $true)][string]$ObjectGuid,
+        [Parameter(Mandatory = $true)][string]$Field,
+        [Parameter(Mandatory = $true)][string]$OldValue,
+        [Parameter(Mandatory = $true)][string]$NewValue
+    )
+
+    return (ConvertTo-Json -InputObject @($ObjectGuid, $Field, $OldValue, $NewValue) -Compress)
+}
+
+function Read-GeneXusAttributeChangeApprovals {
+    param(
+        [AllowNull()][string]$Path,
+        [bool]$WasSupplied = $false
+    )
+
+    if (-not $WasSupplied) {
+        return [pscustomobject]@{ valid = $true; approvals = @(); reason = '' }
+    }
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'caminho de aprovacoes vazio' }
+    }
+    $resolvedPath = $Path
+    try {
+        $resolvedPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    } catch {
+        return [pscustomobject]@{ valid = $false; approvals = @(); reason = "caminho de aprovacoes invalido: $($_.Exception.Message)" }
+    }
+    if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) {
+        return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'arquivo de aprovacoes nao encontrado' }
+    }
+
+    $document = $null
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($resolvedPath)
+        if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+            return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'JSON de aprovacoes deve ser UTF-8 sem BOM' }
+        }
+        $text = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+        $document = [System.Text.Json.JsonDocument]::Parse($text)
+    } catch {
+        return [pscustomobject]@{ valid = $false; approvals = @(); reason = "JSON de aprovacoes ilegivel ou invalido: $($_.Exception.Message)" }
+    }
+
+    try {
+        $root = $document.RootElement
+        if ($root.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
+            return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'raiz do JSON de aprovacoes deve ser objeto' }
+        }
+        $rootProperties = [System.Collections.Generic.Dictionary[string, System.Text.Json.JsonElement]]::new([System.StringComparer]::Ordinal)
+        foreach ($entry in $root.EnumerateObject()) {
+            if ($rootProperties.ContainsKey($entry.Name)) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = "campo raiz duplicado: $($entry.Name)" }
+            }
+            $rootProperties.Add($entry.Name, $entry.Value)
+        }
+        $rootAllowed = @('kind', 'schemaVersion', 'approvals')
+        foreach ($key in $rootProperties.Keys) {
+            if ($key -cnotin $rootAllowed) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = "campo raiz nao reconhecido: $key" }
+            }
+        }
+        foreach ($requiredRoot in $rootAllowed) {
+            if (-not $rootProperties.ContainsKey($requiredRoot)) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = "campo raiz obrigatorio ausente: $requiredRoot" }
+            }
+        }
+        if ($rootProperties['kind'].ValueKind -ne [System.Text.Json.JsonValueKind]::String -or $rootProperties['kind'].GetString() -cne 'attribute-drift-approvals') {
+            return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'kind deve ser attribute-drift-approvals' }
+        }
+        $schemaVersion = 0
+        if ($rootProperties['schemaVersion'].ValueKind -ne [System.Text.Json.JsonValueKind]::Number -or -not $rootProperties['schemaVersion'].TryGetInt32([ref]$schemaVersion) -or $schemaVersion -ne 1) {
+            return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'schemaVersion deve ser 1' }
+        }
+        if ($rootProperties['approvals'].ValueKind -ne [System.Text.Json.JsonValueKind]::Array) {
+            return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'approvals deve ser um array' }
+        }
+
+        $requiredItem = @('objectGuid', 'field', 'oldValue', 'newValue')
+        $approvals = [System.Collections.Generic.List[object]]::new()
+        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($item in $rootProperties['approvals'].EnumerateArray()) {
+            if ($item.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'cada aprovacao deve ser objeto' }
+            }
+            $fields = [System.Collections.Generic.Dictionary[string, System.Text.Json.JsonElement]]::new([System.StringComparer]::Ordinal)
+            foreach ($entry in $item.EnumerateObject()) {
+                if ($fields.ContainsKey($entry.Name)) {
+                    return [pscustomobject]@{ valid = $false; approvals = @(); reason = "campo de aprovacao duplicado: $($entry.Name)" }
+                }
+                if ($entry.Name -cnotin $requiredItem) {
+                    return [pscustomobject]@{ valid = $false; approvals = @(); reason = "campo de aprovacao nao reconhecido: $($entry.Name)" }
+                }
+                $fields.Add($entry.Name, $entry.Value)
+            }
+            foreach ($name in $requiredItem) {
+                if (-not $fields.ContainsKey($name)) {
+                    return [pscustomobject]@{ valid = $false; approvals = @(); reason = "campo obrigatorio ausente: $name" }
+                }
+                if ($fields[$name].ValueKind -ne [System.Text.Json.JsonValueKind]::String) {
+                    return [pscustomobject]@{ valid = $false; approvals = @(); reason = "$name deve ser string" }
+                }
+            }
+            $guid = ConvertTo-GeneXusCanonicalAttributeGuid -Value $fields['objectGuid'].GetString()
+            if ([string]::IsNullOrWhiteSpace($guid)) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'objectGuid invalido ou zero' }
+            }
+            $fieldName = [string]$fields['field'].GetString()
+            if ($fieldName -cne 'idBasedOn') {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'campo nao autorizavel; v1 aceita apenas idBasedOn' }
+            }
+            $oldValue = [string]$fields['oldValue'].GetString()
+            $newValue = [string]$fields['newValue'].GetString()
+            if (-not (Test-GeneXusAttributeDomainReferenceValue -Value $oldValue)) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'oldValue deve estar no formato Domain:<nome> sem espacos nas bordas' }
+            }
+            if (-not (Test-GeneXusAttributeDomainReferenceValue -Value $newValue)) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'newValue deve estar no formato Domain:<nome> sem espacos nas bordas' }
+            }
+            if ($newValue -ceq $oldValue) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'oldValue e newValue devem ser diferentes' }
+            }
+            $key = Get-GeneXusAttributeChangeApprovalKey -ObjectGuid $guid -Field $fieldName -OldValue $oldValue -NewValue $newValue
+            if (-not $seen.Add($key)) {
+                return [pscustomobject]@{ valid = $false; approvals = @(); reason = 'aprovacao duplicada' }
+            }
+            $approvals.Add([pscustomobject]@{
+                objectGuid = $guid
+                field = $fieldName
+                oldValue = $oldValue
+                newValue = $newValue
+            }) | Out-Null
+        }
+        return [pscustomobject]@{ valid = $true; approvals = @($approvals.ToArray()); reason = '' }
+    } finally {
+        $document.Dispose()
+    }
+}
+
 $attributeSizeFieldNames = @('Length', 'AttMaxLen')
 
 function ConvertTo-GeneXusAttributeSizeNumber {
@@ -576,7 +759,7 @@ function New-GeneXusAttributeGuidIndex {
             $untrustedFiles.Add($acervoPath) | Out-Null
             continue
         }
-        $guidNormalized = Normalize-GeneXusAttributeSignatureValue -Value $root.GetAttribute('guid')
+        $guidNormalized = ConvertTo-GeneXusAttributeLookupGuid -Value $root.GetAttribute('guid')
         if ([string]::IsNullOrWhiteSpace($guidNormalized)) {
             $untrustedFiles.Add($acervoPath) | Out-Null
             continue
@@ -603,7 +786,7 @@ function Get-GeneXusAttributeGuidIndexMatches {
         [AllowNull()][string]$Guid
     )
 
-    $guidNormalized = Normalize-GeneXusAttributeSignatureValue -Value $Guid
+    $guidNormalized = ConvertTo-GeneXusAttributeLookupGuid -Value $Guid
     $guidIndex = $Index.ByGuid
     if ([string]::IsNullOrWhiteSpace($guidNormalized) -or -not $guidIndex.ContainsKey($guidNormalized)) {
         return @()
@@ -833,6 +1016,19 @@ foreach ($approvalEntry in @($attributeSizeGrowthEntries)) {
         $findings += New-Finding -Severity 'fail' -Code 'front-attribute-size-approval-invalid' -Message "Autorizacao de aumento de tamanho de Attribute invalida: $approvalProblem." -ObjectName '' -ObjectGuid '' -ObjectFile '' -AcervoFile '' -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'attribute-size-approval' -ExtraFields @{ suppliedApproval = $approvalEntry }
     }
 }
+$attributeChangeApprovalPathSupplied = $PSBoundParameters.ContainsKey('ApprovedAttributeChangesPath')
+$attributeChangeApprovalRead = Read-GeneXusAttributeChangeApprovals -Path $ApprovedAttributeChangesPath -WasSupplied $attributeChangeApprovalPathSupplied
+$approvedAttributeChangeKeys = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+$usedAttributeChangeKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+if ($attributeChangeApprovalRead.valid) {
+    foreach ($approvalEntry in @($attributeChangeApprovalRead.approvals)) {
+        $key = Get-GeneXusAttributeChangeApprovalKey -ObjectGuid $approvalEntry.objectGuid -Field $approvalEntry.field -OldValue $approvalEntry.oldValue -NewValue $approvalEntry.newValue
+        $approvedAttributeChangeKeys.Add($key, $approvalEntry)
+    }
+} else {
+    $findings += New-Finding -Severity 'fail' -Code 'front-attribute-change-approval-invalid' -Message "Arquivo de aprovacoes de Attribute invalido: $($attributeChangeApprovalRead.reason)." -ObjectName '' -ObjectGuid '' -ObjectFile '' -AcervoFile '' -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'attribute-change-approval' -ExtraFields @{ approvalPath = $ApprovedAttributeChangesPath }
+}
+
 $frontMetas = @()
 $frontAttributeMetas = @()
 foreach ($xml in $frontXmls) {
@@ -859,7 +1055,7 @@ if ($attributesScanned -gt 0) {
     $attributeAcervoUntrustedPaths = @($attributeGuidIndex.UntrustedFiles)
 }
 
-if ($objectsScanned -eq 0 -and $attributesScanned -eq 0 -and $frontXmls.Count -eq 0 -and $findings.Count -eq 0) {
+if ($objectsScanned -eq 0 -and $attributesScanned -eq 0 -and $frontXmls.Count -eq 0 -and $findings.Count -eq 0 -and $approvedAttributeChangeKeys.Count -eq 0) {
     $status = 'not-applicable'
 } else {
     # 2. Para cada objeto da frente, buscar homonimo no acervo e comparar
@@ -964,7 +1160,8 @@ if ($objectsScanned -eq 0 -and $attributesScanned -eq 0 -and $frontXmls.Count -e
     # 3. Para cada Attribute top-level, comparar assinatura funcional por GUID.
     foreach ($fAttribute in $frontAttributeMetas) {
         $fRel = [System.IO.Path]::GetRelativePath($FrontFolder, $fAttribute.Path)
-        $frontGuidNorm = Normalize-GeneXusAttributeSignatureValue -Value $fAttribute.Guid
+        $frontGuidNorm = ConvertTo-GeneXusAttributeLookupGuid -Value $fAttribute.Guid
+        $attributeApprovalGuid = ConvertTo-GeneXusCanonicalAttributeGuid -Value $fAttribute.Guid
         if ([string]::IsNullOrWhiteSpace($frontGuidNorm)) {
             $findings += New-Finding -Severity 'fail' -Code 'front-attribute-identity-incomplete' -Message "Attribute '$($fAttribute.Name)' nao tem GUID; a assinatura de tipo nao pode ser reconciliada com o acervo antes de empacotar." -ObjectName $fAttribute.Name -ObjectGuid '' -ObjectFile $fRel -AcervoFile '' -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'guid-missing' -ExtraFields @{ reason = 'attribute-guid-missing' }
             continue
@@ -1031,13 +1228,44 @@ if ($objectsScanned -eq 0 -and $attributesScanned -eq 0 -and $frontXmls.Count -e
             }
         }
 
-        if ($typeSignatureDifferences.Count -gt 0) {
-            $differenceSummary = @($typeSignatureDifferences | ForEach-Object {
+        $eligibleIdBasedOnDifferences = @()
+        $nonEligibleTypeSignatureDifferences = @()
+        foreach ($difference in $typeSignatureDifferences) {
+            if (
+                $difference.fieldName -ceq 'idBasedOn' -and
+                -not [string]::IsNullOrWhiteSpace($attributeApprovalGuid) -and
+                (Test-GeneXusAttributeDomainReferenceValue -Value $difference.acervoValue) -and
+                (Test-GeneXusAttributeDomainReferenceValue -Value $difference.frontValue)
+            ) {
+                $eligibleIdBasedOnDifferences += $difference
+            } else {
+                $nonEligibleTypeSignatureDifferences += $difference
+            }
+        }
+
+        if ($nonEligibleTypeSignatureDifferences.Count -gt 0) {
+            $differenceSummary = @($nonEligibleTypeSignatureDifferences | ForEach-Object {
                 $frontValueText = if ([string]::IsNullOrWhiteSpace($_.frontValue)) { '(ausente/vazio)' } else { $_.frontValue }
                 $acervoValueText = if ([string]::IsNullOrWhiteSpace($_.acervoValue)) { '(ausente/vazio)' } else { $_.acervoValue }
                 "$($_.fieldName): frente='$frontValueText', acervo='$acervoValueText'"
             }) -join '; '
-            $findings += New-Finding -Severity 'fail' -Code 'front-attribute-type-signature-drift' -Message "Attribute '$($fAttribute.Name)' tem tipo ou propriedade funcional divergente do acervo ($differenceSummary). Mudancas desse tipo sao sempre bloqueadas pelo pacote; corrigir pela IDE GeneXus e reexportar." -ObjectName $fAttribute.Name -ObjectGuid $frontGuidNorm -ObjectFile $fRel -AcervoFile '' -AcervoPath $guidMatches[0].AcervoPath -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'guid' -ExtraFields @{ signatureDifferences = @($typeSignatureDifferences) }
+            $findings += New-Finding -Severity 'fail' -Code 'front-attribute-type-signature-drift' -Message "Attribute '$($fAttribute.Name)' tem tipo ou propriedade funcional divergente do acervo ($differenceSummary). Mudancas desse tipo sao sempre bloqueadas pelo pacote; corrigir pela IDE GeneXus e reexportar." -ObjectName $fAttribute.Name -ObjectGuid $frontGuidNorm -ObjectFile $fRel -AcervoFile '' -AcervoPath $guidMatches[0].AcervoPath -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'guid' -ExtraFields @{ signatureDifferences = @($nonEligibleTypeSignatureDifferences) }
+        }
+
+        foreach ($idBasedOnDiff in $eligibleIdBasedOnDifferences) {
+            $approvalKey = Get-GeneXusAttributeChangeApprovalKey -ObjectGuid $attributeApprovalGuid -Field 'idBasedOn' -OldValue $idBasedOnDiff.acervoValue -NewValue $idBasedOnDiff.frontValue
+            $requiredApprovalObj = [ordered]@{
+                objectGuid = $attributeApprovalGuid
+                field = 'idBasedOn'
+                oldValue = $idBasedOnDiff.acervoValue
+                newValue = $idBasedOnDiff.frontValue
+            }
+            if ($approvedAttributeChangeKeys.ContainsKey($approvalKey)) {
+                [void]$usedAttributeChangeKeys.Add($approvalKey)
+                $findings += New-Finding -Severity 'info' -Code 'front-attribute-change-approved' -Message "Reponteio de idBasedOn em Attribute '$($fAttribute.Name)' corresponde a autorizacao explicita e exata recebida ($($idBasedOnDiff.acervoValue) -> $($idBasedOnDiff.frontValue)). A aprovacao XML nao comprova digitos inteiros/capacidade do Domain alvo, tipo fisico por SGBD, DDL/reorg, consumidores, import, build ou runtime." -ObjectName $fAttribute.Name -ObjectGuid $attributeApprovalGuid -ObjectFile $fRel -AcervoFile '' -AcervoPath $guidMatches[0].AcervoPath -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'guid' -ExtraFields @{ signatureDifferences = @($idBasedOnDiff); approval = $approvedAttributeChangeKeys[$approvalKey] }
+            } else {
+                $findings += New-Finding -Severity 'fail' -Code 'front-attribute-type-signature-drift' -Message "Reponteio de idBasedOn em Attribute '$($fAttribute.Name)' ($($idBasedOnDiff.acervoValue) -> $($idBasedOnDiff.frontValue)) exige autorizacao explicita e exata do usuario via -ApprovedAttributeChangesPath antes de empacotar." -ObjectName $fAttribute.Name -ObjectGuid $attributeApprovalGuid -ObjectFile $fRel -AcervoFile '' -AcervoPath $guidMatches[0].AcervoPath -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'guid' -ExtraFields @{ signatureDifferences = @($idBasedOnDiff); requiredApproval = $requiredApprovalObj }
+            }
         }
 
         if ($sizeReductions.Count -gt 0) {
@@ -1061,6 +1289,12 @@ if ($objectsScanned -eq 0 -and $attributesScanned -eq 0 -and $frontXmls.Count -e
         if (-not $usedAttributeSizeGrowthKeys.Contains([string]$approvalKey)) {
             $approvalEntry = [string]$approvedAttributeSizeGrowthKeys[$approvalKey]
             $findings += New-Finding -Severity 'fail' -Code 'front-attribute-size-approval-unmatched' -Message 'A autorizacao de aumento informada nao corresponde a uma divergencia exata de GUID, campo e valores nesta frente; o pacote continua bloqueado.' -ObjectName '' -ObjectGuid '' -ObjectFile '' -AcervoFile '' -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'attribute-size-approval' -ExtraFields @{ suppliedApproval = $approvalEntry }
+        }
+    }
+    foreach ($approvalKey in @($approvedAttributeChangeKeys.Keys)) {
+        if (-not $usedAttributeChangeKeys.Contains([string]$approvalKey)) {
+            $approvalEntry = $approvedAttributeChangeKeys[$approvalKey]
+            $findings += New-Finding -Severity 'fail' -Code 'front-attribute-change-approval-unmatched' -Message "A autorizacao de $($approvalEntry.field) para Attribute $($approvalEntry.objectGuid) nao corresponde a uma divergencia elegivel exata nesta frente; o pacote continua bloqueado." -ObjectName '' -ObjectGuid $approvalEntry.objectGuid -ObjectFile '' -AcervoFile '' -AcervoPath '' -FrontLastUpdate '' -AcervoLastUpdate '' -MatchBasis 'attribute-change-approval' -ExtraFields @{ suppliedApproval = $approvalEntry }
         }
     }
     # 4. Status agregado

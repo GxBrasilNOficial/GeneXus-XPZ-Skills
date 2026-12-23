@@ -556,8 +556,13 @@ if ($reasons14 -notmatch 'autorizacao explicita invalida' -or $reasons14 -notmat
     throw "Caso 14: blockingReasons deveria expor o motivo real da autorizacao SDT invalida; obtido '$reasons14'."
 }
 $wrapperParameterNames = @((Get-Command $scriptPath).ScriptBlock.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-if ($wrapperParameterNames[-1] -ne 'ApprovedSdtItemGuidChurnPath') {
-    throw 'Caso 14: ApprovedSdtItemGuidChurnPath deveria ser o ultimo parametro do wrapper.'
+$expectedWrapperOrder = @(
+    'RepoRoot', 'FrontName', 'NN', 'TemplatePackagePath', 'AcervoPath',
+    'ApprovedAttributeSizeGrowth', 'ApprovedDomainChangesPath', 'ReportPath',
+    'ApprovedSdtItemGuidChurnPath', 'ApprovedAttributeChangesPath'
+)
+if (($wrapperParameterNames -join ',') -ne ($expectedWrapperOrder -join ',')) {
+    throw "Caso 14: ordem dos parametros do wrapper alterada; obtido '$($wrapperParameterNames -join ',')'."
 }
 
 # Caso 15: autorizacao SDT com caminho relativo resolve pela localizacao do PowerShell no wrapper.
@@ -676,6 +681,246 @@ try {
     [System.IO.Directory]::SetCurrentDirectory($originalProcessCwd16)
     Pop-Location
     Set-Location -LiteralPath $originalPsLocation16
+}
+
+# Caso 17: caminho vazio explicito em -ApprovedAttributeChangesPath bloqueia com exit 20.
+$repo17 = Join-Path $tempRoot 'repo17'
+[void](New-FrontWithObject -RepoRoot $repo17 -FrontName $frontName -Name $objName -Guid $objGuid -LastUpdate $newStamp)
+$acervo17 = Join-Path $tempRoot 'acervo17'
+New-AcervoWithObject -AcervoRoot $acervo17 -Name $objName -Guid $objGuid -LastUpdate $oldStamp
+$r17 = & $scriptPath -RepoRoot $repo17 -FrontName $frontName -AcervoPath $acervo17 -ApprovedAttributeChangesPath '' | ConvertFrom-Json
+$code17 = $LASTEXITCODE
+if ($code17 -ne 20 -or $r17.status -ne 'bloqueado' -or $r17.stage -ne 'front-acervo-drift' -or (@($r17.blockingReasons) -join ' ') -notmatch 'vazio') {
+    throw "Caso 17: caminho vazio explicito em ApprovedAttributeChangesPath deveria bloquear com exit 20; status='$($r17.status)' exit='$code17' stage='$($r17.stage)'."
+}
+
+# Caso 18: JSON invalido em -ApprovedAttributeChangesPath bloqueia com exit 20.
+$badAttrApproval18 = Join-Path $tempRoot 'bad-attr-approval18.json'
+[System.IO.File]::WriteAllText($badAttrApproval18, '{bad', (Get-Utf8NoBomEncoding))
+$r18 = & $scriptPath -RepoRoot $repo17 -FrontName $frontName -AcervoPath $acervo17 -ApprovedAttributeChangesPath $badAttrApproval18 | ConvertFrom-Json
+$code18 = $LASTEXITCODE
+if ($code18 -ne 20 -or $r18.status -ne 'bloqueado' -or $r18.stage -ne 'front-acervo-drift') {
+    throw "Caso 18: JSON invalido em ApprovedAttributeChangesPath deveria bloquear com exit 20; status='$($r18.status)' exit='$code18' stage='$($r18.stage)'."
+}
+
+# Caso 19: aprovacao valida de Attribute (com <Object> na frente) e caminho relativo pela localizacao do PowerShell.
+$repo19 = Join-Path $tempRoot 'repo19'
+$frontDir19 = New-FrontWithObject -RepoRoot $repo19 -FrontName $frontName -Name $objName -Guid $objGuid -LastUpdate $newStamp
+$acervo19 = Join-Path $tempRoot 'acervo19'
+New-AcervoWithObject -AcervoRoot $acervo19 -Name $objName -Guid $objGuid -LastUpdate $oldStamp
+[void](New-Item -ItemType Directory -Path (Join-Path $acervo19 'Attribute') -Force)
+$attrGuid19 = 'dddddddd-4444-4444-4444-444444444444'
+$attrFrontXml19 = @"
+<Attribute name="AttrRelativo19" fullyQualifiedName="AttrRelativo19" guid="$attrGuid19">
+  <Properties>
+    <Property><Name>idBasedOn</Name><Value>Domain:DomB</Value></Property>
+  </Properties>
+</Attribute>
+"@
+$attrBaseXml19 = @"
+<Attribute name="AttrRelativo19" fullyQualifiedName="AttrRelativo19" guid="$attrGuid19">
+  <Properties>
+    <Property><Name>idBasedOn</Name><Value>Domain:DomA</Value></Property>
+  </Properties>
+</Attribute>
+"@
+[System.IO.File]::WriteAllText((Join-Path $frontDir19 'AttrRelativo19.xml'), $attrFrontXml19, (Get-Utf8NoBomEncoding))
+[System.IO.File]::WriteAllText((Join-Path (Join-Path $acervo19 'Attribute') 'AttrRelativo19.xml'), $attrBaseXml19, (Get-Utf8NoBomEncoding))
+$approvalDir19 = Join-Path $tempRoot 'approvals19'
+[void](New-Item -ItemType Directory -Path $approvalDir19 -Force)
+$approvalName19 = 'attr-relative-approval19.json'
+$approval19 = [ordered]@{
+    kind = 'attribute-drift-approvals'
+    schemaVersion = 1
+    approvals = @([ordered]@{
+        objectGuid = $attrGuid19
+        field = 'idBasedOn'
+        oldValue = 'Domain:DomA'
+        newValue = 'Domain:DomB'
+    })
+}
+[System.IO.File]::WriteAllText((Join-Path $approvalDir19 $approvalName19), (ConvertTo-Json -InputObject $approval19 -Depth 6), (Get-Utf8NoBomEncoding))
+$origPsLoc19 = (Get-Location).Path
+$origCwd19 = [System.IO.Directory]::GetCurrentDirectory()
+try {
+    Push-Location -LiteralPath $approvalDir19
+    [System.IO.Directory]::SetCurrentDirectory($tempRoot)
+    if ([System.IO.File]::Exists($approvalName19)) { throw 'Caso 19: pre-condicao falhou; autorizacao nao deveria existir no CWD do processo.' }
+    $r19 = & $scriptPath -RepoRoot $repo19 -FrontName $frontName -AcervoPath $acervo19 -ApprovedAttributeChangesPath $approvalName19 | ConvertFrom-Json
+    if ($r19.driftStatus -ne 'pass') {
+        throw "Caso 19: aprovacao Attribute relativa deveria liberar o gate; status='$($r19.status)' driftStatus='$($r19.driftStatus)' stage='$($r19.stage)' reasons='$((@($r19.blockingReasons)) -join '; ')'."
+    }
+    if (@($r19.driftFindings | Where-Object { $_.code -eq 'front-attribute-change-approved' }).Count -ne 1) {
+        throw 'Caso 19: driftFindings deveria conter front-attribute-change-approved.'
+    }
+} finally {
+    [System.IO.Directory]::SetCurrentDirectory($origCwd19)
+    Pop-Location
+    Set-Location -LiteralPath $origPsLoc19
+}
+
+# Caso 20: pacote cirurgico somente com <Attribute> top-level (0 <Object> + 2 <Attribute>).
+$metadataText20 = @'
+## KMW
+| Campo | Valor |
+|---|---|
+| MajorVersion | 18 |
+| MinorVersion | 0 |
+| Build | 1 |
+
+## Source
+| Campo | Valor |
+|---|---|
+| kb (GUID) | aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa |
+| username | tester |
+| UNCPath | c:\kb\test |
+
+## Source/Version
+| Campo | Valor |
+|---|---|
+| guid | bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb |
+| name | Trunk |
+'@
+$repo20 = Join-Path $tempRoot 'repo20'
+$frontDir20 = Join-Path $repo20 'ObjetosGeradosParaImportacaoNaKbNoGenexus' $frontName
+$acervo20 = Join-Path $tempRoot 'acervo20'
+[void](New-Item -ItemType Directory -Path $frontDir20 -Force)
+[void](New-Item -ItemType Directory -Path (Join-Path $acervo20 'Attribute') -Force)
+[System.IO.File]::WriteAllText((Join-Path $repo20 'kb-source-metadata.md'), $metadataText20, (Get-Utf8NoBomEncoding))
+$attrGuid20A = '11111111-2222-3333-4444-555555555501'
+$attrGuid20B = '11111111-2222-3333-4444-555555555502'
+foreach ($entry20 in @(
+    @{ name = 'AttrOnly20A'; guid = $attrGuid20A },
+    @{ name = 'AttrOnly20B'; guid = $attrGuid20B }
+)) {
+    $frontAttr20 = @"
+<Attribute name="$($entry20.name)" fullyQualifiedName="$($entry20.name)" guid="$($entry20.guid)">
+  <Properties>
+    <Property><Name>idBasedOn</Name><Value>Domain:DomB</Value></Property>
+  </Properties>
+</Attribute>
+"@
+    $baseAttr20 = @"
+<Attribute name="$($entry20.name)" fullyQualifiedName="$($entry20.name)" guid="$($entry20.guid)">
+  <Properties>
+    <Property><Name>idBasedOn</Name><Value>Domain:DomA</Value></Property>
+  </Properties>
+</Attribute>
+"@
+    [System.IO.File]::WriteAllText((Join-Path $frontDir20 "$($entry20.name).xml"), $frontAttr20, (Get-Utf8NoBomEncoding))
+    [System.IO.File]::WriteAllText((Join-Path (Join-Path $acervo20 'Attribute') "$($entry20.name).xml"), $baseAttr20, (Get-Utf8NoBomEncoding))
+}
+$approvalPath20 = Join-Path $tempRoot 'approval20.json'
+$approval20 = [ordered]@{
+    kind = 'attribute-drift-approvals'
+    schemaVersion = 1
+    approvals = @(
+        [ordered]@{ objectGuid = $attrGuid20A; field = 'idBasedOn'; oldValue = 'Domain:DomA'; newValue = 'Domain:DomB' },
+        [ordered]@{ objectGuid = $attrGuid20B; field = 'idBasedOn'; oldValue = 'Domain:DomA'; newValue = 'Domain:DomB' }
+    )
+}
+[System.IO.File]::WriteAllText($approvalPath20, (ConvertTo-Json -InputObject $approval20 -Depth 6), (Get-Utf8NoBomEncoding))
+$r20 = & $scriptPath -RepoRoot $repo20 -FrontName $frontName -AcervoPath $acervo20 -ApprovedAttributeChangesPath $approvalPath20 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $r20.objectCount -ne 0 -or $r20.topLevelAttrCount -ne 2 -or $r20.topLevelAttrSource -ne 'front') {
+    throw "Caso 20: pacote somente de Attribute deveria passar; exit='$LASTEXITCODE' status='$($r20.status)' objectCount='$($r20.objectCount)' topLevelAttrCount='$($r20.topLevelAttrCount)' reasons='$((@($r20.blockingReasons)) -join '; ')'."
+}
+if ($r20.packageInventory.totalObjects -ne 0 -or $r20.packageInventory.totalAttributes -ne 2 -or $r20.packageInventory.selectiveExport -or $r20.packageInventory.attributesTopLevelUnreconciled) {
+    throw "Caso 20: packageInventory inesperado para 0 Object + 2 Attribute: $($r20.packageInventory | ConvertTo-Json -Compress)"
+}
+if (@($r20.information | Where-Object { $_ -match '^attributes-only-package:' }).Count -ne 1) {
+    throw 'Caso 20: information deveria conter attributes-only-package.'
+}
+$envGatePath = Join-Path $PSScriptRoot 'Test-GeneXusImportFileEnvelope.ps1'
+$env20 = & $envGatePath -InputPath $r20.outputPath | ConvertFrom-Json
+if ($env20.status -ne 'apto para prosseguir' -or $env20.objectCount -ne 0 -or $env20.attributeCount -ne 2 -or $env20.checks.objectsNotEmpty -or -not $env20.checks.attributesNotEmpty -or -not $env20.checks.attributesValid) {
+    throw "Caso 20: gate de envelope deveria aprovar pacote somente de Attribute; obtido $($env20 | ConvertTo-Json -Depth 6 -Compress)"
+}
+
+# Caso 21: frente vazia (0 <Object> + 0 <Attribute>) continua bloqueada.
+$repo21 = Join-Path $tempRoot 'repo21'
+$frontDir21 = Join-Path $repo21 'ObjetosGeradosParaImportacaoNaKbNoGenexus' $frontName
+$acervo21 = Join-Path $tempRoot 'acervo21'
+[void](New-Item -ItemType Directory -Path $frontDir21 -Force)
+[void](New-Item -ItemType Directory -Path $acervo21 -Force)
+[System.IO.File]::WriteAllText((Join-Path $repo21 'kb-source-metadata.md'), $metadataText20, (Get-Utf8NoBomEncoding))
+$r21 = & $scriptPath -RepoRoot $repo21 -FrontName $frontName -AcervoPath $acervo21 | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0 -or $r21.status -ne 'bloqueado') {
+    throw "Caso 21: frente vazia deveria continuar bloqueada; exit='$LASTEXITCODE' status='$($r21.status)'."
+}
+
+# Caso 22: validacao fail-closed de Test-GeneXusImportFileEnvelope.ps1 para <Objects> vazio.
+$envBaseHeader = '<ExportFile><KMW><MajorVersion>18</MajorVersion><MinorVersion>0</MinorVersion><Build>1</Build></KMW><Source kb="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" username="u" UNCPath="c:\kb"><Version guid="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" name="v" /></Source>'
+$envBaseFooter = '<Dependencies /><ObjectsIdentityMapping /></ExportFile>'
+$envCases22 = @(
+    @{ label = 'self-closing-ok'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $true; expectCode = 'attributes-only-package' },
+    @{ label = 'no-attributes'; xml = "$envBaseHeader<Objects />$envBaseFooter"; expectOk = $false; expectCode = 'objects-empty' },
+    @{ label = 'empty-attributes'; xml = "$envBaseHeader<Objects /><Attributes />$envBaseFooter"; expectOk = $false; expectCode = 'objects-empty' },
+    @{ label = 'dup-attributes'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes><Attributes><Attribute name=""A2"" guid=""$attrGuid20B"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-duplicate-block' },
+    @{ label = 'text-in-attributes'; xml = "$envBaseHeader<Objects /><Attributes>solto<Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-text-content' },
+    @{ label = 'pi-in-attributes'; xml = "$envBaseHeader<Objects /><Attributes><?target foo?><Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-xml-declaration' },
+    @{ label = 'invalid-child'; xml = "$envBaseHeader<Objects /><Attributes><Object name=""O1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-invalid-child-element' },
+    @{ label = 'missing-guid'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attribute-guid-missing' },
+    @{ label = 'placeholder-guid'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" guid=""PLACEHOLDER-GUID"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attribute-guid-placeholder' },
+    @{ label = 'invalid-guid'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" guid=""not-a-guid"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attribute-guid-invalid' },
+    @{ label = 'zero-guid'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" guid=""00000000-0000-0000-0000-000000000000"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attribute-guid-zero' }
+)
+foreach ($ec22 in $envCases22) {
+    $ecPath22 = Join-Path $tempRoot "env22-$($ec22.label).import_file.xml"
+    [System.IO.File]::WriteAllText($ecPath22, $ec22.xml, (Get-Utf8NoBomEncoding))
+    $er22 = & $envGatePath -InputPath $ecPath22 | ConvertFrom-Json
+    if ($ec22.expectOk) {
+        if ($er22.status -ne 'apto para prosseguir' -or @($er22.information | Where-Object { $_ -match "^$($ec22.expectCode):" }).Count -ne 1) {
+            throw "Caso 22 ($($ec22.label)): esperado apto para prosseguir com $($ec22.expectCode); obtido $($er22 | ConvertTo-Json -Depth 6 -Compress)"
+        }
+    } else {
+        $reasonsJoined22 = (@($er22.blockingReasons)) -join '; '
+        if ($er22.status -ne 'não apto para prosseguir' -or $reasonsJoined22 -notmatch $ec22.expectCode -or $reasonsJoined22 -notmatch 'objects-empty') {
+            throw "Caso 22 ($($ec22.label)): esperado bloqueio com $($ec22.expectCode) e objects-empty; obtido status='$($er22.status)' reasons='$reasonsJoined22'"
+        }
+        if ($ec22.label -eq 'placeholder-guid' -and $er22.checks.noPlaceholderContent) {
+            throw 'Caso 22 (placeholder-guid): noPlaceholderContent deve ser false.'
+        }
+    }
+}
+
+# Caso 23: controle de paridade do validador Python validate_envelope para <Objects> vazio.
+$pyEnginePath23 = Join-Path $PSScriptRoot 'New-XpzImportPackage.py'
+$pyCheck23 = @'
+import importlib.util, sys, xml.etree.ElementTree as ET
+spec = importlib.util.spec_from_file_location("pkg_engine", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+hdr = '<ExportFile><KMW><MajorVersion>18</MajorVersion><MinorVersion>0</MinorVersion><Build>1</Build></KMW><Source kb="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" username="u" UNCPath="c:\\kb"><Version guid="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" name="v" /></Source>'
+ftr = '<Dependencies /><ObjectsIdentityMapping /></ExportFile>'
+cases = [
+    ("ok", hdr + '<Objects /><Attributes><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, True, None),
+    ("no-attrs", hdr + '<Objects />' + ftr, False, "objects-empty"),
+    ("empty-attrs", hdr + '<Objects /><Attributes />' + ftr, False, "objects-empty"),
+    ("dup-attrs", hdr + '<Objects /><Attributes><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes><Attributes><Attribute name="A2" guid="11111111-2222-3333-4444-555555555502" /></Attributes>' + ftr, False, "attributes-duplicate-block"),
+    ("text-before", hdr + '<Objects /><Attributes>solto<Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-text-content"),
+    ("text-tail", hdr + '<Objects /><Attributes><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" />solto</Attributes>' + ftr, False, "attributes-text-content"),
+    ("pi", hdr + '<Objects /><Attributes><?target foo?><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-xml-declaration"),
+    ("invalid-child", hdr + '<Objects /><Attributes><Object name="O1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-invalid-child-element"),
+    ("missing-guid", hdr + '<Objects /><Attributes><Attribute name="A1" /></Attributes>' + ftr, False, "attribute-guid-missing"),
+    ("placeholder-guid", hdr + '<Objects /><Attributes><Attribute name="A1" guid="PLACEHOLDER-GUID" /></Attributes>' + ftr, False, "attribute-guid-placeholder"),
+    ("invalid-guid", hdr + '<Objects /><Attributes><Attribute name="A1" guid="not-a-guid" /></Attributes>' + ftr, False, "attribute-guid-invalid"),
+    ("zero-guid", hdr + '<Objects /><Attributes><Attribute name="A1" guid="00000000-0000-0000-0000-000000000000" /></Attributes>' + ftr, False, "attribute-guid-zero"),
+]
+for label, raw, expect_ok, expect_code in cases:
+    root = ET.fromstring(raw, parser=ET.XMLParser(target=ET.TreeBuilder(insert_pis=True)))
+    status, blocking, _ = mod.validate_envelope(root)
+    if expect_ok:
+        if blocking or status != "apto para prosseguir":
+            raise SystemExit(f"Case 23 ({label}): expected pass, got status={status} blocking={blocking}")
+    else:
+        joined = "; ".join(blocking)
+        if not blocking or expect_code not in joined or "objects-empty" not in joined:
+            raise SystemExit(f"Case 23 ({label}): expected {expect_code} + objects-empty, got blocking={blocking}")
+print("PY_VALIDATE_ATTRIBUTES_ONLY_OK")
+'@
+$pyCheckOut23 = $pyCheck23 | python - $pyEnginePath23
+if ($LASTEXITCODE -ne 0 -or ($pyCheckOut23 -join "`n") -notmatch 'PY_VALIDATE_ATTRIBUTES_ONLY_OK') {
+    throw "Caso 23: validate_envelope Python falhou: $($pyCheckOut23 -join '; ')"
 }
 
 Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue

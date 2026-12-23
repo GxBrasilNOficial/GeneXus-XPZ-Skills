@@ -94,6 +94,12 @@ Caminho explícito do kb-intelligence.sqlite; prevalece sobre a resolução via 
 
 .PARAMETER CatalogOverridePath
 Override opcional de scripts/gx-object-type-catalog.override.json (senão detectado pela pasta paralela).
+
+.PARAMETER AllowWithoutWatcher
+Switch de escape explícito para executar Invoke-GeneXusXpzImport.ps1 sem -StartWatcher/-MonitorLogPath. Uso exclusivo em self-tests automatizados ou com autorização humana específica para importar sem watcher. Exige -WithoutWatcherReason não vazio. Se combinado com -StartWatcher, -StartWatcher tem precedência.
+
+.PARAMETER WithoutWatcherReason
+Justificativa textual não vazia obrigatória quando -AllowWithoutWatcher é informado. Registrada em watcherContext.withoutWatcherReason (evidência primária) e em warnings.
 #>
 
 param(
@@ -155,7 +161,11 @@ param(
 
     [string]$IndexPath,
 
-    [string]$CatalogOverridePath
+    [string]$CatalogOverridePath,
+
+    [switch]$AllowWithoutWatcher,
+
+    [string]$WithoutWatcherReason
 )
 
 Set-StrictMode -Version Latest
@@ -715,6 +725,8 @@ $script:PathEnrichment = [ordered]@{
 }
 $script:TimingLog = [ordered]@{}
 $script:WatcherContext = New-GeneXusMsBuildWatcherContext -StartWatcherRequested $StartWatcher.IsPresent
+$script:WatcherContext['withoutWatcherAllowed'] = $false
+$script:WatcherContext['withoutWatcherReason'] = $null
 
 $resolvedLogPath = Get-FullPathSafe -PathValue $LogPath
 
@@ -753,6 +765,73 @@ try {
             artifacts = [ordered]@{ ExecutionLogPath = $resolvedLogPath }
             watcherContext = $script:WatcherContext
             timing = (Get-GeneXusMsBuildTimingSection -TimingLog $script:TimingLog -MonitorLogPath $MonitorLogPath)
+            blockingReasons = @($script:BlockingReasons)
+            warnings = @($script:Warnings)
+            strategyTrace = @($script:StrategyTrace)
+        }
+        $blockedJson = ConvertTo-JsonText -InputObject $blocked
+        if (-not [string]::IsNullOrWhiteSpace($resolvedLogPath) -and -not (Test-IsUnderProgramFilesX86 -PathValue $resolvedLogPath)) {
+            $parent = [System.IO.Path]::GetDirectoryName($resolvedLogPath)
+            if (-not [string]::IsNullOrWhiteSpace($parent) -and (Test-Path -LiteralPath $parent -PathType Container)) {
+                Write-JsonLog -TargetLogPath $resolvedLogPath -JsonPayload $blockedJson
+            }
+        }
+        Write-Output $blockedJson
+        exit 46
+    }
+
+    if ($StartWatcher.IsPresent -and $AllowWithoutWatcher.IsPresent) {
+        Add-WarningMessage -Message 'Parametro -AllowWithoutWatcher ignorado porque -StartWatcher foi informado.'
+    }
+
+    $importWatcherBlockReason = $null
+    $importWatcherBlockSummary = $null
+    if ($StartWatcher.IsPresent -and -not [string]::IsNullOrWhiteSpace($MonitorLogPath) -and (Test-Path -LiteralPath $MonitorLogPath -PathType Container)) {
+        $importWatcherBlockReason = ('-MonitorLogPath aponta para diretorio existente ({0}); informe caminho de arquivo de log valido.' -f $MonitorLogPath)
+        $importWatcherBlockSummary = '-MonitorLogPath aponta para um diretorio existente. Informe um caminho de arquivo valido para o log do watcher.'
+    } elseif (-not $StartWatcher.IsPresent -or [string]::IsNullOrWhiteSpace($MonitorLogPath)) {
+        if (-not $AllowWithoutWatcher.IsPresent) {
+            $importWatcherBlockReason = 'Importacao real exige -StartWatcher e -MonitorLogPath. Para self-test ou excecao explicitamente autorizada pelo usuario, informe -AllowWithoutWatcher com -WithoutWatcherReason.'
+            $importWatcherBlockSummary = 'Importacao real bloqueada por ausencia de -StartWatcher/-MonitorLogPath.'
+        } elseif ([string]::IsNullOrWhiteSpace($WithoutWatcherReason)) {
+            $importWatcherBlockReason = '-AllowWithoutWatcher exige -WithoutWatcherReason nao vazio.'
+            $importWatcherBlockSummary = 'Escape -AllowWithoutWatcher recusado sem justificativa em -WithoutWatcherReason.'
+        } else {
+            $trimmedReason = $WithoutWatcherReason.Trim()
+            $script:WatcherContext['withoutWatcherAllowed'] = $true
+            $script:WatcherContext['withoutWatcherReason'] = $trimmedReason
+            Add-WarningMessage -Message ('Importacao real autorizada sem watcher via -AllowWithoutWatcher. Motivo: {0}' -f $trimmedReason)
+        }
+    }
+
+    if ($null -ne $importWatcherBlockReason) {
+        Add-BlockingReason -Reason $importWatcherBlockReason
+        $blocked = [ordered]@{
+            status = 'bloqueado por politica de seguranca'
+            causeId = 'import-real-sem-watcher'
+            summary = $importWatcherBlockSummary
+            exitCode = 46
+            stage = 'pre-import-real'
+            requestedContext = [ordered]@{
+                VersionName = $VersionName
+                EnvironmentName = $EnvironmentName
+                ImportType = $ImportType
+                ImportKbInformation = $ImportKbInformation
+                StartWatcherRequested = $StartWatcher.IsPresent
+                AllowWithoutWatcher = $AllowWithoutWatcher.IsPresent
+            }
+            resolvedPaths = [ordered]@{
+                GeneXusDir = (Get-FullPathSafe -PathValue $GeneXusDir)
+                MsBuildPath = (Get-FullPathSafe -PathValue $MsBuildPath)
+                KbPath = (Get-FullPathSafe -PathValue $KbPath)
+                XpzPath = (Get-FullPathSafe -PathValue $InputPath)
+                WorkingDirectory = (Get-FullPathSafe -PathValue $WorkingDirectory)
+                LogPath = $resolvedLogPath
+                MonitorLogPath = $MonitorLogPath
+            }
+            artifacts = [ordered]@{ ExecutionLogPath = $resolvedLogPath }
+            watcherContext = $script:WatcherContext
+            timing = (Get-GeneXusMsBuildTimingSection -TimingLog $script:TimingLog -MonitorLogPath '')
             blockingReasons = @($script:BlockingReasons)
             warnings = @($script:Warnings)
             strategyTrace = @($script:StrategyTrace)

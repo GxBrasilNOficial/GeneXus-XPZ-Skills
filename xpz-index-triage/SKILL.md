@@ -7,6 +7,10 @@ description: Usa índice derivado da KB para triagem inicial e orienta o chamado
 
 Usa um índice derivado da KB GeneXus como etapa inicial de descoberta e triagem. Ajuda o agente chamador a encontrar rapidamente por onde começar, reduzindo abertura ampla do acervo XML oficial e preservando `ObjetosDaKbEmXml` como fonte normativa final.
 
+> **Aviso de leitura (próximo de 46 KB):** este `SKILL.md` está próximo de 46.080 bytes; se crescer ou truncar, leia as seções críticas abaixo antes de agir.
+> - **Invariantes críticas:** nunca concluir funcionalidade só pelo índice; nunca abrir XML em massa nem fazer varredura alternativa (`Grep`/`Select-String`/`Get-ChildItem`) em `ObjetosDaKbEmXml` quando o gate `Test-*KbIndexGate.ps1` não liberou (inclusive se negado/cancelado); parar no primeiro bloqueio de camada pai do gate.
+> - **Mapa de seções críticas:** `## QUERY PARAMETER REFERENCE (consultas mínimas)`, `## GATE MÍNIMO RECOMENDADO`, `## WORKFLOW`, `## CONSTRAINTS`.
+
 ---
 
 ## GUIDELINE
