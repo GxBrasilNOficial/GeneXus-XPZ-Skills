@@ -72,11 +72,15 @@ tratado como omissão. Default: false.
 Amplia o detalhamento gravado no log sem alterar o resultado lógico.
 
 .PARAMETER MonitorLogPath
-Caminho opcional do log gravado por Watch-GeneXusMsBuildLog.ps1.
+Caminho do log gravado por Watch-GeneXusMsBuildLog.ps1. Obrigatório na importação real, junto
+com -StartWatcher, salvo -AllowWithoutWatcher com -WithoutWatcherReason. Precisa resolver para
+arquivo em disco: diretório existente, unidade inexistente ou caminho de outro provedor bloqueia
+com exit 46 e causeId import-real-sem-watcher.
 
 .PARAMETER StartWatcher
-Switch. Quando presente, o próprio wrapper dispara Watch-GeneXusMsBuildLog.ps1 antes
-de iniciar o MSBuild. Requer -MonitorLogPath. Se o watcher não abrir, ou não gravar em até
+Switch. Obrigatório na importação real, salvo -AllowWithoutWatcher com -WithoutWatcherReason;
+a omissão bloqueia com exit 46 e causeId import-real-sem-watcher. O próprio wrapper dispara
+Watch-GeneXusMsBuildLog.ps1 antes de iniciar o MSBuild. Requer -MonitorLogPath. Se o watcher não abrir, ou não gravar em até
 20 segundos o cabeçalho desta execução no log do monitor, a importação real bloqueia antes do
 MSBuild com exit 46 e causeId import-real-sem-watcher; ver watcherContext.watcherReady e
 watcherContext.watcherLaunchError.
