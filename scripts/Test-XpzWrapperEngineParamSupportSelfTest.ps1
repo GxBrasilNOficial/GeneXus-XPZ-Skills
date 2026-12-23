@@ -23,7 +23,8 @@
   alternativa, variavel divergente no fallback, comentario puro, fallback comentado, extracao do
   aviso e verificacao do contrato no motor real do repositorio.
   Inclui a matriz W* de Test-XpzImportRealWithoutWatcher (import_real_without_watcher): acusa so
-  quando nenhum par de watcher/escape e possivel; valor desconhecido nunca acusa.
+  quando nenhum par de watcher/escape e possivel; valor desconhecido nunca acusa. A mesma regra e
+  confrontada com o binder real em combinacoes geradas de splat, argumento explicito e escritas.
   Sentinela final: XPZ_WRAPPER_ENGINE_PARAM_SELFTEST_OK.
 #>
 
@@ -812,6 +813,56 @@ if ($m.Success -and $m.Groups['value'].Value -in @('complete-in-model', 'partial
         $flagged = Test-XpzImportRealWithoutWatcher -WrapperPath $f
         if ($flagged -ne $importCase[0]) { throw "ASSERT_FAILED: import sem watcher ($($importCase[1])): esperado=$($importCase[0]) obtido=$flagged" }
     }
+
+    # Comparacao com o binder real: cada chamada e analisada pelo inventario e tambem executada
+    # contra uma funcao com os mesmos parametros, que aplica a regra do gate do motor.
+    $oracle = {
+        [CmdletBinding()]
+        param([string]$InputPath, [switch]$StartWatcher, [string]$MonitorLogPath, [switch]$AllowWithoutWatcher, [string]$WithoutWatcherReason)
+        if ($StartWatcher) { return -not [string]::IsNullOrWhiteSpace($MonitorLogPath) }
+        return $AllowWithoutWatcher -and -not [string]::IsNullOrWhiteSpace($WithoutWatcherReason)
+    }
+    $enginePrefix = "`$t = Join-Path `$SharedSkillsRoot 'scripts/Invoke-GeneXusXpzImport.ps1'`n"
+    function Test-ImportCallAgainstBinder {
+        param([string]$Body, [bool]$Exact = $true)
+        $path = New-Fixture $wrapDir 'w-binder.ps1' ($enginePrefix + $Body)
+        $flagged = Test-XpzImportRealWithoutWatcher -WrapperPath $path
+        $complete = [bool](& ([scriptblock]::Create("param(`$t)`nSet-StrictMode -Off`n" + $Body)) $oracle)
+        if ($flagged -and $complete) { throw "ASSERT_FAILED: falso positivo frente ao binder: $Body" }
+        if ($Exact -and -not $flagged -and -not $complete) { throw "ASSERT_FAILED: chamada incompleta aceita frente ao binder: $Body" }
+    }
+
+    $literals = @{ StartWatcher = @('$true', '$false'); MonitorLogPath = @("'m'", "''"); AllowWithoutWatcher = @('$true', '$false'); WithoutWatcherReason = @("'r'", '$null') }
+    $splatPart = { param($name, $choice) if ($choice -gt 0) { "$name = $($literals[$name][$choice - 1])" } }
+    $explicitPart = { param($name, $choice) if ($choice -gt 0) { "-${name}:$($literals[$name][$choice - 1])" } }
+    $binderCases = 0
+    foreach ($pair in @(@('StartWatcher', 'MonitorLogPath', 'AllowWithoutWatcher', 'WithoutWatcherReason'), @('AllowWithoutWatcher', 'WithoutWatcherReason', 'StartWatcher', 'MonitorLogPath'))) {
+        # 3^4 escolhas (omitido/ligado/desligado) no par em foco x 3 situacoes do outro par.
+        foreach ($code in 0..80) {
+            $a = $code % 3; $b = [Math]::Floor($code / 3) % 3; $c = [Math]::Floor($code / 9) % 3; $d = [Math]::Floor($code / 27) % 3
+            foreach ($other in 0..2) {
+                $inSplat = @((& $splatPart $pair[0] $a), (& $splatPart $pair[1] $b)) + @(if ($other -eq 1) { (& $splatPart $pair[2] 1), (& $splatPart $pair[3] 1) })
+                $inCall = @((& $explicitPart $pair[0] $c), (& $explicitPart $pair[1] $d)) + @(if ($other -eq 2) { (& $explicitPart $pair[2] 1), (& $explicitPart $pair[3] 1) })
+                $hash = '$p = @{ ' + (@($inSplat | Where-Object { $_ }) -join '; ') + ' }; '
+                $arguments = @($inCall | Where-Object { $_ }) -join ' '
+                $call = if ($code % 2) { "& `$t @p $arguments" } else { "& `$t $arguments @p" }
+                Test-ImportCallAgainstBinder -Body ($hash + $call)
+                $binderCases++
+            }
+        }
+    }
+    # Escritas sucessivas na chave do splat: nunca acusar o que o binder completa.
+    $writeOps = @("= 'm'", '= $null', "= ''", "+= 'x'", '+= $null', "??= 'x'", '??= $null')
+    foreach ($seed in @('', "; MonitorLogPath = 'm'", '; MonitorLogPath = $null')) {
+        foreach ($first in $writeOps) {
+            foreach ($second in $writeOps) {
+                $exact = $second.StartsWith('= ') -or ($first.StartsWith('= ') -and $second.EndsWith('$null'))
+                Test-ImportCallAgainstBinder -Exact $exact -Body "`$p = @{ StartWatcher = `$true$seed }; `$p.MonitorLogPath $first; `$p['MonitorLogPath'] $second; & `$t @p"
+                $binderCases++
+            }
+        }
+    }
+    if ($binderCases -lt 600) { throw "ASSERT_FAILED: comparacao com o binder executou so $binderCases casos" }
 
     Write-Output 'XPZ_WRAPPER_ENGINE_PARAM_SELFTEST_OK'
 } finally {

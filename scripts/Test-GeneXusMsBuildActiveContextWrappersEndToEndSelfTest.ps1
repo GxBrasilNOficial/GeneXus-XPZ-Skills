@@ -487,9 +487,44 @@ try {
             Assert-True ($launchLog.causeId -eq 'import-real-sem-watcher') "[$watcherMode] o bloqueio deveria ser gravado tambem em LogPath."
         }
 
+        # Formas de caminho aceitas pelo PowerShell: o watcher (outro processo) precisa abrir o mesmo
+        # arquivo, e a leitura das fases tambem. Local do PowerShell difere do diretorio do processo.
+        . (Join-Path $PSScriptRoot 'GeneXusMsBuildWatcherSupport.ps1')
+        $pathForms = Join-Path $testRoot 'formas de caminho'
+        [System.IO.Directory]::CreateDirectory($pathForms) | Out-Null
+        $phaseLog = Join-Path $pathForms 'saida.log'
+        [System.IO.File]::WriteAllText($phaseLog, "=== Specify iniciado ===`r`n=== Specify terminado ===`r`n")
+        $null = New-PSDrive -Name GxSelfTestLog -PSProvider FileSystem -Root $pathForms -Scope Global
+        Push-Location -LiteralPath $pathForms
+        try {
+            $forms = [ordered]@{
+                'absoluto.log'    = Join-Path $pathForms 'absoluto.log'
+                'barras.log'      = $pathForms.Replace('\', '/') + '/barras.log'
+                'relativo.log'    = 'relativo.log'
+                'qualificado.log' = 'FileSystem::' + (Join-Path $pathForms 'qualificado.log')
+                'psdrive.log'     = 'GxSelfTestLog:\psdrive.log'
+            }
+            foreach ($leaf in $forms.Keys) {
+                $formContext = New-GeneXusMsBuildWatcherContext -StartWatcherRequested $true
+                Start-GeneXusMsBuildWatcherProcess -WatcherContext $formContext -ScriptsDirectory $PSScriptRoot -LogFilePath $phaseLog `
+                    -MonitorLogFilePath $forms[$leaf] -IntervalSeconds 1 -SilenceThresholdSeconds 120
+                $formReady = Wait-GeneXusMsBuildWatcherReady -WatcherContext $formContext -MonitorLogFilePath $forms[$leaf]
+                Assert-True ($formReady -and [System.IO.File]::Exists((Join-Path $pathForms $leaf))) "[$leaf] watcher deveria gravar no caminho pedido; erro='$($formContext['watcherLaunchError'])'."
+                $formPhases = @()
+                $formDeadline = [DateTime]::Now.AddSeconds(10)
+                while ($formPhases.Count -eq 0 -and [DateTime]::Now -lt $formDeadline) {
+                    $formPhases = @(Get-GeneXusMsBuildWatcherPhaseTimings -MonitorLogPath $forms[$leaf])
+                    if ($formPhases.Count -eq 0) { Start-Sleep -Milliseconds 100 }
+                }
+                Assert-True ($formPhases.Count -eq 1) "[$leaf] a leitura das fases deveria encontrar o log do monitor."
+            }
+        } finally {
+            Pop-Location
+            Remove-PSDrive -Name GxSelfTestLog -Force -ErrorAction SilentlyContinue
+        }
+
         # Watcher real que falha ao criar o proprio log: com -NoExit o processo segue vivo, entao
         # so a ausencia do cabecalho revela a falha. Limite curto para nao alongar o teste.
-        . (Join-Path $PSScriptRoot 'GeneXusMsBuildWatcherSupport.ps1')
         $brokenParent = Join-Path $testRoot 'monitor-parent-is-file'
         [System.IO.File]::WriteAllText($brokenParent, 'x')
         $brokenMonitorLog = Join-Path $brokenParent 'sub\monitor.log'
@@ -512,10 +547,10 @@ try {
         -InputPath (Join-Path $testRoot 'fake-pkg-parent.xpz') `
         -WorkingDirectory (Join-Path $testRoot 'work-child-block') `
         -LogPath (Join-Path $testRoot 'log-child-block.json') `
-        -ImportMonitorLogPath $existingDirMonitor
+        -ImportMonitorLogPath ('FileSystem::' + $existingDirMonitor)
     $childBlockExit = $LASTEXITCODE
     $childBlockDiag = ((@($childBlockOut) -join [Environment]::NewLine) | ConvertFrom-Json -Depth 20)
-    Assert-True ($childBlockExit -eq 46 -and $childBlockDiag.stage -eq 'import-then-build' -and $childBlockDiag.causeId -eq 'import-real-sem-watcher' -and $childBlockDiag.importJson.causeId -eq 'import-real-sem-watcher') ("Bloqueio do import filho deveria repetir causeId no topo; recebeu {0}/{1}" -f $childBlockExit, $childBlockDiag.stage)
+    Assert-True ($childBlockExit -eq 46 -and $childBlockDiag.stage -eq 'import-then-build' -and $childBlockDiag.causeId -eq 'import-real-sem-watcher' -and $childBlockDiag.importJson.causeId -eq 'import-real-sem-watcher' -and $childBlockDiag.resolvedPaths.ImportMonitorLogPath -eq $existingDirMonitor) ("Bloqueio do import filho deveria repetir causeId no topo; recebeu {0}/{1}" -f $childBlockExit, $childBlockDiag.stage)
 
     # Log do monitor que nao resolve para arquivo em disco: 46 com causeId, sem abrir watcher.
     $usedDrives = @((Get-PSDrive).Name)

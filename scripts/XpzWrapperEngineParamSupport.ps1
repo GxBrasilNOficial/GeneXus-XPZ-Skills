@@ -705,9 +705,11 @@ function Test-XpzImportRealWithoutWatcher {
 
         $callState = @{}
         foreach ($name in $watchedNames) { $callState[$name] = 'absent' }
+        $explicitState = @{}
         $traceable = $true
         for ($i = $targetIndex + 1; $i -lt $elements.Count; $i++) {
             $element = $elements[$i]
+            $targetState = $callState
             $given = [System.Collections.Generic.List[object]]::new()
             if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
                 $parameterName = [string]$element.ParameterName
@@ -727,6 +729,7 @@ function Test-XpzImportRealWithoutWatcher {
                 # Parametro de valor sem valor na linha falha no binding: equivale a ausente.
                 $newState = if ($null -ne $valueAst) { Get-XpzArgumentState -ValueAst $valueAst } elseif ($takesValue) { 'absent' } else { 'present' }
                 $given.Add(@($parameterName, $newState))
+                $targetState = $explicitState
             } elseif ($element -is [System.Management.Automation.Language.VariableExpressionAst] -and $element.Splatted) {
                 $splatState = Get-XpzSplatState -SplatVarName $element.VariablePath.UserPath -RootAst $ast -SiteAst $site
                 if ($null -eq $splatState) { $traceable = $false; break }
@@ -740,11 +743,14 @@ function Test-XpzImportRealWithoutWatcher {
             foreach ($item in $given) {
                 foreach ($name in $watchedNames) {
                     # O binder aceita prefixo nao ambiguo.
-                    if ($item[1] -ne 'absent' -and $name.StartsWith([string]$item[0], $ignoreCase)) { $callState[$name] = $item[1] }
+                    if ($name.StartsWith([string]$item[0], $ignoreCase)) { $targetState[$name] = $item[1] }
                 }
             }
         }
         if (-not $traceable) { continue }
+        # O binder faz o argumento explicito prevalecer sobre o splat, em qualquer ordem e mesmo
+        # quando o valor explicito e nulo, vazio ou falso.
+        foreach ($name in @($explicitState.Keys)) { $callState[$name] = $explicitState[$name] }
 
         $watcherPairPossible = $callState['StartWatcher'] -ne 'absent' -and $callState['MonitorLogPath'] -ne 'absent'
         $escapePairPossible = $callState['StartWatcher'] -ne 'present' -and

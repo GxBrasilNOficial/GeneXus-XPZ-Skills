@@ -89,6 +89,11 @@ function Start-GeneXusMsBuildWatcherProcess {
         [int]$SilenceThresholdSeconds
     )
 
+    # O watcher roda em outro processo, sem os PSDrives nem a localizacao deste: recebe o caminho
+    # absoluto em disco. Sem resolucao, segue o texto original e a falha aparece como hoje.
+    $resolvedMonitorLogPath = Resolve-GeneXusMsBuildMonitorLogPath -MonitorLogFilePath $MonitorLogFilePath
+    if ($null -ne $resolvedMonitorLogPath) { $MonitorLogFilePath = $resolvedMonitorLogPath }
+
     $watcherScript = Join-Path $ScriptsDirectory 'Watch-GeneXusMsBuildLog.ps1'
     $WatcherContext['watcherScriptPath'] = $watcherScript
     $WatcherContext['watcherMonitorLogPath'] = $MonitorLogFilePath
@@ -151,11 +156,14 @@ function Get-GeneXusMsBuildWatcherPhaseTimings {
         -not (Test-Path -LiteralPath $MonitorLogPath -PathType Leaf)) {
         return @()
     }
+    # FileStream resolve relativo pelo diretorio do processo, nao pela localizacao do PowerShell.
+    $fullPath = Resolve-GeneXusMsBuildMonitorLogPath -MonitorLogFilePath $MonitorLogPath
+    if ($null -eq $fullPath) { return @() }
 
     try {
         $lines = [System.Collections.Generic.List[string]]::new()
         $fs = [System.IO.FileStream]::new(
-            $MonitorLogPath,
+            $fullPath,
             [System.IO.FileMode]::Open,
             [System.IO.FileAccess]::Read,
             [System.IO.FileShare]::ReadWrite

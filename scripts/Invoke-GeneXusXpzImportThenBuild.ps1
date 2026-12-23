@@ -203,6 +203,17 @@ function Get-FullPathSafe {
     return [System.IO.Path]::GetFullPath($PathValue)
 }
 
+function Get-MonitorLogPathForChild {
+    # O filho roda em outro processo: recebe o caminho absoluto em disco. O que nao resolve segue
+    # como veio, para o proprio filho recusar com o diagnostico dele.
+    param([string]$PathValue)
+
+    if ([string]::IsNullOrWhiteSpace($PathValue)) { return $null }
+    $resolved = Resolve-GeneXusMsBuildMonitorLogPath -MonitorLogFilePath $PathValue
+    if ($null -eq $resolved) { return $PathValue }
+    return $resolved
+}
+
 function Test-IsUnderProgramFilesX86 {
     param([string]$PathValue)
 
@@ -569,7 +580,7 @@ try {
             }
             resolvedPaths = [ordered]@{
                 LogPath = $resolvedLogPath
-                ImportMonitorLogPath = (Get-FullPathSafe -PathValue $ImportMonitorLogPath)
+                ImportMonitorLogPath = (Get-MonitorLogPathForChild -PathValue $ImportMonitorLogPath)
             }
             watcherContext = $blockedWatcherContext
             blockingReasons = @($script:BlockingReasons)
@@ -604,8 +615,8 @@ try {
     $importStdErrPath = Join-Path $artifactDirectory 'import.wrapper.stderr.log'
     $buildStdOutPath = Join-Path $artifactDirectory 'build.wrapper.stdout.log'
     $buildStdErrPath = Join-Path $artifactDirectory 'build.wrapper.stderr.log'
-    $effectiveImportMonitorLogPath = if ([string]::IsNullOrWhiteSpace($ImportMonitorLogPath)) { Join-Path $artifactDirectory 'import.monitor.log' } else { Get-FullPathSafe -PathValue $ImportMonitorLogPath }
-    $effectiveBuildMonitorLogPath = if ([string]::IsNullOrWhiteSpace($BuildMonitorLogPath)) { Join-Path $artifactDirectory 'build.monitor.log' } else { Get-FullPathSafe -PathValue $BuildMonitorLogPath }
+    $effectiveImportMonitorLogPath = if ([string]::IsNullOrWhiteSpace($ImportMonitorLogPath)) { Join-Path $artifactDirectory 'import.monitor.log' } else { Get-MonitorLogPathForChild -PathValue $ImportMonitorLogPath }
+    $effectiveBuildMonitorLogPath = if ([string]::IsNullOrWhiteSpace($BuildMonitorLogPath)) { Join-Path $artifactDirectory 'build.monitor.log' } else { Get-MonitorLogPathForChild -PathValue $BuildMonitorLogPath }
 
     Add-StrategyTrace -Message ('Roundtrip import-build iniciado. Artefatos em: {0}' -f $artifactDirectory)
     Add-StrategyTrace -Message 'Executando etapa de importação real.'
