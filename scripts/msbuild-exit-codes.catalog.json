@@ -294,7 +294,7 @@
         },
         {
           "id": "import-real-sem-watcher",
-          "condition": "Importacao real sem -StartWatcher/-MonitorLogPath (ou com -MonitorLogPath apontando para diretorio existente, ou com -AllowWithoutWatcher sem -WithoutWatcherReason nao vazio).",
+          "condition": "Invoke-GeneXusXpzImport.ps1 sem -StartWatcher/-MonitorLogPath, ou com -MonitorLogPath apontando para diretorio existente; em ambos os wrappers, -AllowWithoutWatcher sem -WithoutWatcherReason nao vazio. Invoke-GeneXusXpzImportThenBuild.ps1 nao bloqueia a omissao: envia -StartWatcher por padrao na etapa de import.",
           "wrappers": [
             "Invoke-GeneXusXpzImport.ps1",
             "Invoke-GeneXusXpzImportThenBuild.ps1"
