@@ -552,12 +552,26 @@ try {
     $importStartWatcherEffective = ($StartWatcher.IsPresent -or -not $AllowWithoutWatcher.IsPresent)
     if (-not $StartWatcher.IsPresent -and $AllowWithoutWatcher.IsPresent -and [string]::IsNullOrWhiteSpace($WithoutWatcherReason)) {
         Add-BlockingReason -Reason '-AllowWithoutWatcher exige -WithoutWatcherReason nao vazio.'
+        $blockedWatcherContext = New-GeneXusMsBuildWatcherContext -StartWatcherRequested $false
+        $blockedWatcherContext['withoutWatcherAllowed'] = $false
+        $blockedWatcherContext['withoutWatcherReason'] = $null
         $blocked = [ordered]@{
             status = 'bloqueado por politica de seguranca'
             causeId = 'import-real-sem-watcher'
             summary = 'Escape -AllowWithoutWatcher recusado sem justificativa em -WithoutWatcherReason.'
             exitCode = 46
             stage = 'pre-roundtrip'
+            requestedContext = [ordered]@{
+                StartWatcher = $StartWatcher.IsPresent
+                ImportStartWatcherEffective = $importStartWatcherEffective
+                AllowWithoutWatcher = $AllowWithoutWatcher.IsPresent
+                WithoutWatcherReason = $null
+            }
+            resolvedPaths = [ordered]@{
+                LogPath = $resolvedLogPath
+                ImportMonitorLogPath = (Get-FullPathSafe -PathValue $ImportMonitorLogPath)
+            }
+            watcherContext = $blockedWatcherContext
             blockingReasons = @($script:BlockingReasons)
             warnings = @($script:Warnings)
             strategyTrace = @($script:StrategyTrace)
@@ -605,6 +619,8 @@ try {
     $buildJsonRead = [ordered]@{ ok = $false; value = $null; error = 'build-not-run' }
     $roundtripStatus = 'import-blocked-or-failed'
     $buildSkippedReason = $null
+    # Causa do bloqueio do import, repetida no topo para quem le so o JSON do integrador.
+    $importCauseId = $null
     $exitCode = [int]$importProcess.exitCode
 
     if (-not $importReadiness.ready) {
@@ -612,6 +628,7 @@ try {
             code = 'import-not-ready-for-build'
             reasons = @($importReadiness.reasons)
         }
+        $importCauseId = Get-JsonPropertyValue -JsonObject $importJsonRead.value -Name 'causeId'
         Add-StrategyTrace -Message ('Build não executado: {0}' -f (($importReadiness.reasons) -join '; '))
         if ($exitCode -eq 0) {
             $exitCode = 46
@@ -635,6 +652,7 @@ try {
     $diagnostic = [ordered]@{
         status = $roundtripStatus
         roundtripStatus = $roundtripStatus
+        causeId = $importCauseId
         summary = $summary
         exitCode = $exitCode
         stage = 'import-then-build'

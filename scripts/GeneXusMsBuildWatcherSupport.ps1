@@ -114,7 +114,7 @@ function Start-GeneXusMsBuildWatcherProcess {
         $WatcherContext['watcherPid'] = $watchProc.Id
         Add-GeneXusMsBuildWatcherTrace -Message ('Watcher iniciado automaticamente: PID={0}, script={1}' -f $watchProc.Id, $watcherScript)
     } catch {
-        Add-GeneXusMsBuildWatcherWarning -Message ('Falha ao iniciar watcher: {0}. Execucao MSBuild prossegue sem watcher.' -f $_.Exception.Message)
+        Add-GeneXusMsBuildWatcherWarning -Message ('Falha ao iniciar watcher: {0}. A continuidade sem watcher segue a politica do wrapper chamador.' -f $_.Exception.Message)
         $WatcherContext['watcherLaunchError'] = $_.Exception.Message
     }
 }

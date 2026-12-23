@@ -294,12 +294,12 @@
         },
         {
           "id": "import-real-sem-watcher",
-          "condition": "Invoke-GeneXusXpzImport.ps1 sem -StartWatcher/-MonitorLogPath, ou com -MonitorLogPath apontando para diretorio existente; em ambos os wrappers, -AllowWithoutWatcher sem -WithoutWatcherReason nao vazio. Invoke-GeneXusXpzImportThenBuild.ps1 nao bloqueia a omissao: envia -StartWatcher por padrao na etapa de import.",
+          "condition": "Invoke-GeneXusXpzImport.ps1 sem -StartWatcher/-MonitorLogPath, com -MonitorLogPath apontando para diretorio existente, ou com watcher solicitado que nao iniciou (watcherContext.watcherLaunched=false, motivo em watcherLaunchError; MSBuild nao executado); em ambos os wrappers, -AllowWithoutWatcher sem -WithoutWatcherReason nao vazio. Invoke-GeneXusXpzImportThenBuild.ps1 nao bloqueia a omissao: envia -StartWatcher por padrao na etapa de import. Campos por rota: Import publica watcherContext e resolvedPaths.MonitorLogPath; bloqueio direto do ImportThenBuild (stage=pre-roundtrip) publica watcherContext e resolvedPaths.ImportMonitorLogPath; bloqueio vindo do import filho repete causeId no topo e mantem o detalhe em importJson.",
           "wrappers": [
             "Invoke-GeneXusXpzImport.ps1",
             "Invoke-GeneXusXpzImportThenBuild.ps1"
           ],
-          "jsonHints": ["causeId", "watcherContext.withoutWatcherAllowed", "watcherContext.withoutWatcherReason", "resolvedPaths.MonitorLogPath", "blockingReasons"]
+          "jsonHints": ["causeId", "stage", "watcherContext.withoutWatcherAllowed", "watcherContext.withoutWatcherReason", "watcherContext.watcherLaunchError", "resolvedPaths.MonitorLogPath", "resolvedPaths.ImportMonitorLogPath", "blockingReasons", "importJson.causeId", "importJson.watcherContext", "importJson.blockingReasons"]
         },
         {
           "id": "roundtrip-import-nao-apto-build",

@@ -18,6 +18,9 @@ inicial a partir do acervo. Se o objeto já existe e a frente está mais nova, a
 explicito pode reconstruir/sobrescrever a copia local para remediar
 front-textual-fidelity-trim-removal-churn; usar de forma deliberada, de
 preferencia com -DryRun. Seed nunca ocorre sem alvo explicito.
+Attribute top-level já presente na frente é atualizado sem seletor; a seleção explícita,
+inclusive para seed, usa -ObjectList Attribute:Nome ou -ObjectGuids. Divergência na
+assinatura de tipo do Attribute bloqueia a cópia.
 
 .PARAMETER FrontName
 Nome da subpasta da frente no formato NomeCurto_GUID_YYYYMMDD, conforme devolvido por
@@ -27,7 +30,8 @@ retomar); este wrapper apenas popula uma frente existente, não cria a pasta.
 .PARAMETER ObjectList
 Nome canonico da selecao de objeto por nome. Aceita nomes simples ou entradas
 `Tipo:Nome`; o wrapper repassa ObjectList intacto ao motor de cópia. Tipo é
-resolvido no catálogo efetivo por nome canônico/alias de pasta, sem rótulo Export.
+resolvido no catálogo efetivo por nome canônico/alias de pasta, sem rótulo Export;
+Attribute:Nome seleciona pela raiz <Attribute>. Nome simples só alcança Object.
 ParallelKbRoot é repassado para considerar override local. Quando omitido
 (junto com -ObjectNames/-ObjectGuids), copia todos com drift. Para seed inicial,
 deve identificar um único XML no acervo. Para objeto já existente/editado na

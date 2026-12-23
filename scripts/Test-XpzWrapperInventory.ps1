@@ -35,6 +35,9 @@
                                             chama motor PowerShell por variavel e ainda sai por exit $LASTEXITCODE;
                                             copy_objectlist_type_loss quando AST comprova extração de Tipo
                                             de ObjectList e consumo como ObjectNames pelo motor Copy;
+                                            import_real_without_watcher quando AST comprova chamada direta a
+                                            Invoke-GeneXusXpzImport.ps1 sem o par StartWatcher+MonitorLogPath
+                                            nem o par AllowWithoutWatcher+WithoutWatcherReason;
                                             help_example_undeclared_param:-<flag> quando o comment-based help
                                             do wrapper invoca o proprio script num .EXAMPLE com uma flag que o
                                             binder advanced rejeitaria — so em script advanced com param()
@@ -516,16 +519,11 @@ foreach ($knownLegacyPair in $knownLegacyPairs) {
 }
 
 # Lockstep do motor Invoke-GeneXusXpzImport.ps1 (sem molde em examples/):
-# wrappers locais que chamam Invoke-GeneXusXpzImport.ps1 diretamente sem
-# -StartWatcher nem -AllowWithoutWatcher passam a falhar com exit 46.
+# wrappers locais que chamam Invoke-GeneXusXpzImport.ps1 diretamente sem um par completo
+# (-StartWatcher + -MonitorLogPath ou -AllowWithoutWatcher + -WithoutWatcherReason) falham
+# com exit 46. A prova e por AST da chamada; chamada nao resolvivel nao e acusada.
 foreach ($localScript in @(Get-ChildItem -LiteralPath $scriptsPath -Filter '*.ps1' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
-    $localScriptText = [System.IO.File]::ReadAllText($localScript.FullName)
-    if (
-        $localScriptText -match 'Invoke-GeneXusXpzImport\.ps1' -and
-        $localScriptText -notmatch 'Invoke-GeneXusXpzImportThenBuild' -and
-        $localScriptText -notmatch '\bStartWatcher\b' -and
-        $localScriptText -notmatch '\bAllowWithoutWatcher\b'
-    ) {
+    if (Test-XpzImportRealWithoutWatcher -WrapperPath $localScript.FullName) {
         $customized.Add(('{0}(reason=import_real_without_watcher)' -f $localScript.Name))
     }
 }

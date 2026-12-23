@@ -857,6 +857,8 @@ $envCases22 = @(
     @{ label = 'empty-attributes'; xml = "$envBaseHeader<Objects /><Attributes />$envBaseFooter"; expectOk = $false; expectCode = 'objects-empty' },
     @{ label = 'dup-attributes'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes><Attributes><Attribute name=""A2"" guid=""$attrGuid20B"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-duplicate-block' },
     @{ label = 'text-in-attributes'; xml = "$envBaseHeader<Objects /><Attributes>solto<Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-text-content' },
+    @{ label = 'cdata-in-attributes'; xml = "$envBaseHeader<Objects /><Attributes><![CDATA[solto]]><Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-text-content' },
+    @{ label = 'lowercase-attribute'; xml = "$envBaseHeader<Objects /><Attributes><attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-invalid-child-element' },
     @{ label = 'pi-in-attributes'; xml = "$envBaseHeader<Objects /><Attributes><?target foo?><Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-xml-declaration' },
     @{ label = 'invalid-child'; xml = "$envBaseHeader<Objects /><Attributes><Object name=""O1"" guid=""$attrGuid20A"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attributes-invalid-child-element' },
     @{ label = 'missing-guid'; xml = "$envBaseHeader<Objects /><Attributes><Attribute name=""A1"" /></Attributes>$envBaseFooter"; expectOk = $false; expectCode = 'attribute-guid-missing' },
@@ -883,6 +885,25 @@ foreach ($ec22 in $envCases22) {
     }
 }
 
+# Caso 22b: <Objects> preenchido tambem recusa CDATA solto e nome de elemento em outra caixa.
+$objXml22b = "name=""O1"" guid=""$attrGuid20A"" type=""84a12160-f59b-4ad7-a683-ea4481ac23e9"""
+$envCases22b = @(
+    @{ label = 'object-ok'; objects = "<Object $objXml22b />"; expectCode = $null },
+    @{ label = 'object-cdata'; objects = "<![CDATA[solto]]><Object $objXml22b />"; expectCode = 'objects-text-content' },
+    @{ label = 'object-lowercase'; objects = "<object $objXml22b />"; expectCode = 'objects-invalid-child-element' }
+)
+foreach ($ec22b in $envCases22b) {
+    $ecPath22b = Join-Path $tempRoot "env22b-$($ec22b.label).import_file.xml"
+    [System.IO.File]::WriteAllText($ecPath22b, "$envBaseHeader<Objects>$($ec22b.objects)</Objects>$envBaseFooter", (Get-Utf8NoBomEncoding))
+    $er22b = & $envGatePath -InputPath $ecPath22b | ConvertFrom-Json
+    $reasons22b = @($er22b.blockingReasons) -join '; '
+    if ($null -eq $ec22b.expectCode) {
+        if ($er22b.status -ne 'apto para prosseguir') { throw "Caso 22b ($($ec22b.label)): esperado apto; obtido '$($er22b.status)' '$reasons22b'" }
+    } elseif ($er22b.status -ne 'não apto para prosseguir' -or $reasons22b -notmatch $ec22b.expectCode) {
+        throw "Caso 22b ($($ec22b.label)): esperado $($ec22b.expectCode); obtido '$($er22b.status)' '$reasons22b'"
+    }
+}
+
 # Caso 23: controle de paridade do validador Python validate_envelope para <Objects> vazio.
 $pyEnginePath23 = Join-Path $PSScriptRoot 'New-XpzImportPackage.py'
 $pyCheck23 = @'
@@ -899,6 +920,8 @@ cases = [
     ("dup-attrs", hdr + '<Objects /><Attributes><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes><Attributes><Attribute name="A2" guid="11111111-2222-3333-4444-555555555502" /></Attributes>' + ftr, False, "attributes-duplicate-block"),
     ("text-before", hdr + '<Objects /><Attributes>solto<Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-text-content"),
     ("text-tail", hdr + '<Objects /><Attributes><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" />solto</Attributes>' + ftr, False, "attributes-text-content"),
+    ("cdata", hdr + '<Objects /><Attributes><![CDATA[solto]]><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-text-content"),
+    ("lowercase-attribute", hdr + '<Objects /><Attributes><attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-invalid-child-element"),
     ("pi", hdr + '<Objects /><Attributes><?target foo?><Attribute name="A1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-xml-declaration"),
     ("invalid-child", hdr + '<Objects /><Attributes><Object name="O1" guid="11111111-2222-3333-4444-555555555501" /></Attributes>' + ftr, False, "attributes-invalid-child-element"),
     ("missing-guid", hdr + '<Objects /><Attributes><Attribute name="A1" /></Attributes>' + ftr, False, "attribute-guid-missing"),

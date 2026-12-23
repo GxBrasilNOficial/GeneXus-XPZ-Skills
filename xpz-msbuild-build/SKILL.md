@@ -371,7 +371,8 @@ WORKFLOW e nota de comportamento crítico abaixo.
   wrapper como alvo de monitoramento; o resultado JSON inclui `watcherContext` com
   `watcherLaunched`, `watcherPid`, `watcherScriptPath`, `watcherMonitorLogPath` e
   `watcherLaunchError`; se o watcher falhar ao iniciar, a execução prossegue com
-  warning — não bloqueia a execução)
+  warning — não bloqueia a execução; regra só do build: na importação real, a mesma falha
+  bloqueia com exit 46, ver `xpz-msbuild-import-export`)
 - `-WatcherIntervalSeconds` (Int, default `5` — intervalo de polling em segundos
   repassado ao watcher; usado apenas quando `-StartWatcher` está presente;
   intervalo válido: 1-60)

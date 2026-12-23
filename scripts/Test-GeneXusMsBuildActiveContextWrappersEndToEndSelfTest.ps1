@@ -446,26 +446,87 @@ try {
     $w6 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-dir-monitor') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ StartWatcher = $true; MonitorLogPath = $existingDirMonitor }
     Assert-True -Condition ($w6.ExitCode -eq 46 -and $w6.Diagnostic.causeId -eq 'import-real-sem-watcher') -Message ("watcher-dir-monitor deveria retornar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $w6.ExitCode, $w6.Diagnostic.causeId)
 
-    # Teste 7: Invoke-RoundtripChildScript nao deve esperar processo neto vivo (Start-Process pwsh).
-    $childScriptPath = Join-Path $testRoot 'child-with-grandchild.ps1'
+    # Watcher solicitado que nao inicia: bloqueio 46 antes do MSBuild. Start-Process e simulado so
+    # para o watcher (nenhuma janela e aberta); as demais chamadas seguem para o cmdlet real.
+    $global:GxSelfTestWatcherFails = $true
+    function global:Start-Process {
+        if ((@($args) -join ' ') -match 'Watch-GeneXusMsBuildLog\.ps1') {
+            if ($global:GxSelfTestWatcherFails) { throw 'falha simulada do watcher' }
+            return [pscustomobject]@{ Id = 0 }
+        }
+        Microsoft.PowerShell.Management\Start-Process @args
+    }
+    try {
+        foreach ($watcherFails in @($true, $false)) {
+            $global:GxSelfTestWatcherFails = $watcherFails
+            $launchRoot = Join-Path $testRoot "watcher-launch-fails-$watcherFails"
+            $launch = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot $launchRoot -SkipDefaultImportWatcherEscape `
+                -StdOutCmdLines (@('echo task-started> "%~dp0task-started.txt"') + $decisiveLines) `
+                -ExtraArgs @{ StartWatcher = $true; MonitorLogPath = (Join-Path $testRoot "launch-$watcherFails.log") }
+            $taskStarted = Test-Path -LiteralPath (Join-Path $launchRoot 'task-started.txt')
+            if ($watcherFails) {
+                Assert-True ($launch.ExitCode -eq 46 -and $launch.Diagnostic.causeId -eq 'import-real-sem-watcher') ("Watcher que nao inicia deveria dar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $launch.ExitCode, $launch.Diagnostic.summary)
+                Assert-True (-not $taskStarted) 'MSBuild nao deve iniciar quando o watcher falha.'
+                Assert-True ($launch.Diagnostic.watcherContext.watcherLaunched -eq $false -and $launch.Diagnostic.watcherContext.watcherLaunchError -match 'falha simulada') 'watcherContext deveria registrar a falha do watcher.'
+                $launchLog = [System.IO.File]::ReadAllText((Join-Path $launchRoot 'result.json')) | ConvertFrom-Json
+                Assert-True ($launchLog.causeId -eq 'import-real-sem-watcher') 'O bloqueio deveria ser gravado tambem em LogPath.'
+            } else {
+                Assert-True ($launch.ExitCode -eq 0 -and $taskStarted -and $launch.Diagnostic.watcherContext.watcherLaunched) ("Watcher iniciado deveria permitir o import; exit={0} ({1})" -f $launch.ExitCode, $launch.Diagnostic.summary)
+            }
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath 'Function:\Start-Process' -Force -ErrorAction SilentlyContinue
+        Remove-Variable -Name GxSelfTestWatcherFails -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    # Integrador: bloqueio direto publica watcherContext; bloqueio do filho repete causeId no topo.
+    Assert-True ($w4ParentDiag.stage -eq 'pre-roundtrip' -and $w4ParentDiag.watcherContext.withoutWatcherAllowed -eq $false -and $null -ne $w4ParentDiag.resolvedPaths.PSObject.Properties['ImportMonitorLogPath']) 'Bloqueio direto do ImportThenBuild deveria publicar watcherContext e resolvedPaths.ImportMonitorLogPath.'
+    $childBlockOut = & $script:PwshPath -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-GeneXusXpzImportThenBuild.ps1') `
+        -KbPath (Join-Path $testRoot 'fake-kb-parent') `
+        -InputPath (Join-Path $testRoot 'fake-pkg-parent.xpz') `
+        -WorkingDirectory (Join-Path $testRoot 'work-child-block') `
+        -LogPath (Join-Path $testRoot 'log-child-block.json') `
+        -ImportMonitorLogPath $existingDirMonitor
+    $childBlockExit = $LASTEXITCODE
+    $childBlockDiag = ((@($childBlockOut) -join [Environment]::NewLine) | ConvertFrom-Json -Depth 20)
+    Assert-True ($childBlockExit -eq 46 -and $childBlockDiag.stage -eq 'import-then-build' -and $childBlockDiag.causeId -eq 'import-real-sem-watcher' -and $childBlockDiag.importJson.causeId -eq 'import-real-sem-watcher') ("Bloqueio do import filho deveria repetir causeId no topo; recebeu {0}/{1}" -f $childBlockExit, $childBlockDiag.stage)
+
+    # Teste 7: a funcao real Invoke-RoundtripChildScript nao deve esperar processo neto vivo.
+    # A funcao e extraida do integrador por AST; a prova e o neto ainda vivo apos o retorno.
+    $integratorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Invoke-GeneXusXpzImportThenBuild.ps1'), [ref]$null, [ref]$null)
+    . (Join-Path $PSScriptRoot 'GeneXusMsBuildWatcherSupport.ps1')
+    foreach ($functionName in @('Read-TextFileSafe', 'Invoke-RoundtripChildScript')) {
+        $functionAst = @($integratorAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $functionName }, $true))
+        Assert-True ($functionAst.Count -eq 1) "Funcao $functionName nao encontrada no integrador."
+        . ([scriptblock]::Create($functionAst[0].Extent.Text))
+    }
+    $childDirectory = Join-Path $testRoot 'filho com espaco'
+    [System.IO.Directory]::CreateDirectory($childDirectory) | Out-Null
+    $childScriptPath = Join-Path $childDirectory 'child-with-grandchild.ps1'
+    $grandchildPidPath = Join-Path $childDirectory 'grandchild.pid'
     $childScriptText = @'
+param([string]$PidPath)
 Write-Output 'child-stdout-ok'
 [Console]::Error.WriteLine('child-stderr-ok')
-Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 8') -WindowStyle Hidden | Out-Null
+$grandchild = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 30') -WindowStyle Hidden -PassThru
+[System.IO.File]::WriteAllText($PidPath, [string]$grandchild.Id)
 exit 7
 '@
     [System.IO.File]::WriteAllText($childScriptPath, $childScriptText, [System.Text.UTF8Encoding]::new($false))
-    $roundtripOut = Join-Path $testRoot 'rt-out.log'
-    $roundtripErr = Join-Path $testRoot 'rt-err.log'
-    $roundtripProc = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', $childScriptPath) -WorkingDirectory $testRoot -RedirectStandardOutput $roundtripOut -RedirectStandardError $roundtripErr -NoNewWindow -PassThru
-    $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $null = $roundtripProc.Handle
-    $roundtripProc.WaitForExit()
-    $sw.Stop()
-    Assert-True -Condition ($roundtripProc.ExitCode -eq 7) -Message ("roundtrip-wait deveria capturar exitCode 7; recebeu {0}" -f $roundtripProc.ExitCode)
-    Assert-True -Condition ($sw.Elapsed.TotalSeconds -lt 5) -Message ("roundtrip-wait nao deveria esperar o neto de 8s; levou {0:N1}s" -f $sw.Elapsed.TotalSeconds)
-    Assert-True -Condition ((Get-Content -LiteralPath $roundtripOut -Raw) -match 'child-stdout-ok') -Message 'roundtrip-wait deveria preservar stdout.'
-    Assert-True -Condition ((Get-Content -LiteralPath $roundtripErr -Raw) -match 'child-stderr-ok') -Message 'roundtrip-wait deveria preservar stderr.'
+    $childArguments = [System.Collections.Generic.List[string]]::new()
+    $childArguments.Add('-PidPath')
+    $childArguments.Add($grandchildPidPath)
+    $roundtrip = Invoke-RoundtripChildScript -ScriptPath $childScriptPath -ScriptArguments $childArguments `
+        -StdOutPath (Join-Path $testRoot 'rt-out.log') -StdErrPath (Join-Path $testRoot 'rt-err.log')
+    Assert-True (Test-Path -LiteralPath $grandchildPidPath -PathType Leaf) "roundtrip-wait: o filho nao registrou o neto; stderr=$($roundtrip.stderrText)"
+    $grandchildProcess = Get-Process -Id ([int][System.IO.File]::ReadAllText($grandchildPidPath)) -ErrorAction SilentlyContinue
+    $grandchildAlive = $null -ne $grandchildProcess
+    if ($grandchildAlive) { $grandchildProcess | Stop-Process -Force -ErrorAction SilentlyContinue }
+    Assert-True $grandchildAlive 'roundtrip-wait: a funcao so retornou depois de o neto terminar.'
+    Assert-True ($roundtrip.exitCode -eq 7) ("roundtrip-wait deveria capturar exitCode 7; recebeu {0}" -f $roundtrip.exitCode)
+    Assert-True ($roundtrip.stdoutText -match 'child-stdout-ok') 'roundtrip-wait deveria preservar stdout.'
+    Assert-True ($roundtrip.stderrText -match 'child-stderr-ok') 'roundtrip-wait deveria preservar stderr.'
 }
 finally {
     if (Test-Path -LiteralPath $testRoot -PathType Container) {

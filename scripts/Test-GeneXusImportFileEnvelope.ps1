@@ -237,14 +237,14 @@ if ($null -ne $objectsNode) {
 
     $childElements = @($objectsNode.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] })
     $textNodes     = @($objectsNode.ChildNodes | Where-Object {
-        $_ -is [System.Xml.XmlText] -and -not [string]::IsNullOrWhiteSpace($_.Value)
+        ($_ -is [System.Xml.XmlText] -or $_ -is [System.Xml.XmlCDataSection]) -and -not [string]::IsNullOrWhiteSpace($_.Value)
     })
     $piNodes       = @($objectsNode.ChildNodes | Where-Object { $_ -is [System.Xml.XmlProcessingInstruction] })
 
     $attributesNodes = @($root.SelectNodes("./Attributes"))
     if ($attributesNodes.Count -eq 1) {
         $result.attributeCount = @($attributesNodes[0].ChildNodes | Where-Object {
-            $_ -is [System.Xml.XmlElement] -and $_.LocalName -eq "Attribute"
+            $_ -is [System.Xml.XmlElement] -and $_.LocalName -ceq "Attribute"
         }).Count
         if ($result.attributeCount -gt 0) {
             $result.checks.attributesNotEmpty = $true
@@ -262,7 +262,7 @@ if ($null -ne $objectsNode) {
             $attributesNode = $attributesNodes[0]
             $attrChildElements = @($attributesNode.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] })
             $attrTextNodes = @($attributesNode.ChildNodes | Where-Object {
-                $_ -is [System.Xml.XmlText] -and -not [string]::IsNullOrWhiteSpace($_.Value)
+                ($_ -is [System.Xml.XmlText] -or $_ -is [System.Xml.XmlCDataSection]) -and -not [string]::IsNullOrWhiteSpace($_.Value)
             })
             $attrPiNodes = @($attributesNode.ChildNodes | Where-Object { $_ -is [System.Xml.XmlProcessingInstruction] })
             $attrValid = $true
@@ -289,7 +289,7 @@ if ($null -ne $objectsNode) {
                 $attrName = $attrNode.GetAttribute("name")
                 $attrTag  = $attrNode.LocalName
 
-                if ($attrTag -ne "Attribute") {
+                if ($attrTag -cne "Attribute") {
                     $allFindings.Add((New-Finding -Severity "fail" -Code "attributes-invalid-child-element" `
                         -Message "'<Attributes>' deve conter apenas elementos '<Attribute>'; encontrado '<$attrTag>' (name='$attrName').")) | Out-Null
                     $attrValid = $false
@@ -376,7 +376,7 @@ if ($null -ne $objectsNode) {
         $nodeTag = $objNode.LocalName
         $objType = $objNode.GetAttribute("type")
 
-        if ($nodeTag -ne "Object") {
+        if ($nodeTag -cne "Object") {
             $allFindings.Add((New-Finding -Severity "fail" -Code "objects-invalid-child-element" `
                 -Message "'<Objects>' deve conter apenas elementos '<Object>'; encontrado '<$nodeTag>' (name='$objName').")) | Out-Null
             $allGuidsValid = $false

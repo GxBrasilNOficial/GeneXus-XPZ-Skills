@@ -1004,6 +1004,36 @@ param([string]$InputPath)
     $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
         ForEach-Object { $_.ToString() }) -join ' '
     Assert-NotContains -Text $output -Pattern 'import_real_without_watcher' -Message 'wrapper local Import com StartWatcher nao deve ser sinalizado'
+
+    # Matriz por AST: par incompleto, mencao fora da chamada, splat rastreavel e nao rastreavel.
+    $importTarget = "(Join-Path `$SharedSkillsRoot 'scripts/Invoke-GeneXusXpzImport.ps1')"
+    $importCases = @(
+        @{ Label = 'so StartWatcher'; Flag = $true; Body = "& $importTarget -StartWatcher" },
+        @{ Label = 'so AllowWithoutWatcher'; Flag = $true; Body = "& $importTarget -AllowWithoutWatcher" },
+        @{ Label = 'motivo vazio'; Flag = $true; Body = "& $importTarget -AllowWithoutWatcher -WithoutWatcherReason ''" },
+        @{ Label = 'StartWatcher:$false'; Flag = $true; Body = "& $importTarget -StartWatcher:`$false -MonitorLogPath 'm.log'" },
+        @{ Label = 'mencao em comentario'; Flag = $true; Body = "# StartWatcher MonitorLogPath`n& $importTarget" },
+        @{ Label = 'motor por variavel'; Flag = $true; Body = "`$engine = Join-Path `$SharedSkillsRoot 'scripts/Invoke-GeneXusXpzImport.ps1'`n& `$engine -InputPath `$InputPath" },
+        @{ Label = 'pwsh -File'; Flag = $true; Body = "& pwsh -NoProfile -File $importTarget -InputPath `$InputPath" },
+        @{ Label = 'splat sem watcher'; Flag = $true; Body = "`$p = @{ InputPath = `$InputPath }`n& $importTarget @p" },
+        @{ Label = 'segunda chamada incompleta'; Flag = $true; Body = "& $importTarget -StartWatcher -MonitorLogPath 'm.log'`n& $importTarget" },
+        @{ Label = 'ao lado do integrador'; Flag = $true; Body = "& $importTarget`n`$j = & (Join-Path `$SharedSkillsRoot 'scripts/Invoke-GeneXusXpzImportThenBuild.ps1') | ConvertFrom-Json`n`$j.roundtripStatus" },
+        @{ Label = 'escape completo'; Flag = $false; Body = "& $importTarget -AllowWithoutWatcher -WithoutWatcherReason 'autorizado'" },
+        @{ Label = 'splat completo'; Flag = $false; Body = "`$p = @{ InputPath = `$InputPath }`n`$p.StartWatcher = `$true`n`$p['MonitorLogPath'] = 'm.log'`n& $importTarget @p" },
+        @{ Label = 'splat nao rastreavel'; Flag = $false; Body = "& $importTarget @PSBoundParameters" },
+        @{ Label = 'so mencao em texto'; Flag = $false; Body = "Write-Output 'Invoke-GeneXusXpzImport.ps1'" }
+    )
+    foreach ($importCase in $importCases) {
+        "#requires -Version 7.4`nparam([string]`$InputPath)`n$($importCase.Body)" | Set-Content -LiteralPath $importLocalPath -Encoding utf8NoBOM
+        $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
+            ForEach-Object { $_.ToString() }) -join ' '
+        $importPattern = 'Invoke-DemoKbXpzImport\.ps1\(reason=import_real_without_watcher\)'
+        if ($importCase.Flag) {
+            Assert-Contains -Text $output -Pattern $importPattern -Message "import sem watcher ($($importCase.Label)) deve ser sinalizado"
+        } else {
+            Assert-NotContains -Text $output -Pattern $importPattern -Message "import ($($importCase.Label)) nao deve ser sinalizado"
+        }
+    }
     Remove-Item -LiteralPath $importLocalPath -Force -ErrorAction SilentlyContinue
 
     @'

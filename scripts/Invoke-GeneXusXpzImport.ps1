@@ -76,7 +76,9 @@ Caminho opcional do log gravado por Watch-GeneXusMsBuildLog.ps1.
 
 .PARAMETER StartWatcher
 Switch. Quando presente, o próprio wrapper dispara Watch-GeneXusMsBuildLog.ps1 antes
-de iniciar o MSBuild. Requer -MonitorLogPath.
+de iniciar o MSBuild. Requer -MonitorLogPath. Se o watcher não iniciar, a importação real
+bloqueia antes do MSBuild com exit 46 e causeId import-real-sem-watcher; o motivo fica em
+watcherContext.watcherLaunchError.
 
 .PARAMETER WatcherIntervalSeconds
 Intervalo de polling em segundos do watcher. Padrão: 5. Intervalo válido: 1-60.
@@ -1168,6 +1170,55 @@ try {
             -MonitorLogFilePath $MonitorLogPath `
             -IntervalSeconds $WatcherIntervalSeconds `
             -SilenceThresholdSeconds $WatcherSilenceThresholdSeconds
+
+        # O contrato de importacao real exige watcher em execucao, nao apenas pedido. O helper
+        # compartilhado registra a falha e devolve o controle; o bloqueio e politica deste wrapper.
+        if (-not [bool]$script:WatcherContext['watcherLaunched']) {
+            Add-BlockingReason -Reason ('Watcher nao iniciado ({0}); importacao real nao executada.' -f $script:WatcherContext['watcherLaunchError'])
+            $blocked = [ordered]@{
+                status = 'bloqueado por politica de seguranca'
+                causeId = 'import-real-sem-watcher'
+                summary = 'Importacao real bloqueada porque o watcher solicitado nao iniciou.'
+                exitCode = 46
+                stage = 'pre-import-real'
+                requestedContext = [ordered]@{
+                    VersionName = $VersionName
+                    EnvironmentName = $EnvironmentName
+                    ImportType = $ImportType
+                    ImportKbInformation = $ImportKbInformation
+                    StartWatcherRequested = $StartWatcher.IsPresent
+                    AllowWithoutWatcher = $AllowWithoutWatcher.IsPresent
+                }
+                resolvedPaths = [ordered]@{
+                    GeneXusDir = $resolvedGeneXusDir
+                    MsBuildPath = $resolvedMsBuildPath
+                    KbPath = $resolvedKbPath
+                    XpzPath = $resolvedXpzPath
+                    LogPath = $resolvedLogPath
+                    MonitorLogPath = $MonitorLogPath
+                }
+                artifacts = [ordered]@{
+                    ProbeLogPath = $probeLogPath
+                    MsBuildFilePath = $msBuildFilePath
+                    StdOutPath = $stdOutPath
+                    StdErrPath = $stdErrPath
+                }
+                watcherContext = $script:WatcherContext
+                timing = (Get-GeneXusMsBuildTimingSection -TimingLog $script:TimingLog -MonitorLogPath '')
+                msBuildConcurrency = $msBuildConcurrency
+                importedItems = @()
+                blockingReasons = @($script:BlockingReasons)
+                warnings = @($script:Warnings)
+                strategyTrace = @($probeStage.Diagnostic.strategyTrace + $script:StrategyTrace)
+            }
+
+            $blockedJson = ConvertTo-JsonText -InputObject $blocked
+            if (-not (Test-IsUnderProgramFilesX86 -PathValue $resolvedLogPath)) {
+                Write-JsonLog -TargetLogPath $resolvedLogPath -JsonPayload $blockedJson
+            }
+            Write-Output $blockedJson
+            exit 46
+        }
     }
 
     $script:TimingLog['msbuildStart'] = Get-GeneXusMsBuildNowIso

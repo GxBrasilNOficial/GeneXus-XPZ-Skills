@@ -5,13 +5,14 @@
     Copia XMLs do acervo para a frente, com bump de lastUpdate.
 
 .DESCRIPTION
-    Para cada XML de objeto na pasta da frente com contraparte única por GUID no acervo
+    Para cada XML `Object` ou `Attribute` top-level na pasta da frente com contraparte única por GUID no acervo
     e lastUpdate elegível, copia o arquivo do acervo sobre o da frente e bumpa lastUpdate para
     garantir que o novo arquivo fique estritamente mais novo que o acervo. Quando alvo
     explicito e informado (-ObjectList/-ObjectNames/-ObjectGuids), tambem permite
     reconstruir a copia a partir do acervo mesmo se a frente ja estiver mais nova; isso
     cobre a remediacao de front-textual-fidelity-trim-removal-churn. Excecao: quando o
-    mesmo guid tem Object/@type divergente, a copia automatica e bloqueada.
+    mesmo guid tem raiz ou Object/@type divergente, ou o Attribute diverge na assinatura
+    de tipo, a copia automatica e bloqueada.
 
     Resolve o anti-padrao "editar acervo esperando que o pacote pegue": em vez de editar
     o acervo, o agente copia a versão mais recente do acervo para a frente e depois edita
@@ -39,7 +40,8 @@
     inicial desse objeto a partir do acervo. Se o objeto já existir na frente e estiver
     mais novo que o acervo, alvo explicito autoriza reconstruir/sobrescrever a copia
     local para remediar bloqueio textual; use -DryRun quando houver dúvida. Seed nunca
-    ocorre sem alvo explicito.
+    ocorre sem alvo explicito. Attribute já presente na frente é atualizado sem seletor;
+    a seleção explícita, inclusive para seed, usa -ObjectList Attribute:Nome ou -ObjectGuids.
 
 .PARAMETER FrontFolder
     Caminho da pasta da frente (ObjetosGeradosParaImportacaoNaKbNoGenexus/<NomeCurto_GUID_YYYYMMDD>).
@@ -53,7 +55,8 @@
 .PARAMETER ObjectList
     Nome canonico do contrato de selecao de objeto por nome. Aceita nomes simples
     ou entradas `Tipo:Nome`; o tipo é resolvido no catálogo efetivo e conferido
-    por Object/@type, sem rótulos Export ou interpretação FQN. Quando omitido
+    por Object/@type (Attribute:Nome seleciona pela raiz <Attribute>, sem @type), sem
+    rótulos Export ou interpretação FQN. Nome simples só alcança Object. Quando omitido
     (junto com -ObjectNames/-ObjectGuids), copia todos com
     drift. Para seed inicial, deve identificar um único XML no acervo. Quando o
     objeto já existe na frente, alvo explicito pode sobrescrever a copia mais nova
@@ -65,7 +68,7 @@
     omissão e array vazio preservam a seleção normal, sem aparar nomes válidos.
 
 .PARAMETER ObjectNames
-    Seleção literal por nome simples, sem interpretar Tipo:Nome; mantida
+    Seleção literal por nome simples, restrita a Object, sem interpretar Tipo:Nome; mantida
     por retrocompatibilidade. Itens informados por -ObjectNames e -ObjectList são
     combinados.
     Nome vazio ou composto apenas por espaços gera selector-invalid/status=fail,
