@@ -4133,7 +4133,7 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
 ## Avaliar viabilidade de `Invoke-GeneXusDbImpact.ps1` e `Invoke-GeneXusDbReorg.ps1` — 2026-12-23
 
 - **Importância** — baixa a média (melhoria operacional opcional; hoje mudanças com reorg seguem pela IDE quando se deseja revisar o SQL antes de aplicar).
-- **Maturidade** — ideia (já especificados como `a implementar` em `xpz-msbuild-build/SKILL.md`, linhas 772–819, sem nenhum `.ps1` em `scripts/` até o momento; não constam em `998-ideias-descartadas-e-porque.md`).
+- **Maturidade** — ideia (já especificados como `a implementar` em `xpz-msbuild-build/SKILL.md`, seções `Invoke-GeneXusDbImpact.ps1` e `Invoke-GeneXusDbReorg.ps1`, sem nenhum `.ps1` em `scripts/` até o momento; não constam em `998-ideias-descartadas-e-porque.md`).
 - **Contexto.** Quando uma alteração exige reorg, o `BuildAll` headless ou para antes da reorg (sem expor o SQL) ou já executa tudo com `-AllowReorg`. Os dois scripts permitiriam gerar/revisar o script de impacto (`ImpactDatabaseOnly`) e aplicar a reorg (`ReorganizeOnly`) sem abrir a IDE.
 - **Ordem e cautelas para eventual estudo de viabilidade.**
   - Primeiro `Invoke-GeneXusDbImpact.ps1` validado empiricamente em KB controlada; só depois `Invoke-GeneXusDbReorg.ps1` (com confirmação interativa obrigatória).
