@@ -224,3 +224,66 @@ function Get-GeneXusMsBuildTimingSection {
         phases                 = @(Get-GeneXusMsBuildWatcherPhaseTimings -MonitorLogPath $MonitorLogPath)
     }
 }
+
+function Get-GeneXusMsBuildMonitorLogLength {
+    # Tamanho atual do log do monitor (0 se nao existir). O watcher grava em modo append;
+    # medir antes de abri-lo separa o cabecalho desta execucao dos anteriores.
+    param([string]$MonitorLogFilePath)
+
+    $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($MonitorLogFilePath)
+    if (-not [System.IO.File]::Exists($fullPath)) { return [long]0 }
+    return [long][System.IO.FileInfo]::new($fullPath).Length
+}
+
+# Confirma que o watcher concluiu a inicializacao: o cabecalho com o PID deste processo aparece
+# no trecho novo do log do monitor. Processo vivo nao serve de prova, porque a janela e aberta
+# com -NoExit e sobrevive a falha do script. Uso opt-in: hoje so a importacao real exige.
+# Grava watcherReady no contexto e, na falha, watcherLaunchError. Devolve $true/$false.
+function Wait-GeneXusMsBuildWatcherReady {
+    param(
+        [System.Collections.Specialized.OrderedDictionary]$WatcherContext,
+        [string]$MonitorLogFilePath,
+        [long]$InitialLength = 0,
+        [int]$TimeoutSeconds = 20
+    )
+
+    $WatcherContext['watcherReady'] = $false
+    if (-not [bool]$WatcherContext['watcherLaunched']) { return $false }
+
+    $fullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($MonitorLogFilePath)
+    $headerPattern = 'ProcessId\s+: {0}\b' -f $PID
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        # Estado do processo lido antes do log: cabecalho gravado ate o encerramento ainda e visto.
+        $processAlive = $null -ne (Get-Process -Id ([int]$WatcherContext['watcherPid']) -ErrorAction SilentlyContinue)
+        $newText = ''
+        if ([System.IO.File]::Exists($fullPath)) {
+            try {
+                $stream = [System.IO.FileStream]::new($fullPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+                try {
+                    [void]$stream.Seek($InitialLength, [System.IO.SeekOrigin]::Begin)
+                    $newText = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::UTF8).ReadToEnd()
+                } finally {
+                    $stream.Dispose()
+                }
+            } catch {
+                # Arquivo indisponivel: nova tentativa ate o limite.
+                $newText = ''
+            }
+        }
+        if (-not $processAlive) {
+            $WatcherContext['watcherLaunchError'] = 'processo do watcher encerrou logo apos a abertura'
+            return $false
+        }
+        if ($newText -match $headerPattern) {
+            $WatcherContext['watcherReady'] = $true
+            Add-GeneXusMsBuildWatcherTrace -Message ('Inicializacao do watcher confirmada em {0:N1}s.' -f $stopwatch.Elapsed.TotalSeconds)
+            return $true
+        }
+        if ($stopwatch.Elapsed.TotalSeconds -ge $TimeoutSeconds) {
+            $WatcherContext['watcherLaunchError'] = 'watcher aberto, mas sem confirmar inicializacao em {0}s no log {1}' -f $TimeoutSeconds, $fullPath
+            return $false
+        }
+        Start-Sleep -Milliseconds 100
+    }
+}

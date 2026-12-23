@@ -785,6 +785,15 @@ Detalhes e critérios para retomada: [`msbuild-result-contract-v2-finalizador-co
 
 **Retomada.** Sessão própria: identificar o principal (conta do processo MSBuild/agente, ACL da pasta de plataformas GAM, política de UAC/antivirus) e testar um contorno permanente (permissão, exclusão de pasta de build intermediária, ou outro meio seguro). Enquanto isso não existir, manter o tratamento como ruído conhecido. Nenhuma ação automática nesta frente.
 
+## Envelope: `<Attributes>` ao lado de `<Object>` e segundo `<Objects>` não são validados — 2026-12-23
+
+- **Importância** — média (pacote com objetos e bloco `<Attributes>` malformado, ou com `<Objects>` repetido, sai como apto; o erro só apareceria na task `Import`, com efeito não medido).
+- **Maturidade** — ideia (comportamento reproduzido com pacote sintético; falta medir exports reais antes de endurecer).
+
+**Contexto.** Na revisão pré-push de 2026-12-23, `Test-GeneXusImportFileEnvelope.ps1` e `validate_envelope` (`New-XpzImportPackage.py`) aprovaram um pacote com `<Object>` válido e `<Attributes>` contendo texto solto e elemento inválido: o conteúdo de `<Attributes>` só é conferido quando `<Objects>` está vazio. Os dois também aprovaram um segundo bloco `<Objects>`. Não há divergência entre eles; a lacuna é comum.
+
+**Retomada.** Conferir em exports reais da IDE que formas de `<Attributes>` acompanham objetos (GUID, nome, blocos repetidos). Só então decidir se a validação passa a valer sempre, e se cada achado bloqueia ou apenas avisa. Aplicar nos dois validadores e ampliar o caso 24 de `Test-NewXpzImportPackageDriftSelfTest.ps1`, que compara os códigos de ambos sobre os mesmos arquivos.
+
 ## Teste de integração automatizado da rota import+BuildAll (`Invoke-GeneXusXpzImportThenBuild.ps1`) e inventário de quem lê só o exit do BuildAll
 
 - **Importância** — média (a frente de Categoria B altera o significado de “roundtrip ok” quando o BuildAll sai com exit 0 e status pendente; quem lê só o exit code vê sucesso — na rota import+build e em chamada direta ao BuildAll).

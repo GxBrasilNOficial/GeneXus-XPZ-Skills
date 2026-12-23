@@ -76,8 +76,9 @@ Caminho opcional do log gravado por Watch-GeneXusMsBuildLog.ps1.
 
 .PARAMETER StartWatcher
 Switch. Quando presente, o próprio wrapper dispara Watch-GeneXusMsBuildLog.ps1 antes
-de iniciar o MSBuild. Requer -MonitorLogPath. Se o watcher não iniciar, a importação real
-bloqueia antes do MSBuild com exit 46 e causeId import-real-sem-watcher; o motivo fica em
+de iniciar o MSBuild. Requer -MonitorLogPath. Se o watcher não abrir, ou não gravar em até
+20 segundos o cabeçalho desta execução no log do monitor, a importação real bloqueia antes do
+MSBuild com exit 46 e causeId import-real-sem-watcher; ver watcherContext.watcherReady e
 watcherContext.watcherLaunchError.
 
 .PARAMETER WatcherIntervalSeconds
@@ -1163,6 +1164,7 @@ try {
     }
 
     if ($StartWatcher.IsPresent) {
+        $monitorLogInitialLength = Get-GeneXusMsBuildMonitorLogLength -MonitorLogFilePath $MonitorLogPath
         Start-GeneXusMsBuildWatcherProcess `
             -WatcherContext $script:WatcherContext `
             -ScriptsDirectory (Split-Path -Parent $PSCommandPath) `
@@ -1171,9 +1173,13 @@ try {
             -IntervalSeconds $WatcherIntervalSeconds `
             -SilenceThresholdSeconds $WatcherSilenceThresholdSeconds
 
-        # O contrato de importacao real exige watcher em execucao, nao apenas pedido. O helper
-        # compartilhado registra a falha e devolve o controle; o bloqueio e politica deste wrapper.
-        if (-not [bool]$script:WatcherContext['watcherLaunched']) {
+        # O contrato de importacao real exige watcher inicializado, nao apenas pedido ou aberto. O
+        # helper compartilhado registra a falha e devolve o controle; o bloqueio e politica daqui.
+        $watcherReady = Wait-GeneXusMsBuildWatcherReady `
+            -WatcherContext $script:WatcherContext `
+            -MonitorLogFilePath $MonitorLogPath `
+            -InitialLength $monitorLogInitialLength
+        if (-not $watcherReady) {
             Add-BlockingReason -Reason ('Watcher nao iniciado ({0}); importacao real nao executada.' -f $script:WatcherContext['watcherLaunchError'])
             $blocked = [ordered]@{
                 status = 'bloqueado por politica de seguranca'

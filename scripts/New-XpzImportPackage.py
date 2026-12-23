@@ -506,6 +506,31 @@ def build_package_text(
     return "\n".join(lines) + "\n"
 
 
+def _loose_content_findings(block_node: ET.Element, block_name: str, code_prefix: str) -> list[str]:
+    """Texto solto (CDATA incluido) e PI diretamente em <Objects>/<Attributes>.
+
+    Exige arvore lida com insert_pis=True. Mesmos codigos de Test-GeneXusImportFileEnvelope.ps1.
+    """
+
+    def text_finding(text: str) -> str:
+        preview = text.strip()
+        if len(preview) > 120:
+            preview = preview[:120] + "..."
+        return f"{code_prefix}-text-content: <{block_name}> contem texto solto: {preview}"
+
+    findings: list[str] = []
+    if block_node.text and block_node.text.strip():
+        findings.append(text_finding(block_node.text))
+    for child in list(block_node):
+        if child.tag is ET.PI:
+            findings.append(
+                f"{code_prefix}-xml-declaration: <{block_name}> contem declaracao/PI XML interna '{child.text or ''}'"
+            )
+        if child.tail and child.tail.strip():
+            findings.append(text_finding(child.tail))
+    return findings
+
+
 def _validate_attributes_only_block(
     attributes_nodes: list[ET.Element],
 ) -> tuple[bool, int, list[str], list[str]]:
@@ -519,24 +544,8 @@ def _validate_attributes_only_block(
         )
         return False, 0, blocking, warnings
     attributes = attributes_nodes[0]
-    if attributes.text and attributes.text.strip():
-        preview = attributes.text.strip()
-        if len(preview) > 120:
-            preview = preview[:120] + "..."
-        blocking.append(f"attributes-text-content: <Attributes> contem texto solto: {preview}")
-    attr_children: list[ET.Element] = []
-    for child in list(attributes):
-        if child.tag is ET.PI:
-            blocking.append(
-                f"attributes-xml-declaration: <Attributes> contem declaracao/PI XML interna '{child.text or ''}'"
-            )
-        elif isinstance(child.tag, str):
-            attr_children.append(child)
-        if child.tail and child.tail.strip():
-            preview = child.tail.strip()
-            if len(preview) > 120:
-                preview = preview[:120] + "..."
-            blocking.append(f"attributes-text-content: <Attributes> contem texto solto: {preview}")
+    blocking.extend(_loose_content_findings(attributes, "Attributes", "attributes"))
+    attr_children = [child for child in list(attributes) if isinstance(child.tag, str)]
     if not attr_children:
         return False, 0, blocking, warnings
     for child in attr_children:
@@ -590,6 +599,7 @@ def validate_envelope(package_root: ET.Element) -> tuple[str, list[str], list[st
             blocking.append(f"source-version-guid-not-guid: Source/Version/@guid nao esta em formato GUID: {version_guid}")
     objects = children.get("Objects")
     if objects is not None:
+        blocking.extend(_loose_content_findings(objects, "Objects", "objects"))
         object_children = [child for child in list(objects) if isinstance(child.tag, str)]
         if not object_children:
             attributes_nodes = [

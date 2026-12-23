@@ -222,6 +222,7 @@ Write-Mon 'AVISO: NÃO FECHAR esta janela enquanto o build estiver em andamento.
 Write-Mon '       Fechar derruba o build (wrapper + MSBuild + GeneXus) sem erro no log.' 'Red'
 Write-Mon '       Para build longo robusto a fechamento, prefira o modo desacoplado'    'Red'
 Write-Mon '       (Start-GeneXusKbBuildDetached.ps1).'                                  'Red'
+# Wait-GeneXusMsBuildWatcherReady reconhece esta linha como prova de inicializacao.
 Write-Mon "  ProcessId            : $ProcessId"                               'White'
 Write-Mon "  LogPath              : $LogPath"                                 'White'
 Write-Mon "  IntervalSeconds      : $IntervalSeconds"                         'White'

@@ -446,38 +446,63 @@ try {
     $w6 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-dir-monitor') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ StartWatcher = $true; MonitorLogPath = $existingDirMonitor }
     Assert-True -Condition ($w6.ExitCode -eq 46 -and $w6.Diagnostic.causeId -eq 'import-real-sem-watcher') -Message ("watcher-dir-monitor deveria retornar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $w6.ExitCode, $w6.Diagnostic.causeId)
 
-    # Watcher solicitado que nao inicia: bloqueio 46 antes do MSBuild. Start-Process e simulado so
-    # para o watcher (nenhuma janela e aberta); as demais chamadas seguem para o cmdlet real.
-    $global:GxSelfTestWatcherFails = $true
+    # Watcher solicitado: 'throw' nao abre; 'dead' abre e encerra; 'real' executa o watcher
+    # verdadeiro, oculto. So 'real' pode chegar ao MSBuild. Start-Process e substituido apenas
+    # para o watcher; as demais chamadas seguem para o cmdlet.
+    $global:GxSelfTestWatcherMode = 'throw'
+    $global:GxSelfTestWatcherPids = [System.Collections.Generic.List[int]]::new()
     function global:Start-Process {
         if ((@($args) -join ' ') -match 'Watch-GeneXusMsBuildLog\.ps1') {
-            if ($global:GxSelfTestWatcherFails) { throw 'falha simulada do watcher' }
-            return [pscustomobject]@{ Id = 0 }
+            switch ($global:GxSelfTestWatcherMode) {
+                'throw' { throw 'falha simulada do watcher' }
+                'dead' { return [pscustomobject]@{ Id = [int]::MaxValue } }
+            }
+            $watcherProcess = Microsoft.PowerShell.Management\Start-Process @args -WindowStyle Hidden
+            $global:GxSelfTestWatcherPids.Add($watcherProcess.Id)
+            return $watcherProcess
         }
         Microsoft.PowerShell.Management\Start-Process @args
     }
     try {
-        foreach ($watcherFails in @($true, $false)) {
-            $global:GxSelfTestWatcherFails = $watcherFails
-            $launchRoot = Join-Path $testRoot "watcher-launch-fails-$watcherFails"
+        foreach ($watcherMode in @('throw', 'dead', 'real')) {
+            $global:GxSelfTestWatcherMode = $watcherMode
+            $launchRoot = Join-Path $testRoot "watcher-launch-$watcherMode"
+            $launchMonitorLog = Join-Path $testRoot "launch-$watcherMode.log"
+            # Cabecalho antigo com o mesmo PID nao pode contar como prova desta execucao.
+            [System.IO.File]::WriteAllText($launchMonitorLog, "  ProcessId            : $PID`r`n", [System.Text.UTF8Encoding]::new($false))
             $launch = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot $launchRoot -SkipDefaultImportWatcherEscape `
                 -StdOutCmdLines (@('echo task-started> "%~dp0task-started.txt"') + $decisiveLines) `
-                -ExtraArgs @{ StartWatcher = $true; MonitorLogPath = (Join-Path $testRoot "launch-$watcherFails.log") }
+                -ExtraArgs @{ StartWatcher = $true; MonitorLogPath = $launchMonitorLog }
             $taskStarted = Test-Path -LiteralPath (Join-Path $launchRoot 'task-started.txt')
-            if ($watcherFails) {
-                Assert-True ($launch.ExitCode -eq 46 -and $launch.Diagnostic.causeId -eq 'import-real-sem-watcher') ("Watcher que nao inicia deveria dar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $launch.ExitCode, $launch.Diagnostic.summary)
-                Assert-True (-not $taskStarted) 'MSBuild nao deve iniciar quando o watcher falha.'
-                Assert-True ($launch.Diagnostic.watcherContext.watcherLaunched -eq $false -and $launch.Diagnostic.watcherContext.watcherLaunchError -match 'falha simulada') 'watcherContext deveria registrar a falha do watcher.'
-                $launchLog = [System.IO.File]::ReadAllText((Join-Path $launchRoot 'result.json')) | ConvertFrom-Json
-                Assert-True ($launchLog.causeId -eq 'import-real-sem-watcher') 'O bloqueio deveria ser gravado tambem em LogPath.'
-            } else {
-                Assert-True ($launch.ExitCode -eq 0 -and $taskStarted -and $launch.Diagnostic.watcherContext.watcherLaunched) ("Watcher iniciado deveria permitir o import; exit={0} ({1})" -f $launch.ExitCode, $launch.Diagnostic.summary)
+            $launchContext = $launch.Diagnostic.watcherContext
+            if ($watcherMode -eq 'real') {
+                Assert-True ($launch.ExitCode -eq 0 -and $taskStarted -and $launchContext.watcherLaunched -and $launchContext.watcherReady) ("Watcher inicializado deveria permitir o import; exit={0} ({1}); erro={2}" -f $launch.ExitCode, $launch.Diagnostic.summary, $launchContext.watcherLaunchError)
+                continue
             }
+            Assert-True ($launch.ExitCode -eq 46 -and $launch.Diagnostic.causeId -eq 'import-real-sem-watcher') ("[$watcherMode] deveria dar 46/import-real-sem-watcher; recebeu {0}/{1}" -f $launch.ExitCode, $launch.Diagnostic.summary)
+            Assert-True (-not $taskStarted) "[$watcherMode] MSBuild nao deve iniciar sem watcher inicializado."
+            $expectedLaunchError = if ($watcherMode -eq 'throw') { 'falha simulada' } else { 'encerrou logo apos' }
+            Assert-True ($launchContext.watcherReady -eq $false -and $launchContext.watcherLaunchError -match $expectedLaunchError) "[$watcherMode] watcherContext deveria registrar a falha; recebeu '$($launchContext.watcherLaunchError)'."
+            $launchLog = [System.IO.File]::ReadAllText((Join-Path $launchRoot 'result.json')) | ConvertFrom-Json
+            Assert-True ($launchLog.causeId -eq 'import-real-sem-watcher') "[$watcherMode] o bloqueio deveria ser gravado tambem em LogPath."
         }
+
+        # Watcher real que falha ao criar o proprio log: com -NoExit o processo segue vivo, entao
+        # so a ausencia do cabecalho revela a falha. Limite curto para nao alongar o teste.
+        . (Join-Path $PSScriptRoot 'GeneXusMsBuildWatcherSupport.ps1')
+        $brokenParent = Join-Path $testRoot 'monitor-parent-is-file'
+        [System.IO.File]::WriteAllText($brokenParent, 'x')
+        $brokenMonitorLog = Join-Path $brokenParent 'sub\monitor.log'
+        $brokenContext = New-GeneXusMsBuildWatcherContext -StartWatcherRequested $true
+        Start-GeneXusMsBuildWatcherProcess -WatcherContext $brokenContext -ScriptsDirectory $PSScriptRoot -LogFilePath $brokenParent `
+            -MonitorLogFilePath $brokenMonitorLog -IntervalSeconds 5 -SilenceThresholdSeconds 120
+        $brokenReady = Wait-GeneXusMsBuildWatcherReady -WatcherContext $brokenContext -MonitorLogFilePath $brokenMonitorLog -TimeoutSeconds 4
+        Assert-True ($brokenContext['watcherLaunched'] -and -not $brokenReady -and $brokenContext['watcherReady'] -eq $false -and $brokenContext['watcherLaunchError'] -match 'sem confirmar|encerrou logo') "Watcher que falha ao criar o log deveria ser recusado; erro='$($brokenContext['watcherLaunchError'])'."
     }
     finally {
+        foreach ($watcherPid in $global:GxSelfTestWatcherPids) { Stop-Process -Id $watcherPid -Force -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath 'Function:\Start-Process' -Force -ErrorAction SilentlyContinue
-        Remove-Variable -Name GxSelfTestWatcherFails -Scope Global -ErrorAction SilentlyContinue
+        Remove-Variable -Name GxSelfTestWatcherMode, GxSelfTestWatcherPids -Scope Global -ErrorAction SilentlyContinue
     }
 
     # Integrador: bloqueio direto publica watcherContext; bloqueio do filho repete causeId no topo.

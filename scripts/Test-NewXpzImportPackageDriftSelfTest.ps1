@@ -946,6 +946,60 @@ if ($LASTEXITCODE -ne 0 -or ($pyCheckOut23 -join "`n") -notmatch 'PY_VALIDATE_AT
     throw "Caso 23: validate_envelope Python falhou: $($pyCheckOut23 -join '; ')"
 }
 
+# Caso 24: os dois validadores recebem os mesmos arquivos e devem dar os mesmos codigos bloqueantes.
+$okObject24 = "<Object $objXml22b />"
+$okAttributes24 = "<Attributes><Attribute name=""A1"" guid=""$attrGuid20A"" /></Attributes>"
+$extraCases24 = [ordered]@{
+    'objects-cdata-attributes' = "<Objects><![CDATA[solto]]></Objects>$okAttributes24"
+    'objects-text-attributes'  = "<Objects>solto</Objects>$okAttributes24"
+    'objects-pi-attributes'    = "<Objects><?alvo x?></Objects>$okAttributes24"
+    'objects-text-tail'        = "<Objects>$($okObject24)solto</Objects>"
+    'objects-pi'               = "<Objects><?alvo x?>$okObject24</Objects>"
+    'objects-comment'          = "<Objects><!--c-->$okObject24</Objects>"
+}
+foreach ($label24 in $extraCases24.Keys) {
+    [System.IO.File]::WriteAllText((Join-Path $tempRoot "env24-$label24.import_file.xml"), "$envBaseHeader$($extraCases24[$label24])$envBaseFooter", (Get-Utf8NoBomEncoding))
+}
+$files24 = @(Get-ChildItem -LiteralPath $tempRoot -Filter 'env2*.import_file.xml' -File | Sort-Object Name)
+$pyCheck24 = @'
+import importlib.util, json, sys, xml.etree.ElementTree as ET
+spec = importlib.util.spec_from_file_location("pkg_engine", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+out = {}
+for path in sys.argv[2:]:
+    root = ET.parse(path, parser=ET.XMLParser(target=ET.TreeBuilder(insert_pis=True))).getroot()
+    out[path] = sorted({item.split(":")[0] for item in mod.validate_envelope(root)[1]})
+print(json.dumps(out))
+'@
+$pyCodes24 = $pyCheck24 | python - $pyEnginePath23 @($files24.FullName) | ConvertFrom-Json -AsHashtable
+if ($LASTEXITCODE -ne 0 -or $files24.Count -lt 20) { throw "Caso 24: validador Python falhou ou faltam arquivos ($($files24.Count))." }
+foreach ($file24 in $files24) {
+    $ps24 = & $envGatePath -InputPath $file24.FullName | ConvertFrom-Json
+    $psCodes24 = @($ps24.blockingReasons | ForEach-Object { ([string]$_).Split(':')[0] } | Sort-Object -Unique) -join ','
+    $py24 = @($pyCodes24[$file24.FullName] | Sort-Object -Unique) -join ','
+    if ($psCodes24 -cne $py24) { throw "Caso 24 ($($file24.Name)): PowerShell='$psCodes24' Python='$py24'" }
+    if ($file24.Name -match '^env24-objects-(cdata|text|pi)' -and $psCodes24 -notmatch 'objects-(text-content|xml-declaration)') { throw "Caso 24 ($($file24.Name)): deveria bloquear; obtido '$psCodes24'" }
+}
+
+# Caso 25: PI antes da raiz do XML da frente nao pode chegar ao pacote aprovado.
+$pyCheck25 = @'
+import importlib.util, pathlib, sys, xml.etree.ElementTree as ET
+spec = importlib.util.spec_from_file_location("pkg_engine", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+front = pathlib.Path(sys.argv[2])
+objects, attributes = mod.classify_front_xmls(front)
+template = ET.fromstring('<ExportFile><KMW><Build>1</Build></KMW><Source kb="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"><Version guid="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" name="v"/></Source><ObjectsIdentityMapping/></ExportFile>')
+root = ET.fromstring(mod.build_package_text(template, objects, attributes), parser=ET.XMLParser(target=ET.TreeBuilder(insert_pis=True)))
+print(";".join(mod.validate_envelope(root)[1]))
+'@
+$front25 = Join-Path $tempRoot 'front25'
+[void](New-Item -ItemType Directory -Path $front25 -Force)
+[System.IO.File]::WriteAllText((Join-Path $front25 'O1.xml'), "<?xml version=""1.0"" encoding=""utf-8""?>`n<?xml-stylesheet href=""x""?>`n$okObject24", (Get-Utf8NoBomEncoding))
+$out25 = $pyCheck25 | python - $pyEnginePath23 $front25
+if ($LASTEXITCODE -ne 0 -or ($out25 -join '') -notmatch 'objects-xml-declaration') { throw "Caso 25: PI vinda da frente deveria bloquear; obtido '$out25'" }
+
 Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Output 'OK: Test-NewXpzImportPackageDriftSelfTest.ps1'
