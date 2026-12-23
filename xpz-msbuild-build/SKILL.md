@@ -81,8 +81,7 @@ Use esta skill para:
 - executar verificação leve pós-import (specify + generate, sem compile)
 - executar build completo pós-import (specify + generate + compile)
 - detectar se há reorg pendente após import, sem executá-la
-- inspecionar o que a reorg alteraria no banco sem executar (`ImpactDatabaseOnly`)
-- executar reorg a partir de script de impacto já inspecionado (`ReorganizeOnly`)
+- orientar a inspeção do que a reorg alteraria no banco antes de executá-la: hoje, só pela IDE; `ImpactDatabaseOnly` e `ReorganizeOnly` ainda não têm script nesta base (ver `Invoke-GeneXusDbImpact.ps1` e `Invoke-GeneXusDbReorg.ps1`, a implementar)
 - configurar o modo de build antes de `BuildAll` via `SetConfiguration` (valores: `Release`, `Debug`, `Performance Test`)
 - classificar resultado de build em categorias operacionais explícitas
 - apoiar decisão do usuário sobre o próximo passo após import
@@ -144,7 +143,7 @@ Do NOT use esta skill para:
   a KB na IDE para conferência funcional antes de tratar o build como validado"); não
   enquadrar como sugestão condicional ao interesse do usuário
 - Exigir confirmação explícita antes de qualquer execução de reorg
-- Tratar `ImpactDatabaseOnly` como pré-requisito de inspeção antes de autorizar `ReorganizeOnly` explícito
+- Quando os scripts de `ImpactDatabaseOnly` e `ReorganizeOnly` existirem (hoje a implementar), tratar `ImpactDatabaseOnly` como pré-requisito de inspeção antes de autorizar `ReorganizeOnly` explícito; até lá, não oferecer nenhum dos dois
 - Exigir confirmação interativa obrigatória antes de `ReorganizeOnly`, mesmo quando `ImpactDatabaseOnly` já foi executado na mesma sessão
 - Tratar `SetConfiguration` como operação auxiliar opcional de pré-build: só emitir
   quando explicitamente solicitado pelo usuário, com valor validado (`Release`, `Debug`,
@@ -1215,13 +1214,11 @@ Lance o script por `pwsh -NoProfile -File <script>` ou pela chamada `& <script>`
    - **não** promover a `warnings`, **não** reclassificar o build, **não** sugerir build elevado recorrente nem reabertura da IDE só por causa desse hint
 10. Quando o resultado for `reorg necessária detectada`:
     - informar ao usuário sem dramatizar
-    - apresentar as três opções:
-      a. inspecionar primeiro com `Invoke-GeneXusDbImpact.ps1` — gera o script de impacto para o usuário ver o que mudaria no banco
-      b. autorizar reorg diretamente: via `-AllowReorg` em `BuildAll` ou via `Invoke-GeneXusDbReorg.ps1` após inspeção prévia
-      c. abrir na IDE para decidir
+    - apresentar as duas opções disponíveis:
+      a. abrir a KB na IDE para revisar o impacto no banco e decidir (caminho para quem quer inspecionar antes)
+      b. autorizar a reorg diretamente via `-AllowReorg` em `BuildAll`, com a confirmação já exigida pelo wrapper e sem revisão prévia do script de impacto
+    - informar que a inspeção headless do impacto ainda não está disponível; não oferecer `Invoke-GeneXusDbImpact.ps1` nem `Invoke-GeneXusDbReorg.ps1` enquanto estiverem marcados como a implementar
     - aguardar instrução explícita
-    - se o usuário escolher `Invoke-GeneXusDbImpact.ps1`: executar, apresentar resultado e caminho do script; só prosseguir para reorg após nova instrução explícita do usuário
-    - se o usuário escolher `Invoke-GeneXusDbReorg.ps1`: exigir confirmação interativa mesmo que `ImpactDatabaseOnly` já tenha rodado na mesma sessão
 11. Recomendar reabertura da KB na IDE somente se houver warning ou efeito colateral
     detectado no build (ex: extensão ausente, `Access denied`, stderr não vazio), ou se
     o contexto indicar que o objetivo é validar a aplicação em execução; não mencionar
@@ -1252,10 +1249,10 @@ Lance o script por `pwsh -NoProfile -File <script>` ou pela chamada `& <script>`
       pedido explícito do usuário, com aviso do significado/custo apresentado e frase
       exata `entendo que estas opcoes podem ampliar muito o custo do build e aceito executar`
       obtida antes de passar `-AllowCostlyBuildOptions`
-- [ ] Quando `reorg necessária detectada`, as três opções foram apresentadas ao usuário
+- [ ] Quando `reorg necessária detectada`, as duas opções disponíveis (IDE ou `-AllowReorg` em `BuildAll`) foram apresentadas ao usuário, sem oferecer script ainda não implementado
 - [ ] Quando `reorg detectada ou executada` (pós-SpecifyAll), o resultado foi apresentado ao usuário sem ser classificado como sucesso
-- [ ] `Invoke-GeneXusDbImpact.ps1` foi executado antes de `Invoke-GeneXusDbReorg.ps1` quando o objetivo era inspecionar o impacto
-- [ ] `Invoke-GeneXusDbReorg.ps1` recebeu confirmação interativa explícita, mesmo quando precedida de `ImpactDatabaseOnly`
+- [ ] Quando os dois scripts existirem (hoje a implementar): `Invoke-GeneXusDbImpact.ps1` foi executado antes de `Invoke-GeneXusDbReorg.ps1` quando o objetivo era inspecionar o impacto
+- [ ] Quando o script existir (hoje a implementar): `Invoke-GeneXusDbReorg.ps1` recebeu confirmação interativa explícita, mesmo quando precedida de `ImpactDatabaseOnly`
 - [ ] `stdout`, `stderr`, `exitCode`, `.msbuild` e log foram registrados
 - [ ] `msBuildCategoryBBlocked`, `operationalSubState` e `buildErrors`/`specifyErrors` no top-level do JSON foram lidos antes de declarar sucesso; com `exitCode=48`, a rodada foi tratada como Categoria B e as linhas `error :` foram reproduzidas ao usuário
 - [ ] No BuildAll, com `exitCode=0` e `staticCompressorKnownCase.recognized=true`, o resultado foi tratado como `operacao concluida, pendente de confirmacao funcional` (não como `compilou limpo` nem como `exitCode=48`); `staticCompressorKnownCase` ficou só como auditoria; o gate de deploy-bin, se ativo, continuou decidindo por exit 0 + marcador de conclusão, não pela string de status
