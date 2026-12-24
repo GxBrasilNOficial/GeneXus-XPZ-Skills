@@ -419,8 +419,9 @@ $hasDeclarativeDrift = $declarativeStatus -ne 'OK'
 
 # Registro de eventos pos-build (dimensao pos-build/registro). Evidencia: para cada environment, o JSON
 # de build mais recente em Temp\ cujo stdoutSignals.postBuildEvents tenha eventos nao inertes. Sem
-# registro (noEntryForEnvironment) o environment fica PENDENTE; sem nenhum JSON de build com eventos o
-# resultado e SEM_EVIDENCIA (informativo, nao pendencia nem limpo). Reusa os motores de classificacao
+# registro (noEntryForEnvironment) e com evento a registrar, o environment fica PENDENTE; sem nenhum JSON de
+# build com eventos, ou com o mais recente so com linhas por arquivo do contorno do compressor e sem outra
+# pendencia, o resultado e SEM_EVIDENCIA (informativo, nao pendencia nem limpo). Reusa os motores de classificacao
 # e de estado de registro (mesmos de Register-GeneXusKbPostBuildEvents.ps1 e dos wrappers de build).
 . (Join-Path $scriptDir 'GeneXusMsBuildPostBuildEventsSupport.ps1')
 . (Join-Path $scriptDir 'GeneXusKbDeploymentEnvironmentSupport.ps1')

@@ -9,7 +9,8 @@
     Le os eventos pos-build observados no JSON de um build (stdoutSignals.postBuildEvents,
     gravado por Invoke-GeneXusKbBuildAll.ps1 / Invoke-GeneXusKbSpecifyGenerate.ps1), filtra
     inertes (linhas REM comentadas, duração TimeSpan válida ou data civil válida),
-    normaliza e gera fingerprints SHA-256, e grava:
+    omite as linhas por arquivo do contorno do compressor de estaticos (`<nome>.js -> <n> chave(s)`, que nao sao
+    evento a registrar; contagem em omittedCompressorLines), normaliza e gera fingerprints SHA-256, e grava:
       - kb_environment_post_build_event_hashes: campo plano (env=h1,h2; ...) que o build le.
       - secao-espelho legivel "## Eventos pos-build registrados": auditoria de setup (forma e divergencia), com as
         linhas cruas; o build NÃO le o espelho, só os hashes.
@@ -18,6 +19,7 @@
     de 0, msBuildFailed verdadeiro, status fora de "compilou limpo" (BuildAll) ou "specify e generate concluidos"
     (SpecifyGenerate), ou pendente por motivo alem de evento pos-build a registrar, lido em pendingCauses do
     diagnostico e nao no summary (mesmo veredito da dimensao pos-build/base da auditoria de setup).
+    Recusa tambem o build em que nao sobra evento a registrar (so inertes ou linhas do contorno do compressor).
 
     Ação sensivel: registrar desarma o rebaixamento por evento pos-build daquele environment.
     Exige confirmacao. Modo interativo pede frase exata; modo agente usa -ConfirmRegistration
