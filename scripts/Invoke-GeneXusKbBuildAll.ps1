@@ -1930,7 +1930,8 @@ try {
                     $buildErrors = @($parsedBuildSignals.errors)
                     # Ruido GAM ja filtrado do stdout nao pode voltar como erro de build (Categoria B).
                     $buildErrors = @(Remove-GamPlatformsNoiseFromErrors -Errors $buildErrors -NoiseLines $gamPostFilter.NoiseLines)
-                    $signalsRead = $true
+                    # O leitor trata log ausente como vazio: sem um dos arquivos, "zero erros" nao prova nada.
+                    $signalsRead = (Test-Path -LiteralPath $stdOutPath -PathType Leaf) -and (Test-Path -LiteralPath $stdErrPath -PathType Leaf)
                 }
                 if ($null -ne $parsedBuildSignals.PSObject.Properties['knownStdOutNoise']) {
                     $knownStdOutNoiseBuild = @($parsedBuildSignals.knownStdOutNoise)
@@ -1946,7 +1947,7 @@ try {
         # Sem essa leitura nao se sabe se o log tem erro: o build nao e limpo nem serve de base do registro
         # pos-build. Nao vira Categoria B, porque nao ha erro provado.
         Add-PendingCause -Cause 'errorSignalsUnavailable'
-        $signalsUnavailableText = 'os sinais de erro do log nao foram lidos (Read-MsBuildImportSignals.ps1 ausente, com falha ou sem resultado). Confira o log bruto antes de concluir.'
+        $signalsUnavailableText = 'os sinais de erro do log nao foram lidos (Read-MsBuildImportSignals.ps1 ausente, com falha ou sem resultado, ou log do MSBuild ausente). Confira o log bruto antes de concluir.'
         Add-WarningMessage -Message ('Categoria B nao avaliada: {0}' -f $signalsUnavailableText)
         if ($buildStatus.Status -eq 'compilou limpo') {
             $buildStatus = [ordered]@{

@@ -605,7 +605,7 @@ A linha por arquivo do contorno do compressor (`<nome>.js -> <n> chave(s)`) **n�
 o conjunto de arquivos muda a cada build. Ela nunca entra em `unexpected`/`unknownFallback`, não aciona
 `shouldDowngrade` nem `nextStep`, e um hash antigo dela no registro não vale. Fica em uma destas listas de
 `postBuildEventClassification`: `explainedByKnownCase`, quando o BuildAll reconheceu o caso e confirmou
-aquela linha (a causa da pendência é só `staticCompressor`), ou `unconfirmedCompressorLines`, nos demais casos
+aquela linha (a causa que ela traz é `staticCompressor`, que pode vir junto de outras, como `postBuildEvent`), ou `unconfirmedCompressorLines`, nos demais casos
 (causa `staticCompressorUnconfirmed`, com o motivo no `summary`). O SpecifyGenerate não avalia o caso, então
 ali ela é sempre não confirmada: conferir com um BuildAll. Outro evento não registrado no mesmo build
 continua rebaixando e gerando `nextStep`.
@@ -620,7 +620,7 @@ O diagnóstico de `Invoke-GeneXusKbBuildAll.ps1` e de `Invoke-GeneXusKbSpecifyGe
 `pendingCauses`, a lista das causas da pendência, em vocabulário fechado: `postBuildEvent`, `stderr`, `alert`,
 `staticCompressorUnconfirmed`, `errorSignalsUnavailable`, `buildAllMarkerMissing` e `staticCompressor` (só BuildAll),
 e `postProcessingFailed`. `errorSignalsUnavailable` significa que `Read-MsBuildImportSignals.ps1` não leu os sinais de
-erro do log: não se sabe se há erro, então o build não sai como limpo nem vira exit 48; conferir o log bruto. Com
+erro do log, ou que faltava o `msbuild.stdout.log` ou o `msbuild.stderr.log`: não se sabe se há erro, então o build não sai como limpo nem vira exit 48; conferir o log bruto. Com
 essa causa, `buildErrors`/`specifyErrors` vazio **não** significa zero erros. Nos JSONs parciais do BuildAll
 (os únicos com `buildSignals`), `ErrorCount` fica `null` e `Complete` fica `false`. A lista `pendingCauses` é vazia quando o
 build fica limpo, com uma exceção: quando só o pós-processamento do wrapper falha, o status continua `compilou limpo`

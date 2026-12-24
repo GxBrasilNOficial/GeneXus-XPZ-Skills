@@ -755,6 +755,34 @@ kb_environment_post_build_event_hashes: NETFrameworkSQLServer=$pbFamily1
   $rat = & $pbCompressorRun @(@('Powershell Write-Output evento-novo', $pbLine2), @($pbFixLine, 'outro-generico.js -> 2 chave(s)')) $pbLine1
   Assert-True ($rat.json.'pos-build/registro' -eq 'SEM_EVIDENCIA' -and [string]$rat.json.'pos-build/registro.evidencia' -match 'build-c2' -and [string]$rat.json.'pos-build/registro.evidencia' -notmatch 'build-c1') "AT: deveria avaliar so o build recente; obtido $($rat.json.'pos-build/registro') / $($rat.json.'pos-build/registro.evidencia')"
 
+  # AS/AT em pos-build/base: sem evento a registrar, o build nao e apto nem nao apto, qualquer que seja o diagnostico.
+  foreach ($pbNothing in @(@{ Name = 'AS'; Run = $ras }, @{ Name = 'AT'; Run = $rat })) {
+    Assert-True ($pbNothing.Run.json.'pos-build/base' -eq 'SEM_EVIDENCIA' -and [string]$pbNothing.Run.json.'pos-build/base.evidencia' -match 'nenhum evento a registrar' -and [string]$pbNothing.Run.json.'pos-build/base.evidencia' -notmatch 'apto') "$($pbNothing.Name): pos-build/base SEM_EVIDENCIA esperado sem evento a registrar; obtido $($pbNothing.Run.json.'pos-build/base') / $($pbNothing.Run.json.'pos-build/base.evidencia')"
+  }
+  # AU: diagnostico antigo so com linha do contorno e pendingCauses postBuildEvent (veredito daria apto) -> nada a
+  # registrar; outro environment com evento a registrar continua decidindo a linha agregada.
+  $pbNothingFixture = New-SetupAuditFixture -GateText $pbGateText
+  foreach ($pbNothingBuild in @(
+      @{ Env = 'EnvA'; Events = @($pbFixLine); Status = 'operacao concluida, pendente de confirmacao funcional'; Causes = @('postBuildEvent') },
+      @{ Env = 'EnvB'; Events = @($pbLine2); Status = 'compilou limpo'; Causes = @() })) {
+    $pbNothingDir = Join-Path $pbNothingFixture.Root ("Temp\build-{0}" -f $pbNothingBuild.Env)
+    [void](New-Item -ItemType Directory -Path $pbNothingDir -Force)
+    $pbNothingDoc = [ordered]@{
+      status = $pbNothingBuild.Status
+      exitCode = 0
+      pendingCauses = @($pbNothingBuild.Causes)
+      executionEvidence = [ordered]@{ msBuildExitCode = 0; msBuildFailed = $false }
+      observedContext = [ordered]@{ ActiveEnvironment = $pbNothingBuild.Env }
+      stdoutSignals = [ordered]@{
+        postBuildEvents = @($pbNothingBuild.Events)
+        postBuildEventClassification = [ordered]@{ registryStatus = [ordered]@{ state = 'noEntryForEnvironment' }; unexpected = @() }
+      }
+    }
+    [System.IO.File]::WriteAllText((Join-Path $pbNothingDir 'build.json'), ($pbNothingDoc | ConvertTo-Json -Depth 6), $utf8NoBom)
+  }
+  $rau = & $pbRun $pbNothingFixture
+  Assert-True ($rau.json.'pos-build/base' -eq 'APTO' -and [string]$rau.json.'pos-build/base.evidencia' -match 'EnvA: nenhum evento a registrar' -and [string]$rau.json.'pos-build/base.evidencia' -match 'EnvB: apto') "AU: EnvA sem evento a registrar e EnvB apto esperados; obtido $($rau.json.'pos-build/base') / $($rau.json.'pos-build/base.evidencia')"
+
   # SG: sucesso do SpecifyGenerate (status "specify e generate concluidos") tambem serve de base
   $pbSpecifyOk = 'specify e generate conclu' + [char]0x00ED + 'dos'
   $rsg = & $pbBase @{ ExitCode = 0; Status = $pbSpecifyOk; MsBuildExitCode = 0; RegistryState = $null; Unexpected = @() }

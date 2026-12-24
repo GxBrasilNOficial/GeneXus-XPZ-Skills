@@ -323,6 +323,25 @@ try {
         return $copyRoot
     }
 
+    function New-ScriptsRootWithVanishingLog {
+        # Copia de scripts/ em que o wrapper apaga um log do MSBuild logo depois de le-lo: o leitor de sinais existe e
+        # responde "zero erros" para o arquivo ausente. A troca exige ocorrencia unica, para nao virar teste vazio.
+        param([string]$LogVariable)
+
+        $copyRoot = Join-Path $testRoot 'copia-log\scripts'
+        [System.IO.Directory]::CreateDirectory($copyRoot) | Out-Null
+        Get-ChildItem -LiteralPath $PSScriptRoot -File |
+            Where-Object { $_.Extension -in @('.ps1', '.psm1', '.json', '.py') -and $_.Name -notlike '*SelfTest.ps1' } |
+            Copy-Item -Destination $copyRoot
+        $wrapperCopy = Join-Path $copyRoot 'Invoke-GeneXusKbSpecifyGenerate.ps1'
+        $anchor = '    $stdErrText = Read-TextFileSafe -PathValue $stdErrPath'
+        $wrapperText = [System.IO.File]::ReadAllText($wrapperCopy)
+        Assert-True -Condition (([regex]::Matches($wrapperText, [regex]::Escape($anchor))).Count -eq 1) -Message 'A ancora da leitura do stderr deveria aparecer uma vez no wrapper.'
+        $wrapperText = $wrapperText.Replace($anchor, ($anchor + "`n    Remove-Item -LiteralPath `$$LogVariable -Force"))
+        [System.IO.File]::WriteAllText($wrapperCopy, $wrapperText, (New-Object System.Text.UTF8Encoding($false)))
+        return $copyRoot
+    }
+
     function Assert-RegisterRefuses {
         param([string]$Name, [string]$ResultJson, [string]$ParallelRoot, [string]$Match)
 
@@ -341,7 +360,7 @@ try {
     Assert-True -Condition ($sgFix.ExitCode -eq 0 -and [string]$sgFix.Diagnostic.status -match 'pendente de confirma' -and (@($sgFix.Diagnostic.pendingCauses) -join ',') -eq 'staticCompressorUnconfirmed') -Message ("SG6 deveria ficar pendente so por staticCompressorUnconfirmed; status '{0}', causas '{1}'." -f $sgFix.Diagnostic.status, (@($sgFix.Diagnostic.pendingCauses) -join ','))
     Assert-True -Condition ($null -eq $sgFix.Diagnostic.stdoutSignals.postBuildEventClassification.nextStep -and [string]$sgFix.Diagnostic.summary -match 'BuildAll') -Message 'SG6 nao deveria ter nextStep e o summary deveria mandar conferir com BuildAll.'
 
-    # SG7/SG8: falha na leitura dos sinais de erro: nunca vira sucesso limpo nem base do registro.
+    # SG7 a SG9: falha na leitura dos sinais de erro: nunca vira sucesso limpo nem base do registro.
     $sgNoSignals = New-ScriptsRootWithoutSignals
     $sgFsClean = Invoke-SpecifyGenerateScenario -ScenarioRoot (Join-Path $testRoot 'sg-fs-clean') -StdErrLines @() -ScriptsRoot $sgNoSignals
     $artifactDirectories.Add([string]$sgFsClean.Diagnostic.artifacts.MsBuildFilePath)
@@ -350,6 +369,10 @@ try {
     $artifactDirectories.Add([string]$sgFsEvent.Diagnostic.artifacts.MsBuildFilePath)
     Assert-True -Condition (((@($sgFsEvent.Diagnostic.pendingCauses) | Sort-Object) -join ',') -eq 'errorSignalsUnavailable,postBuildEvent') -Message ("SG8 deveria acumular as duas causas; recebeu '{0}'." -f (@($sgFsEvent.Diagnostic.pendingCauses) -join ','))
     Assert-RegisterRefuses -Name 'SG8' -ResultJson (Join-Path $testRoot 'sg-fs-event\result.json') -ParallelRoot $sgParallelRoot -Match 'errorSignalsUnavailable'
+    # SG9: leitor presente, mas o stdout.log sumiu depois da leitura do wrapper: "zero erros" do leitor nao vale.
+    $sgLog = Invoke-SpecifyGenerateScenario -ScenarioRoot (Join-Path $testRoot 'sg-missing-log') -StdErrLines @() -ScriptsRoot (New-ScriptsRootWithVanishingLog -LogVariable 'stdOutPath')
+    $artifactDirectories.Add([string]$sgLog.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition ($sgLog.ExitCode -eq 0 -and [string]$sgLog.Diagnostic.status -match 'pendente de confirma' -and (@($sgLog.Diagnostic.pendingCauses) -join ',') -eq 'errorSignalsUnavailable') -Message ("SG9 log ausente deveria deixar pendente; status '{0}', causas '{1}'." -f $sgLog.Diagnostic.status, (@($sgLog.Diagnostic.pendingCauses) -join ','))
 
     # Raiz paralela invalida (inexistente, arquivo, sob Program Files (x86)): exit 46 com causeId,
     # antes do gate de metadado, sem criar a raiz.

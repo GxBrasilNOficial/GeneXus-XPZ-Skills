@@ -623,17 +623,25 @@ $hasPostBuildRegistryPendencies = $postBuildRegistryStatus -eq 'PENDENTE'
 # Base do registro (dimensao pos-build/base): informa se o build mais recente com eventos serve de base para
 # registrar. A linha e agregada (NAO_APTO se algum environment nao serve); o veredito de cada environment fica na
 # evidencia ("<env>: apto" / "<env>: nao apto"). Informativa: nao altera o estado sugerido. Evita que o agente tenha de
-# interpretar o JSON de build: um build nao apto exige build novo antes de qualquer registro.
+# interpretar o JSON de build: um build nao apto exige build novo antes de qualquer registro. Build so com linhas do
+# contorno do compressor nao tem o que registrar: nao e apto nem nao apto, e nao conta no agregado (sem outro environment,
+# SEM_EVIDENCIA).
 $postBuildBaseStatus = 'SEM_EVIDENCIA'
 $postBuildBaseEvidence = 'sem JSON de build com eventos pos-build em Temp\ (rodar um build para evidenciar)'
 if ($postBuildLatestByEnv.Count -gt 0) {
     $postBuildBaseParts = @()
+    $postBuildBaseAccepted = 0
     $postBuildBaseRejected = 0
     foreach ($postBuildBaseEnv in @($postBuildLatestByEnv.Keys | Sort-Object)) {
         $postBuildBaseEntry = $postBuildLatestByEnv[$postBuildBaseEnv]
-        $postBuildBaseVerdict = Get-GeneXusPostBuildBaseVerdict -Facts $postBuildBaseEntry.facts
         $postBuildBaseFile = "Temp\$($postBuildBaseEntry.label)"
+        if ($postBuildBaseEntry.count -eq 0) {
+            $postBuildBaseParts += ('{0}: nenhum evento a registrar (build {1})' -f $postBuildBaseEnv, $postBuildBaseFile)
+            continue
+        }
+        $postBuildBaseVerdict = Get-GeneXusPostBuildBaseVerdict -Facts $postBuildBaseEntry.facts
         if ($postBuildBaseVerdict.ok) {
+            $postBuildBaseAccepted++
             $postBuildBaseParts += ('{0}: apto ({1}; build {2})' -f $postBuildBaseEnv, $postBuildBaseVerdict.reason, $postBuildBaseFile)
         } else {
             $postBuildBaseRejected++
@@ -641,7 +649,11 @@ if ($postBuildLatestByEnv.Count -gt 0) {
         }
     }
     $postBuildBaseEvidence = $postBuildBaseParts -join ' | '
-    $postBuildBaseStatus = if ($postBuildBaseRejected -gt 0) { 'NAO_APTO' } else { 'APTO' }
+    if ($postBuildBaseRejected -gt 0) {
+        $postBuildBaseStatus = 'NAO_APTO'
+    } elseif ($postBuildBaseAccepted -gt 0) {
+        $postBuildBaseStatus = 'APTO'
+    }
 }
 
 # Build mais novo sem diagnostico utilizavel (informativo, nao muda status): os wrappers gravam a copia do

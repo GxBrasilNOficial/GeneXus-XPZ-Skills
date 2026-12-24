@@ -534,6 +534,25 @@ try {
         return $copyRoot
     }
 
+    function New-ScriptsRootWithVanishingLog {
+        # Copia de scripts/ em que o wrapper apaga um log do MSBuild logo depois de le-lo: o leitor de sinais existe e
+        # responde "zero erros" para o arquivo ausente. A troca exige ocorrencia unica, para nao virar teste vazio.
+        param([string]$LogVariable)
+
+        $copyRoot = Join-Path $testRoot 'copia-log\scripts'
+        [System.IO.Directory]::CreateDirectory($copyRoot) | Out-Null
+        Get-ChildItem -LiteralPath $PSScriptRoot -File |
+            Where-Object { $_.Extension -in @('.ps1', '.psm1', '.json', '.py') -and $_.Name -notlike '*SelfTest.ps1' } |
+            Copy-Item -Destination $copyRoot
+        $wrapperCopy = Join-Path $copyRoot 'Invoke-GeneXusKbBuildAll.ps1'
+        $anchor = '    $stdErrText = Read-TextFileSafe -PathValue $stdErrPath'
+        $wrapperText = [System.IO.File]::ReadAllText($wrapperCopy)
+        Assert-True -Condition (([regex]::Matches($wrapperText, [regex]::Escape($anchor))).Count -eq 1) -Message 'A ancora da leitura do stderr deveria aparecer uma vez no wrapper.'
+        $wrapperText = $wrapperText.Replace($anchor, ($anchor + "`n    Remove-Item -LiteralPath `$$LogVariable -Force"))
+        [System.IO.File]::WriteAllText($wrapperCopy, $wrapperText, (New-Object System.Text.UTF8Encoding($false)))
+        return $copyRoot
+    }
+
     function Assert-RegisterRefuses {
         param([string]$Name, [string]$ResultJson, [string]$ParallelRoot, [string]$Match)
 
@@ -617,7 +636,7 @@ try {
     $sp5Class = $sp5.Diagnostic.stdoutSignals.postBuildEventClassification
     Assert-True -Condition (@($sp5Class.explainedByKnownCase).Count -eq 2 -and @($sp5Class.unknownFallback | Where-Object { [string]$_ -match '-> \d+ chave\(s\)' }).Count -eq 0 -and [string]$sp5Class.nextStep -match 'sem registro') -Message 'SP5 deveria pedir registro so pelos demais eventos.'
 
-    # --- Falha na leitura dos sinais de erro: nunca vira "compilou limpo" nem base do registro (FS1-FS2) ---
+    # --- Falha na leitura dos sinais de erro: nunca vira "compilou limpo" nem base do registro (FS1-FS3) ---
     $fsScripts = New-ScriptsRootWithoutSignals
     $fs1 = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'fs1-clean') -StdErrLines @() -ScriptsRoot $fsScripts
     $artifactDirectories.Add([string]$fs1.Diagnostic.artifacts.MsBuildFilePath)
@@ -626,6 +645,10 @@ try {
     $artifactDirectories.Add([string]$fs2.Diagnostic.artifacts.MsBuildFilePath)
     Assert-True -Condition (((@($fs2.Diagnostic.pendingCauses) | Sort-Object) -join ',') -eq 'errorSignalsUnavailable,postBuildEvent') -Message ("FS2 deveria acumular as duas causas; recebeu '{0}'." -f (@($fs2.Diagnostic.pendingCauses) -join ','))
     Assert-RegisterRefuses -Name 'FS2' -ResultJson (Join-Path $testRoot 'fs2-event\result.json') -ParallelRoot $pbParallelRoot -Match 'errorSignalsUnavailable'
+    # FS3: leitor presente, mas o stderr.log sumiu: "zero erros" do leitor nao vale.
+    $fs3 = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'fs3-missing-log') -StdErrLines @() -ScriptsRoot (New-ScriptsRootWithVanishingLog -LogVariable 'stdErrPath')
+    $artifactDirectories.Add([string]$fs3.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition ($fs3.ExitCode -eq 0 -and $fs3.Diagnostic.status -eq $spPending -and (@($fs3.Diagnostic.pendingCauses) -join ',') -eq 'errorSignalsUnavailable') -Message ("FS3 log ausente deveria deixar o build pendente; recebeu '{0}', '{1}'." -f $fs3.Diagnostic.status, (@($fs3.Diagnostic.pendingCauses) -join ','))
 
     # Raiz paralela invalida (inexistente, arquivo, sob Program Files (x86)): exit 46 com causeId,
     # antes do gate de metadado, sem criar a raiz.
