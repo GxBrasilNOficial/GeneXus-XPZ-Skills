@@ -61,7 +61,7 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 
 ### Rastreabilidade
 
-- Frente de 2026-12-24 (linha por arquivo do contorno do compressor e leitura dos sinais de erro); hash do commit material a registrar quando a frente for commitada.
+- `1ff04244` (`Tira do registro as linhas por arquivo do contorno do compressor`) — commit material da frente: motores, self-tests, documentação e retirada desta entrada do 999.
 
 ## Linha por arquivo do `Fix-GxNegativeDomainKeys` continua como evento não registrado [RESOLVIDO em 2026-12-24]
 
@@ -73,4 +73,4 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 
 ### Rastreabilidade
 
-- Frente de 2026-12-24 (linha por arquivo do contorno do compressor e leitura dos sinais de erro); hash do commit material a registrar quando a frente for commitada.
+- `1ff04244` (`Tira do registro as linhas por arquivo do contorno do compressor`) — commit material da frente: motores, self-tests, documentação e retirada desta entrada do 999.
