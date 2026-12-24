@@ -431,7 +431,7 @@ wrapper deve detectar a falha de `SetActiveVersion`/`SetActiveEnvironment`, emit
 - `falha operacional com rejeicao MSBuild no log` — Categoria B: `executionEvidence.msBuildExitCode=0` mas `specifyErrors` populado; `exitCode=48`, `msBuildCategoryBBlocked=true`, `operationalSubState` tipicamente `build com errors do MSBuild — resultado não confiável`; reproduzir linhas `error :` ao usuário; **não** declarar `specify e generate concluídos`
 - `specify e generate concluídos` — ambas as etapas passaram com exitCode 0 (classificado pelo wrapper, **sem** Categoria B), stdout sem padrões de alerta após filtro de ruído estrutural conhecido em stdout (ver padrões abaixo) e sem conteúdo real em stderr após filtro de ruído estrutural conhecido
 - `reorg detectada ou executada` — padrão `Reorganiza` encontrado em stdout; `SpecifyAll` disparou reorganização real de banco de dados; não declarar sucesso; apresentar ao usuário e aguardar instrução explícita
-- `operação concluída, pendente de confirmação funcional` — exitCode 0, mas impedimentos detectados: stderr não vazio, padrões de alerta (`Access denied`) ou eventos pós-build **não registrados/não reconhecidos** em stdout (eventos registrados em `kb_environment_post_build_event_hashes` não rebaixam)
+- `operação concluída, pendente de confirmação funcional` — exitCode 0, mas impedimentos detectados: stderr não vazio, padrões de alerta (`Access denied`) ou eventos pós-build **não registrados/não reconhecidos** em stdout (eventos registrados em `kb_environment_post_build_event_hashes` não rebaixam), linhas do contorno do compressor de estáticos não confirmadas (causa `staticCompressorUnconfirmed`) ou sinais de erro do log não lidos (causa `errorSignalsUnavailable`)
 - `erro de specify` — `SpecifyAll` falhou; objetos com referências inválidas ou inconsistência
 - `erro de generate` — `GenerateOnly` falhou após specify bem-sucedido
 - `KB inacessível` — `OpenKnowledgeBase` falhou antes de qualquer etapa de build
@@ -576,7 +576,9 @@ e confirmação explícita** por frase exata.
   detectada, mas stderr não vazio após filtro de ruído estrutural, ou evento
   pós-build não registrado/não reconhecido (`postBuildEventClassification.shouldDowngrade=true`),
   ou marcador de conclusão não detectado, ou o caso conhecido do compressor de estáticos
-  no BuildAll (`staticCompressorKnownCase.recognized=true`); pendente não é prova de deploy
+  no BuildAll (`staticCompressorKnownCase.recognized=true`), ou linhas do contorno do compressor sem
+  confirmação do caso (causa `staticCompressorUnconfirmed`), ou sinais de erro do log não lidos
+  (causa `errorSignalsUnavailable`); pendente não é prova de deploy
   nem validação de conteúdo implantado; validação funcional depende de inspeção na IDE
 
 **Eventos de timing no pós-build:** outputs estritamente validados de `TimeSpan`
@@ -618,8 +620,9 @@ O diagnóstico de `Invoke-GeneXusKbBuildAll.ps1` e de `Invoke-GeneXusKbSpecifyGe
 `pendingCauses`, a lista das causas da pendência, em vocabulário fechado: `postBuildEvent`, `stderr`, `alert`,
 `staticCompressorUnconfirmed`, `errorSignalsUnavailable`, `buildAllMarkerMissing` e `staticCompressor` (só BuildAll),
 e `postProcessingFailed`. `errorSignalsUnavailable` significa que `Read-MsBuildImportSignals.ps1` não leu os sinais de
-erro do log: não se sabe se há erro, então o build não sai como limpo nem vira exit 48; conferir o log bruto. No
-BuildAll, `buildSignals.ErrorCount` fica `null` e `buildSignals.Complete` fica `false`. A lista é vazia quando o
+erro do log: não se sabe se há erro, então o build não sai como limpo nem vira exit 48; conferir o log bruto. Com
+essa causa, `buildErrors`/`specifyErrors` vazio **não** significa zero erros. Nos JSONs parciais do BuildAll
+(os únicos com `buildSignals`), `ErrorCount` fica `null` e `Complete` fica `false`. A lista `pendingCauses` é vazia quando o
 build fica limpo, com uma exceção: quando só o pós-processamento do wrapper falha, o status continua `compilou limpo`
 ou `specify e generate concluídos`, com `postProcessingFailed=true` no topo do JSON e na lista. O veredito de base
 do registro de eventos pós-build lê esse campo, e não o texto do `summary`, que no SpecifyGenerate é genérico, e
