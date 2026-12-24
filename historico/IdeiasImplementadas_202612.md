@@ -80,3 +80,7 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 **Contexto.** Registrado em 2026-10-25, na revisão da frente de Categoria B: a regra do roundtrip só tinha teste unitário, e faltava exercitar o integrador inteiro (importação real ou dublê de processo filho), cobrindo build limpo e build pendente.
 
 **Resolução (2026-12-24).** `Test-GeneXusMsBuildActiveContextWrappersEndToEndSelfTest.ps1` roda o integrador e o importador reais numa cópia temporária de `scripts/`, com MSBuild falso e BuildAll dublado. Cobre build limpo, build pendente e quatro formas de os sinais de erro da importação não serem lidos (leitor ausente, com falha ou sem resultado, e log do MSBuild ausente). Esses quatro casos saíam como `roundtrip-ok`; agora ficam `roundtrip-pendente-confirmacao`, com `importSignalsConfirmed=false`. O outro eixo da entrada, o inventário de quem lê só o exit do BuildAll, continua no 999.
+
+### Rastreabilidade
+
+- `7ada1e09` (`Impede roundtrip-ok sem a leitura dos sinais da importação`) — commit material: motores, teste de ponta a ponta, documentação e retirada deste eixo do 999.
