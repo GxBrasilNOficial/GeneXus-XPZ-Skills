@@ -769,10 +769,10 @@ Detalhes e critérios para retomada: [`msbuild-result-contract-v2-finalizador-co
 
 **Efeitos.**
 
-- Falso positivo possível: uma linha `NuGet.targets(...): error :` sob a pasta de plataformas GAM, que é ruído conhecido, conta como erro e pode produzir exit 48. Não foi observada em log nesta frente.
+- Falso positivo possível em export, import e preview: uma linha `NuGet.targets(...): error :` sob a pasta de plataformas GAM, que é ruído conhecido, conta como erro e pode produzir exit 48. Em BuildAll e SpecifyGenerate o filtro GAM já a retira de `buildErrors`/`specifyErrors`.
 - Falso negativo: erros com código não contam. A classificação só ocorre com `msBuildExitCode` igual a zero, então o efeito é limitado, mas não é zero.
 
-**Interação com a dispensa da Categoria B (compressor).** A regra de dispensa usa função própria (regex ampliada + exclusão do ruído GAM estrutural, p.ex. `MSB3491` sem o formato `error :`). Isso **não** isola a dispensa do classificador: se `NuGet.targets(...): error :` sob GAM entrar em `buildErrors`, a contagem deixa de bater só com as linhas de sintaxe do `.js` e a dispensa é **recusada** (exit 48). Corrigir o classificador (ou filtrar esse falso positivo antes da contagem) continua sendo retomada desta ideia; não confundir com o caso `MSB3491` já tratado como ruído.
+**Interação com a dispensa da Categoria B (compressor).** Corrigido em 2026-12-24: desde o commit `a06d86b`, a linha `NuGet.targets(...): error :` sob GAM não entra em `buildErrors`, mas a regra de dispensa ainda a recusava por conta própria. A regra passou a aceitar o ruído GAM já filtrado e a conferir a contagem do classificador: se a linha continuar contada como erro, a dispensa é recusada. Esta ideia não depende mais do compressor; resta o classificador em export, import e preview e os erros com código.
 
 **Retomada.** Decidir entre corrigir o classificador geral, com testes de BuildAll, export, import e preview, ou corrigir só o caminho do BuildAll. Nenhuma ação automática.
 
@@ -807,15 +807,6 @@ Detalhes e critérios para retomada: [`msbuild-result-contract-v2-finalizador-co
 2. **Inventário / lockstep**: avaliar heurística em `Test-XpzWrapperInventory.ps1` (mesmo espírito de `roundtrip_exit_only_without_status`) para texto local que chama `Invoke-GeneXusKbBuildAll` e só olha exit/`LASTEXITCODE` sem token de `status` (ou campo equivalente do JSON). Se não houver molde canônico nem caso real em pasta paralela, registrar explicitamente o adiamento até surgir consumidor/molde — não inventar wrapper hipotético só para fechar o check. Remissão: [Follow-up: versão-de-contrato confrontável + gate consultivo de lockstep](#follow-up-versão-de-contrato-confrontável--gate-consultivo-de-lockstep-etapa-2-da-auditoria-de-drift-de-consumo).
 
 Nenhuma ação automática nesta frente.
-
-## Falha ao ler os sinais do BuildAll deixa o resultado como limpo (falso “roundtrip ok”)
-
-- **Importância** — média (falso negativo de Categoria B: se a leitura dos sinais do log falhar, o wrapper só registra aviso e pode seguir sem erros contados; com MSBuild exit 0, o status pode ficar “compilou limpo” e a rota import+BuildAll pode emitir “roundtrip ok”).
-- **Maturidade** — ideia (comportamento já existente no HEAD; a frente do compressor de estáticos não corrige).
-
-**Contexto.** Registrado em 2026-10-25/26, na revisão da frente de Categoria B. Em `scripts/Invoke-GeneXusKbBuildAll.ps1`, o bloco que chama `Read-MsBuildImportSignals.ps1` captura exceção e só adiciona aviso (`Falha ao classificar sinais build-all para Categoria B`). Se `$buildErrors` permanece vazio, a dispensa do compressor nem é avaliada (só corre quando há erro contado), e o caminho feliz pode classificar como limpo.
-
-**Retomada.** Sessão própria: decidir se falha na leitura dos sinais deve ser fail-closed (bloquear / não promover a limpo) ou degradar para status pendente explícito; cobrir com self-test. Nenhuma ação automática nesta frente.
 
 ## Registrar evidência detalhada do ruído `g_service_worker`/`obj`
 
@@ -4085,12 +4076,6 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
 - Se o bloqueio fica só no envelope ou também no empacotamento (`New-XpzImportPackage`, gate 9-FD).
 
 **Retomada.** Depois do teste de importação em KB de ensaio. Nenhuma ação automática.
-
-## Linha por arquivo do `Fix-GxNegativeDomainKeys` continua como evento não registrado
-
-- **Importância** — baixa: a linha `<arquivo>.js -> <n> chave(s)` só aparece quando o contorno corrige chave negativa. Hoje deixa o status `pendente` por desenho, não por falha.
-- **Maturidade** — ideia, sem decisão. A frente de 2026-11-22 (contagens variáveis) não aceita essa linha: o nome do arquivo e o número de linhas variam, e a família fechada do motor não a inclui.
-- **Critério de reabertura.** Uma execução com `exit 0`, sem `staticCompressorKnownCase.recognized=true`, em que essa linha seja a única causa do `pendente`. Evidência atual (plano `Temp/revisao-por-pares/20261122-posbuild/`): nas 14 execuções com essa linha, 10 terminaram em `exit 48` e 4 no caso conhecido do compressor.
 
 ## Allowlist de permissões com curinga antes de opções — higiene local
 

@@ -121,7 +121,9 @@ function Invoke-StaticCompressorCase {
         [string]$Blocking = '',
         [string]$Root,
         [bool]$MetadataPresent = $false,
-        [string]$ExpectedWebDir = ''
+        [string]$ExpectedWebDir = '',
+        # -1: sem conferencia da contagem do classificador (padrao do motor).
+        [int]$ClassifierErrorCount = -1
     )
 
     $noise = @(@($Lines) + @($ErrLines) | Where-Object { $_ -and (Test-GamPlatformsStdoutNoiseLine -Line $_) })
@@ -134,6 +136,7 @@ function Invoke-StaticCompressorCase {
         -TimedOut $TimedOut `
         -BuildAllDone $BuildAllDone `
         -DetectedBlockingPattern $Blocking `
+        -ClassifierErrorCount $ClassifierErrorCount `
         -KbRoot $Root `
         -MetadataPresent $MetadataPresent `
         -ExpectedWebDir $ExpectedWebDir
@@ -303,7 +306,19 @@ Assert-StaticCompressorRefusedWith -Name 'per-key: total do APLICADO divergente 
 Assert-StaticCompressorRefusedWith -Name 'per-key: APLICADO com arquivos=linhas (semantica antiga)' -Result (& $perKeyCountCall (Replace-StaticCompressorLines -Lines $perKeyLines -Needle '[APLICADO]' -Old 'gx.domain=6' -New 'gx.domain=48') 48) -ReasonLike '*afetou 48 arquivo(s); os erros citam 6*'
 Assert-StaticCompressorRefusedWith -Name 'per-key: arquivo do contorno fora dos erros' -Result (& $perKeyCountCall (Replace-StaticCompressorLines -Lines $perKeyLines -Needle ('{0} -> 8' -f $perKeyFiles[5]) -Old $perKeyFiles[5] -New 'fora-generico.js') 48) -ReasonLike '*fora-generico.js*'
 Assert-StaticCompressorRefusedWith -Name 'multi: arquivo com 2 linhas de erro e 1 chave' -Result (Invoke-StaticCompressorCase -Lines ([string[]](@($multiLines[0..3]) + @('outro-generico.js(1950): Syntax error : } [C:\exemplo\buildall.msbuild]') + @($multiLines[4..($multiLines.Count - 1)]))) -Root $kbRoot) -ReasonLike '*corrigiu 2 chave(s); os erros somam 3*'
-foreach ($perKeyFile in $perKeyFiles) {
+# Mais de 10 arquivos: exige uma linha por arquivo com erro. Um contorno que lista so os 10 primeiros recusa.
+$manyFiles = [string[]]@(1..12 | ForEach-Object { 'muitos-generico-{0}.js' -f $_ })
+foreach ($manyFile in $manyFiles) {
+    [System.IO.File]::WriteAllText((Join-Path $webDir $manyFile), $validJs, [System.Text.UTF8Encoding]::new($false))
+}
+$manyLines = New-StaticCompressorPerKeyFixture -WebDir $webDir -Files $manyFiles -KeysPerFile 1
+$many = & $perKeyCountCall $manyLines 12
+if (-not $many.recognized -or @($many.files).Count -ne 12) {
+    throw "ASSERT_FAILED: caso com 12 arquivos e 12 linhas do contorno deveria ser reconhecido: $($many.reason)"
+}
+$manyCut = Remove-StaticCompressorLines -Lines (Remove-StaticCompressorLines -Lines $manyLines -Needle ('{0} -> 1' -f $manyFiles[10])) -Needle ('{0} -> 1' -f $manyFiles[11])
+Assert-StaticCompressorRefused -Name '12 arquivos com so 10 linhas do contorno' -Result (& $perKeyCountCall $manyCut 12)
+foreach ($perKeyFile in @($perKeyFiles) + @($manyFiles)) {
     Remove-Item -LiteralPath (Join-Path $webDir $perKeyFile) -Force -ErrorAction SilentlyContinue
 }
 
@@ -388,7 +403,21 @@ Assert-StaticCompressorRefused -Name 'sufixo com falha depois do colchete da lin
 Assert-StaticCompressorRefused -Name 'sufixo de texto livre na linha de sintaxe' -Result (Invoke-StaticCompressorCase -Lines (Replace-StaticCompressorLines -Lines $base -Needle 'Syntax error : }' -Old 'Syntax error : } [C:\exemplo\buildall.msbuild]' -New 'Syntax error : } operacao extra') -Root $kbRoot)
 Assert-StaticCompressorRefused -Name 'portugues acentuado nao foi possivel' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + 'Não foi possível concluir a geração do arquivo de saída')) -Root $kbRoot)
 Assert-StaticCompressorRefused -Name 'mensagem nao prevista no mesmo arquivo com erro' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + 'arquivo-generico.js(1950): Unterminated string constant')) -Root $kbRoot)
-Assert-StaticCompressorRefused -Name 'NuGet sob GAM (caminho real) contado pelo classificador' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + 'C:\Program Files (x86)\GeneXus\GeneXus18\Library\GAM\Platforms\NetCorePostgreSQL\NuGet.targets(120,5): error : Access to the path is denied.')) -Root $kbRoot)
+# Ruido GAM do restore do NuGet: fora da contagem do classificador nao impede o reconhecimento; contado como erro, recusa.
+$gamNuGetLine = 'C:\Program Files (x86)\GeneXus\GeneXus18\Library\GAM\Platforms\NetCorePostgreSQL\NuGet.targets(120,5): error : Access to the path is denied.'
+$gamNuGetLines = [string[]]($base + $gamNuGetLine)
+Assert-StaticCompressorRefusedWith -Name 'NuGet sob GAM (caminho real) contado pelo classificador' -Result (Invoke-StaticCompressorCase -Lines $gamNuGetLines -Root $kbRoot -ClassifierErrorCount 2) -ReasonLike '*classificador contou 2*'
+$gamNuGetCase = Invoke-StaticCompressorCase -Lines $gamNuGetLines -Root $kbRoot -ClassifierErrorCount 1
+if (-not $gamNuGetCase.recognized) {
+    throw "ASSERT_FAILED: NuGet sob GAM fora da contagem do classificador deveria ser reconhecido: $($gamNuGetCase.reason)"
+}
+# Aviso com codigo que cita nome da KB com palavra da expressao ampla: reconhece. Erro ou aviso sem codigo com o mesmo texto: recusa.
+$codedWarningCase = Invoke-StaticCompressorCase -Lines ([string[]]($base + 'C:\exemplo\buildall.msbuild(40,5): warning : spc0053: Valor de dominio StatusAcessoNegado sem uso')) -Root $kbRoot -ClassifierErrorCount 1
+if (-not $codedWarningCase.recognized) {
+    throw "ASSERT_FAILED: aviso com codigo citando nome terminado em Negado deveria ser reconhecido: $($codedWarningCase.reason)"
+}
+Assert-StaticCompressorRefusedWith -Name 'erro com codigo e as mesmas palavras do aviso' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + 'C:\exemplo\buildall.msbuild(40,5): error : spc0053: Valor de dominio StatusAcessoNegado sem uso')) -Root $kbRoot) -ReasonLike '*contada pelo classificador*'
+Assert-StaticCompressorRefusedWith -Name 'aviso sem codigo com palavra de falha' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + 'C:\exemplo\buildall.msbuild(40,5): warning : acesso negado ao arquivo')) -Root $kbRoot) -ReasonLike '*erro ou falha fora do caso*'
 Assert-StaticCompressorRefused -Name 'permission denied fora do caso' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + 'Permission denied ao acessar o diretorio de saida')) -Root $kbRoot)
 Assert-StaticCompressorRefused -Name 'could not copy fora do caso' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + 'Could not copy the output file')) -Root $kbRoot)
 Assert-StaticCompressorRefused -Name 'resumo 0 Error(s) do MSBuild recusa (conservador)' -Result (Invoke-StaticCompressorCase -Lines ([string[]]($base + '    0 Error(s)')) -Root $kbRoot)

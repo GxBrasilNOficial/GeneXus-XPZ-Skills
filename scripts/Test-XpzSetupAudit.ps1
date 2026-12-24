@@ -454,6 +454,9 @@ if (Test-Path -LiteralPath $postBuildTempRoot -PathType Container) {
             -not [string]::IsNullOrWhiteSpace($_) -and -not (Test-GeneXusPostBuildEventInert -Line $_)
         })
         if ($postBuildExecutable.Count -eq 0) { continue }
+        # A linha por arquivo do contorno do compressor nao e evento a registrar. Sai da lista depois da escolha do
+        # build, para um build so com essas linhas nao devolver a avaliacao a um build mais antigo.
+        $postBuildRegistrable = @($postBuildExecutable | Where-Object { -not (Test-GeneXusPostBuildCompressorFixLine -Line $_) })
         # Fatos do build para o veredito de base (suporte compartilhado, o mesmo usado pelo Register).
         $postBuildLatestByEnv[$postBuildEnvName] = [pscustomobject]@{
             file  = $postBuildJsonFile.FullName
@@ -461,8 +464,9 @@ if (Test-Path -LiteralPath $postBuildTempRoot -PathType Container) {
             # pasta, entao so a pasta pai nao identifica o JSON; e este arquivo que vai em -BuildResultJsonPath).
             label = [System.IO.Path]::GetRelativePath($postBuildTempRoot, $postBuildJsonFile.FullName)
             time  = $postBuildJsonFile.LastWriteTime
-            count = $postBuildExecutable.Count
-            lines = @($postBuildExecutable | ForEach-Object { $_.Trim() })
+            count = $postBuildRegistrable.Count
+            compressorLineCount = $postBuildExecutable.Count - $postBuildRegistrable.Count
+            lines = @($postBuildRegistrable | ForEach-Object { $_.Trim() })
             facts = Get-GeneXusPostBuildBaseFacts -BuildJson $postBuildDoc
         }
     }
@@ -559,7 +563,12 @@ if ($postBuildEnvs.Count -gt 0) {
         # 3) Cobertura pelo build mais recente com eventos (quando existir).
         if ($postBuildHasBuild) {
             $postBuildEntry = $postBuildLatestByEnv[$postBuildEnvKey]
-            if ($postBuildRegistry.state -ne 'available') {
+            if ($postBuildEntry.compressorLineCount -gt 0) {
+                $postBuildReasons += "linhas do contorno do compressor desconsideradas=$($postBuildEntry.compressorLineCount)"
+            }
+            if ($postBuildEntry.count -eq 0) {
+                $postBuildReasons += "nenhum evento a registrar no build Temp\$($postBuildEntry.label)"
+            } elseif ($postBuildRegistry.state -ne 'available') {
                 $postBuildReasons += "sem registro (build Temp\$($postBuildEntry.label); $postBuildAction)"
                 $postBuildPending = $true
             } else {
@@ -586,6 +595,8 @@ if ($postBuildEnvs.Count -gt 0) {
 
         if ($postBuildPending) {
             $postBuildPendingEnvs += $postBuildEnvKey
+        } elseif ($postBuildHasBuild -and $postBuildLatestByEnv[$postBuildEnvKey].count -eq 0) {
+            $postBuildUnknownEnvs += $postBuildEnvKey
         } elseif ($postBuildHasBuild) {
             $postBuildReasons += ('registro coerente com o build Temp\{0}' -f $postBuildLatestByEnv[$postBuildEnvKey].label)
         } elseif ($postBuildMirrorLines.Count -gt 0) {

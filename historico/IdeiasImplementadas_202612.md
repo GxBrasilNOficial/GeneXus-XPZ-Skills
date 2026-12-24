@@ -47,3 +47,30 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 
 - `6188078` (`docs(xpz-builder): adiciona contrato XSD para Domain/SDT e alinha base`) — commit material que criou o contrato e esta entrada. A resolução está em `8eac2fd`.
 - `8eac2fd` (`docs(xpz-builder): resolve facetas numéricas XSD no contrato`) — commit material da resolução: incorpora a regra ao satélite e move esta entrada do 999.
+
+## Falha ao ler os sinais do BuildAll deixa o resultado como limpo (falso “roundtrip ok”) [RESOLVIDO em 2026-12-24]
+
+- **Importância** — média (falso negativo de Categoria B: se a leitura dos sinais do log falhar, o wrapper só registra aviso e pode seguir sem erros contados; com MSBuild exit 0, o status pode ficar “compilou limpo” e a rota import+BuildAll pode emitir “roundtrip ok”).
+- **Maturidade** — ideia (comportamento já existente no HEAD; a frente do compressor de estáticos não corrige).
+
+**Contexto.** Registrado em 2026-10-25/26, na revisão da frente de Categoria B. Em `scripts/Invoke-GeneXusKbBuildAll.ps1`, o bloco que chama `Read-MsBuildImportSignals.ps1` captura exceção e só adiciona aviso (`Falha ao classificar sinais build-all para Categoria B`). Se `$buildErrors` permanece vazio, a dispensa do compressor nem é avaliada (só corre quando há erro contado), e o caminho feliz pode classificar como limpo.
+
+**Retomada.** Sessão própria: decidir se falha na leitura dos sinais deve ser fail-closed (bloquear / não promover a limpo) ou degradar para status pendente explícito; cobrir com self-test. Nenhuma ação automática nesta frente.
+
+**Resolução (2026-12-24).** Degradar, não bloquear: sem a leitura dos sinais não há erro provado, então o build não vira Categoria B, mas também não sai limpo. BuildAll e SpecifyGenerate ficam pendentes com a causa `errorSignalsUnavailable` em `pendingCauses`, e o build não serve de base do registro de eventos pós-build. Coberto pelos dois self-tests de ponta a ponta, numa cópia temporária de `scripts/` sem o leitor de sinais.
+
+### Rastreabilidade
+
+- Frente de 2026-12-24 (linha por arquivo do contorno do compressor e leitura dos sinais de erro); hash do commit material a registrar quando a frente for commitada.
+
+## Linha por arquivo do `Fix-GxNegativeDomainKeys` continua como evento não registrado [RESOLVIDO em 2026-12-24]
+
+- **Importância** — baixa: a linha `<arquivo>.js -> <n> chave(s)` só aparece quando o contorno corrige chave negativa. Hoje deixa o status `pendente` por desenho, não por falha.
+- **Maturidade** — ideia, sem decisão. A frente de 2026-11-22 (contagens variáveis) não aceita essa linha: o nome do arquivo e o número de linhas variam, e a família fechada do motor não a inclui.
+- **Critério de reabertura.** Uma execução com `exit 0`, sem `staticCompressorKnownCase.recognized=true`, em que essa linha seja a única causa do `pendente`. Evidência atual (plano `Temp/revisao-por-pares/20261122-posbuild/`): nas 14 execuções com essa linha, 10 terminaram em `exit 48` e 4 no caso conhecido do compressor.
+
+**Resolução (2026-12-24).** O critério de reabertura acima não ocorreu. A reabertura veio de outra evidência: num build com o caso do compressor, o diagnóstico mandava registrar essas linhas, que mudam a cada build, e o registro nunca se estabilizaria. Entre os builds com a linha, nenhum a tinha como única causa da pendência. A linha deixou de ser evento a registrar (`explainedByKnownCase` ou `unconfirmedCompressorLines`, com a causa `staticCompressorUnconfirmed`), sem criar família de hash, que a aceitaria sem conferir o caso. Na mesma frente, o reconhecedor do caso deixou de recusar por ruído GAM já filtrado e por aviso com código. Repetição de 67 logs reais com linhas de erro do compressor, supondo MSBuild concluído com exit 0: reconhecidos passaram de 34 para 50, e 56 com o contorno listando todos os arquivos; nenhuma regressão, e as 11 recusas restantes têm outro erro ou evidência faltando.
+
+### Rastreabilidade
+
+- Frente de 2026-12-24 (linha por arquivo do contorno do compressor e leitura dos sinais de erro); hash do commit material a registrar quando a frente for commitada.

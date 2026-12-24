@@ -63,7 +63,9 @@ function Invoke-SpecifyGenerateScenario {
         ),
         [int]$FakeExitCode = 0,
         # Parametros extras do wrapper (ex.: ParallelKbRoot), em hashtable para splat nomeado. Vazio preserva a chamada original.
-        [hashtable]$ExtraWrapperParams = @{}
+        [hashtable]$ExtraWrapperParams = @{},
+        # Pasta de scripts do wrapper exercitado; uma copia temporaria permite retirar um motor auxiliar.
+        [string]$ScriptsRoot = $PSScriptRoot
     )
 
     $fakeGeneXusDirectory = Join-Path $ScenarioRoot 'GeneXus'
@@ -101,7 +103,7 @@ function Invoke-SpecifyGenerateScenario {
         ($cmdLines -join "`r`n") + "`r`n",
         [System.Text.Encoding]::ASCII)
 
-    $wrapperPath = Join-Path $PSScriptRoot 'Invoke-GeneXusKbSpecifyGenerate.ps1'
+    $wrapperPath = Join-Path $ScriptsRoot 'Invoke-GeneXusKbSpecifyGenerate.ps1'
     $wrapperOutput = & $wrapperPath `
         -KbPath $fakeKbDirectory `
         -WorkingDirectory $workingDirectory `
@@ -310,6 +312,44 @@ try {
         Assert-True -Condition ($sgCopyDoc.status -eq $sgCopyCase.Diagnostic.status -and [string]$sgCopyDoc.observedContext.ActiveEnvironment -eq 'TestEnvironment' -and [string]$sgCopyDoc.artifacts.ParallelKbDiagnosticCopyPath -eq $sgCopyPath) -Message ("{0}: a copia deveria ser o mesmo diagnostico emitido (status, ActiveEnvironment e o proprio caminho)." -f $sgCopyCase.Name)
     }
     Assert-True -Condition ($null -eq $sgNoMetadata.Diagnostic.artifacts.PSObject.Properties['ParallelKbDiagnosticCopyPath']) -Message 'SG2 (sem -ParallelKbRoot) nao deveria citar nem gravar copia do diagnostico.'
+
+    function New-ScriptsRootWithoutSignals {
+        # Copia de scripts/ sem Read-MsBuildImportSignals.ps1: a leitura dos sinais de erro falha sem parametro de teste no motor.
+        $copyRoot = Join-Path $testRoot 'copia\scripts'
+        [System.IO.Directory]::CreateDirectory($copyRoot) | Out-Null
+        Get-ChildItem -LiteralPath $PSScriptRoot -File |
+            Where-Object { $_.Extension -in @('.ps1', '.psm1', '.json', '.py') -and $_.Name -notlike '*SelfTest.ps1' -and $_.Name -ne 'Read-MsBuildImportSignals.ps1' } |
+            Copy-Item -Destination $copyRoot
+        return $copyRoot
+    }
+
+    function Assert-RegisterRefuses {
+        param([string]$Name, [string]$ResultJson, [string]$ParallelRoot, [string]$Match)
+
+        $refusal = $null
+        try {
+            & (Join-Path $PSScriptRoot 'Register-GeneXusKbPostBuildEvents.ps1') -BuildResultJsonPath $ResultJson `
+                -EnvironmentName 'TestEnvironment' -KbParallelRoot $ParallelRoot -ConfirmRegistration -AsJson | Out-Null
+        }
+        catch { $refusal = $_.Exception.Message }
+        Assert-True -Condition ($null -ne $refusal -and $refusal -match 'BLOCK' -and $refusal -match $Match) -Message ("{0}: o registro deveria recusar com BLOCK citando {1}; obtido '{2}'." -f $Name, $Match, $refusal)
+    }
+
+    # SG6: linha por arquivo do contorno do compressor -> so o BuildAll confere o caso; causa propria, sem pedir registro.
+    $sgFix = Invoke-SpecifyGenerateScenario -ScenarioRoot (Join-Path $testRoot 'sg-compressor-line') -StdErrLines @() -ContextLines (New-SpecifyPostBuildContextLines -Events @($sgA2, '    arquivo-generico.js -> 1 chave(s)', $sgB2, $sgC2)) -ExtraWrapperParams @{ ParallelKbRoot = $sgParallelRoot }
+    $artifactDirectories.Add([string]$sgFix.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition ($sgFix.ExitCode -eq 0 -and [string]$sgFix.Diagnostic.status -match 'pendente de confirma' -and (@($sgFix.Diagnostic.pendingCauses) -join ',') -eq 'staticCompressorUnconfirmed') -Message ("SG6 deveria ficar pendente so por staticCompressorUnconfirmed; status '{0}', causas '{1}'." -f $sgFix.Diagnostic.status, (@($sgFix.Diagnostic.pendingCauses) -join ','))
+    Assert-True -Condition ($null -eq $sgFix.Diagnostic.stdoutSignals.postBuildEventClassification.nextStep -and [string]$sgFix.Diagnostic.summary -match 'BuildAll') -Message 'SG6 nao deveria ter nextStep e o summary deveria mandar conferir com BuildAll.'
+
+    # SG7/SG8: falha na leitura dos sinais de erro: nunca vira sucesso limpo nem base do registro.
+    $sgNoSignals = New-ScriptsRootWithoutSignals
+    $sgFsClean = Invoke-SpecifyGenerateScenario -ScenarioRoot (Join-Path $testRoot 'sg-fs-clean') -StdErrLines @() -ScriptsRoot $sgNoSignals
+    $artifactDirectories.Add([string]$sgFsClean.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition ($sgFsClean.ExitCode -eq 0 -and [string]$sgFsClean.Diagnostic.status -match 'pendente de confirma' -and (@($sgFsClean.Diagnostic.pendingCauses) -join ',') -eq 'errorSignalsUnavailable') -Message ("SG7 deveria ficar pendente so por errorSignalsUnavailable; status '{0}', causas '{1}'." -f $sgFsClean.Diagnostic.status, (@($sgFsClean.Diagnostic.pendingCauses) -join ','))
+    $sgFsEvent = Invoke-SpecifyGenerateScenario -ScenarioRoot (Join-Path $testRoot 'sg-fs-event') -StdErrLines @() -ScriptsRoot $sgNoSignals -ContextLines (New-SpecifyPostBuildContextLines -Events @($sgA2, $sgBNew, $sgC2)) -ExtraWrapperParams @{ ParallelKbRoot = $sgParallelRoot }
+    $artifactDirectories.Add([string]$sgFsEvent.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition (((@($sgFsEvent.Diagnostic.pendingCauses) | Sort-Object) -join ',') -eq 'errorSignalsUnavailable,postBuildEvent') -Message ("SG8 deveria acumular as duas causas; recebeu '{0}'." -f (@($sgFsEvent.Diagnostic.pendingCauses) -join ','))
+    Assert-RegisterRefuses -Name 'SG8' -ResultJson (Join-Path $testRoot 'sg-fs-event\result.json') -ParallelRoot $sgParallelRoot -Match 'errorSignalsUnavailable'
 
     # Raiz paralela invalida (inexistente, arquivo, sob Program Files (x86)): exit 46 com causeId,
     # antes do gate de metadado, sem criar a raiz.

@@ -153,8 +153,11 @@ $o = Get-GeneXusPostBuildEventClassification -PostBuildEventLines @(
     'CommonRspHealth: aviso - algo'
     'arquivo-generico.js -> 1 chave(s)'
 ) -RegisteredHashes @($aNewHash)
-if (-not $o.shouldDowngrade -or $o.unexpected.Count -ne 5 -or $o.legacyMatchCount -ne 0) {
-    throw "ASSERT_FAILED: caso O as 5 linhas fora da lista fechada deveriam ser inesperadas; atual=$($o.unexpected.Count)"
+if (-not $o.shouldDowngrade -or $o.unexpected.Count -ne 4 -or $o.legacyMatchCount -ne 0) {
+    throw "ASSERT_FAILED: caso O as 4 linhas fora da lista fechada deveriam ser inesperadas; atual=$($o.unexpected.Count)"
+}
+if ($o.unconfirmedCompressorLines.Count -ne 1) {
+    throw 'ASSERT_FAILED: caso O a linha por arquivo do contorno deveria ir para unconfirmedCompressorLines'
 }
 
 # Caso P: familia C com nome diferente do registrado -> inesperada.
@@ -171,6 +174,44 @@ $zeroB = 'Verify-GxJs: verificados 0 .js (modulos pulados: 0 | placeholders pula
 $q = Get-GeneXusPostBuildEventClassification -PostBuildEventLines @($zeroB) -RegisteredHashes @((Get-GeneXusPostBuildEventNormalizedHash -Line $zeroA))
 if ($q.shouldDowngrade -or $q.expected.Count -ne 1) {
     throw 'ASSERT_FAILED: caso Q verificados 0 com tempo diferente deveria continuar esperado pelo hash legado'
+}
+
+# Caso R: linha por arquivo do contorno do compressor. Nunca e evento a registrar, com ou sem registro.
+$fixLine  = '    arquivo-generico.js -> 3 chave(s)'
+$fixOther = 'outro-generico.js -> 1 chave(s)'
+foreach ($rHashes in @(@(), @($sinoHash))) {
+    $rExplained = Get-GeneXusPostBuildEventClassification -PostBuildEventLines @($fixLine, $fixOther) -RegisteredHashes $rHashes -ExplainedLines @('arquivo-generico.js -> 3 chave(s)')
+    if ($rExplained.shouldDowngrade -or $rExplained.explainedByKnownCase.Count -ne 1 -or $rExplained.unconfirmedCompressorLines.Count -ne 1 -or
+        $rExplained.unexpected.Count -ne 0 -or $rExplained.unknownFallback.Count -ne 0) {
+        throw "ASSERT_FAILED: caso R (hashes=$(@($rHashes).Count)) deveria separar 1 linha explicada e 1 nao confirmada, sem evento a registrar"
+    }
+}
+$rNone = Get-GeneXusPostBuildEventClassification -PostBuildEventLines @($fixLine) -RegisteredHashes @()
+if ($rNone.shouldDowngrade -or $rNone.unconfirmedCompressorLines.Count -ne 1 -or $rNone.explainedByKnownCase.Count -ne 0) {
+    throw 'ASSERT_FAILED: caso R sem -ExplainedLines a linha deveria ser nao confirmada, sem shouldDowngrade'
+}
+# Contagem diferente da confirmada nao e a mesma linha.
+$rCount = Get-GeneXusPostBuildEventClassification -PostBuildEventLines @($fixLine) -RegisteredHashes @() -ExplainedLines @('arquivo-generico.js -> 2 chave(s)')
+if ($rCount.unconfirmedCompressorLines.Count -ne 1) { throw 'ASSERT_FAILED: caso R contagem diferente deveria continuar nao confirmada' }
+
+# Caso S: hash antigo da linha do contorno no registro nao a torna evento esperado.
+$s = Get-GeneXusPostBuildEventClassification -PostBuildEventLines @($fixLine) -RegisteredHashes @((Get-GeneXusPostBuildEventNormalizedHash -Line $fixLine))
+if ($s.expected.Count -ne 0 -or $s.unconfirmedCompressorLines.Count -ne 1) {
+    throw 'ASSERT_FAILED: caso S hash antigo da linha do contorno nao deveria valer como evento registrado'
+}
+
+# Caso T: -ExplainedLines so vale para linha do contorno; outro evento na lista continua rebaixando.
+$tEvent = 'call c:\scripts\desconhecido.bat'
+$t = Get-GeneXusPostBuildEventClassification -PostBuildEventLines @($fixOther, $tEvent) -RegisteredHashes @($sinoHash) -ExplainedLines @($fixOther, $tEvent)
+if (-not $t.shouldDowngrade -or $t.unexpected.Count -ne 1 -or $t.explainedByKnownCase.Count -ne 1) {
+    throw 'ASSERT_FAILED: caso T evento estranho em -ExplainedLines nao deveria ser dispensado'
+}
+
+# Paridade da expressao com a do reconhecedor (duplicada de proposito; ver comentario nos dois arquivos).
+$parityFix = $script:PostBuildCompressorFixLineRegex
+. (Join-Path $PSScriptRoot 'GeneXusMsBuildCategoryBSupport.ps1')
+if ($parityFix -cne $script:StaticCompressorPerFileRegex) {
+    throw 'ASSERT_FAILED: PostBuildCompressorFixLineRegex e StaticCompressorPerFileRegex divergiram'
 }
 
 'GENEXUS_POST_BUILD_EVENT_CLASSIFICATION_SELFTEST_OK'

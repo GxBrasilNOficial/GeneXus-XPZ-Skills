@@ -386,7 +386,8 @@ function Add-WarningMessage {
 }
 
 # Causas da pendencia ("pendente de confirmacao funcional"), publicadas em pendingCauses no diagnostico.
-# Lista fechada: buildAllMarkerMissing, stderr, alert, postBuildEvent, staticCompressor. Cada causa e gravada
+# Lista fechada: buildAllMarkerMissing, stderr, alert, postBuildEvent, staticCompressor, staticCompressorUnconfirmed,
+# errorSignalsUnavailable (e postProcessingFailed, na falha do pos-processamento). Cada causa e gravada
 # quando o fato existe, mesmo que outra causa ja tenha rebaixado o status. O veredito de base do registro
 # de eventos pos-build (Get-GeneXusPostBuildBaseVerdict) le este campo, nao o texto do summary.
 function Add-PendingCause {
@@ -1900,71 +1901,6 @@ try {
         }
     }
 
-    if ($postBuildEventLines.Count -gt 0) {
-        # Classifica os eventos contra o conjunto registrado do environment ativo em
-        # kb-source-metadata.md (kb_environment_post_build_event_hashes). Saidas inertes ja
-        # foram separadas pelo suporte compartilhado; cada evento restante registrado e esperado
-        # (informativo), e cada evento restante sem registro rebaixa. Sem registro para o
-        # environment, so o fallback estrito de som e benigno.
-        $metadataPathForPostBuild = $null
-        if ($null -ne $script:DeploymentEnvironmentContext) {
-            $metadataPathForPostBuild = Get-GeneXusKbDeploymentContextValue -DeploymentEnvironmentContext $script:DeploymentEnvironmentContext -Name 'kbSourceMetadataPath'
-        }
-        $pbRegistryState = Get-GeneXusPostBuildEventRegistryState `
-            -MetadataPath $metadataPathForPostBuild -EnvironmentName $activeEnvironmentOutput
-        $pbClassification = Get-GeneXusPostBuildEventClassification `
-            -PostBuildEventLines $postBuildEventLines -RegisteredHashes @($pbRegistryState.hashes)
-        $pbClassification | Add-Member -NotePropertyName registryStatus -NotePropertyValue ([ordered]@{
-            state        = $pbRegistryState.state
-            environment  = $pbRegistryState.environment
-            metadataPath = $pbRegistryState.metadataPath
-        })
-        # Proximo passo: o build so detecta e encaminha para a auditoria de setup (skill
-        # xpz-kb-parallel-setup), sem citar script de registro. $null quando nao ha pendencia.
-        $pbNextStep = Get-GeneXusPostBuildRegistryNextStep -Classification $pbClassification -RegistryState $pbRegistryState -EnvironmentName $activeEnvironmentOutput
-        $pbClassification | Add-Member -NotePropertyName nextStep -NotePropertyValue $pbNextStep
-
-        $pbNonInertCount = @($pbClassification.expected).Count + @($pbClassification.unexpected).Count +
-                           @($pbClassification.benignFallback).Count + @($pbClassification.unknownFallback).Count
-        if ($pbRegistryState.state -ne 'available' -and $pbNonInertCount -gt 0) {
-            if ($pbRegistryState.state -eq 'metadataNotProvided') {
-                Add-WarningMessage -Message 'Registro de eventos pos-build nao consultado: kb-source-metadata.md nao informado. Passe -ParallelKbRoot ou -KbMetadataPath.'
-            } elseif ($pbRegistryState.state -eq 'environmentNameUnavailable') {
-                Add-WarningMessage -Message 'Registro de eventos pos-build nao consultado: environment ativo nao identificado.'
-            } else {
-                Add-WarningMessage -Message ("Nenhum evento pos-build registrado para '{0}'." -f $activeEnvironmentOutput)
-            }
-        }
-        if ($null -ne $pbNextStep) {
-            Add-WarningMessage -Message $pbNextStep
-        }
-
-        foreach ($evt in $pbClassification.expected) {
-            Add-WarningMessage -Message "Evento pos-build registrado reconhecido (nao afeta a classificacao): '$evt'"
-        }
-        foreach ($evt in $pbClassification.benignFallback) {
-            Add-WarningMessage -Message "Evento pos-build benigno reconhecido sem registro: '$evt'."
-        }
-        foreach ($evt in $pbClassification.unexpected) {
-            Add-WarningMessage -Message "Evento pos-build NAO registrado detectado: '$evt'; status rebaixado por cautela."
-        }
-        foreach ($evt in $pbClassification.unknownFallback) {
-            Add-WarningMessage -Message "Evento pos-build nao reconhecido detectado: '$evt'. Processo externo pode ter sido disparado; status rebaixado por cautela."
-        }
-        if ($pbClassification.legacyMatchCount -gt 0) {
-            Add-WarningMessage -Message ("Evento(s) pos-build aceitos pelo formato antigo do registro: {0}." -f $pbClassification.legacyMatchCount)
-        }
-
-        if ($pbClassification.shouldDowngrade) { Add-PendingCause -Cause 'postBuildEvent' }
-        if ($pbClassification.shouldDowngrade -and $buildStatus.Status -eq 'compilou limpo') {
-            $buildStatus = [ordered]@{
-                Status   = 'operacao concluida, pendente de confirmacao funcional'
-                Summary  = 'BuildAll concluiu sem erro de MSBuild, mas stdout indica evento pos-build nao registrado/nao reconhecido. Verifique stdoutSignals.postBuildEvents no diagnostico.'
-                ExitCode = 0
-            }
-        }
-    }
-
     # Promover warnings pmm00xx (versão de módulo GeneXus) a alertas top-level.
     # pmm00xx aparecem em buildWarnings mas o usuário não costuma inspecionar essa
     # lista interna. Surfacing-los em warnings garante visibilidade no resumo do
@@ -1984,15 +1920,17 @@ try {
     }
 
     $signalsScript = Join-Path $PSScriptRoot 'Read-MsBuildImportSignals.ps1'
+    $signalsRead = $false
     if (Test-Path -LiteralPath $signalsScript -PathType Leaf) {
         try {
             $buildSignalsJson = (& $signalsScript -StdOutPath $stdOutPath -StdErrPath $stdErrPath -Stage 'build-all' -AsJson) | Out-String
             if (-not [string]::IsNullOrWhiteSpace($buildSignalsJson)) {
                 $parsedBuildSignals = $buildSignalsJson | ConvertFrom-Json
-                if ($null -ne $parsedBuildSignals.PSObject.Properties['errors']) {
+                if ($null -ne $parsedBuildSignals.PSObject.Properties['errors'] -and $null -ne $parsedBuildSignals.errors) {
                     $buildErrors = @($parsedBuildSignals.errors)
                     # Ruido GAM ja filtrado do stdout nao pode voltar como erro de build (Categoria B).
                     $buildErrors = @(Remove-GamPlatformsNoiseFromErrors -Errors $buildErrors -NoiseLines $gamPostFilter.NoiseLines)
+                    $signalsRead = $true
                 }
                 if ($null -ne $parsedBuildSignals.PSObject.Properties['knownStdOutNoise']) {
                     $knownStdOutNoiseBuild = @($parsedBuildSignals.knownStdOutNoise)
@@ -2004,15 +1942,32 @@ try {
         }
     }
 
+    if (-not $signalsRead) {
+        # Sem essa leitura nao se sabe se o log tem erro: o build nao e limpo nem serve de base do registro
+        # pos-build. Nao vira Categoria B, porque nao ha erro provado.
+        Add-PendingCause -Cause 'errorSignalsUnavailable'
+        $signalsUnavailableText = 'os sinais de erro do log nao foram lidos (Read-MsBuildImportSignals.ps1 ausente, com falha ou sem resultado). Confira o log bruto antes de concluir.'
+        Add-WarningMessage -Message ('Categoria B nao avaliada: {0}' -f $signalsUnavailableText)
+        if ($buildStatus.Status -eq 'compilou limpo') {
+            $buildStatus = [ordered]@{
+                Status   = 'operacao concluida, pendente de confirmacao funcional'
+                Summary  = ('BuildAll concluiu sem erro de MSBuild, mas {0}' -f $signalsUnavailableText)
+                ExitCode = 0
+            }
+        }
+    }
+
     # Carrega a contagem canonica de erros adiante para os caminhos de excecao. Se a
     # analise abortou antes daqui, ErrorCount permanece null (parcial honesto). Se
-    # chegou aqui, este 0/N e o mesmo valor que o caminho feliz reportaria.
-    $script:BuildSignals['ErrorCount'] = @($buildErrors).Count
-    # ErrorCount e o ultimo sinal da sequencia (reorg, eventos pos-build e erros ja
-    # foram calculados antes daqui); alcancar esta linha marca o bucket como integral.
+    # chegou aqui, este 0/N e o mesmo valor que o caminho feliz reportaria. Com a leitura
+    # dos sinais falha, fica null e o bucket fica parcial.
+    if ($signalsRead) { $script:BuildSignals['ErrorCount'] = @($buildErrors).Count }
+    # ErrorCount e o ultimo sinal da sequencia (reorg, linhas pos-build e erros ja
+    # foram calculados antes daqui; a classificacao dos eventos vem depois e nao entra
+    # no bucket); alcancar esta linha com os sinais lidos marca o bucket como integral.
     # Ao adicionar um sinal calculado DEPOIS deste ponto, mover esta marcacao para
     # depois dele.
-    $script:BuildSignals['Complete'] = $true
+    $script:BuildSignals['Complete'] = $signalsRead
 
     if ($msBuildExitCode -eq 0 -and $buildStatus.ExitCode -eq 0) {
         # Caso conhecido do compressor de estaticos: dispensa a Categoria B somente com as evidencias
@@ -2101,6 +2056,98 @@ try {
             }
             foreach ($reason in (Get-GeneXusMsBuildCategoryBBlockingReasons -MsBuildErrors $buildErrors -InvalidTypesRejected @() -StageLabel 'BuildAll')) {
                 Add-BlockingReason -Reason $reason
+            }
+        }
+    }
+
+    if ($postBuildEventLines.Count -gt 0) {
+        # Classifica os eventos contra o conjunto registrado do environment ativo em
+        # kb-source-metadata.md (kb_environment_post_build_event_hashes). Saidas inertes ja
+        # foram separadas pelo suporte compartilhado; cada evento restante registrado e esperado
+        # (informativo), e cada evento restante sem registro rebaixa. Sem registro para o
+        # environment, so o fallback estrito de som e benigno.
+        # Roda depois do caso conhecido do compressor e da Categoria B, e fora da condicao de exit 0: usa as linhas
+        # do contorno que o reconhecedor confirmou, e build com erro continua classificado.
+        $pbExplainedLines = @()
+        if ($null -ne $script:StaticCompressorKnownCase -and $script:StaticCompressorKnownCase.recognized) {
+            $pbExplainedLines = @($script:StaticCompressorKnownCase.files | ForEach-Object { [string]$_.perFileLine })
+        }
+        $metadataPathForPostBuild = $null
+        if ($null -ne $script:DeploymentEnvironmentContext) {
+            $metadataPathForPostBuild = Get-GeneXusKbDeploymentContextValue -DeploymentEnvironmentContext $script:DeploymentEnvironmentContext -Name 'kbSourceMetadataPath'
+        }
+        $pbRegistryState = Get-GeneXusPostBuildEventRegistryState `
+            -MetadataPath $metadataPathForPostBuild -EnvironmentName $activeEnvironmentOutput
+        $pbClassification = Get-GeneXusPostBuildEventClassification `
+            -PostBuildEventLines $postBuildEventLines -RegisteredHashes @($pbRegistryState.hashes) `
+            -ExplainedLines $pbExplainedLines
+        $pbClassification | Add-Member -NotePropertyName registryStatus -NotePropertyValue ([ordered]@{
+            state        = $pbRegistryState.state
+            environment  = $pbRegistryState.environment
+            metadataPath = $pbRegistryState.metadataPath
+        })
+        # Proximo passo: o build so detecta e encaminha para a auditoria de setup (skill
+        # xpz-kb-parallel-setup), sem citar script de registro. $null quando nao ha pendencia.
+        $pbNextStep = Get-GeneXusPostBuildRegistryNextStep -Classification $pbClassification -RegistryState $pbRegistryState -EnvironmentName $activeEnvironmentOutput
+        $pbClassification | Add-Member -NotePropertyName nextStep -NotePropertyValue $pbNextStep
+
+        $pbNonInertCount = @($pbClassification.expected).Count + @($pbClassification.unexpected).Count +
+                           @($pbClassification.benignFallback).Count + @($pbClassification.unknownFallback).Count
+        if ($pbRegistryState.state -ne 'available' -and $pbNonInertCount -gt 0) {
+            if ($pbRegistryState.state -eq 'metadataNotProvided') {
+                Add-WarningMessage -Message 'Registro de eventos pos-build nao consultado: kb-source-metadata.md nao informado. Passe -ParallelKbRoot ou -KbMetadataPath.'
+            } elseif ($pbRegistryState.state -eq 'environmentNameUnavailable') {
+                Add-WarningMessage -Message 'Registro de eventos pos-build nao consultado: environment ativo nao identificado.'
+            } else {
+                Add-WarningMessage -Message ("Nenhum evento pos-build registrado para '{0}'." -f $activeEnvironmentOutput)
+            }
+        }
+        if ($null -ne $pbNextStep) {
+            Add-WarningMessage -Message $pbNextStep
+        }
+
+        foreach ($evt in $pbClassification.expected) {
+            Add-WarningMessage -Message "Evento pos-build registrado reconhecido (nao afeta a classificacao): '$evt'"
+        }
+        foreach ($evt in $pbClassification.benignFallback) {
+            Add-WarningMessage -Message "Evento pos-build benigno reconhecido sem registro: '$evt'."
+        }
+        foreach ($evt in $pbClassification.unexpected) {
+            Add-WarningMessage -Message "Evento pos-build NAO registrado detectado: '$evt'; status rebaixado por cautela."
+        }
+        foreach ($evt in $pbClassification.unknownFallback) {
+            Add-WarningMessage -Message "Evento pos-build nao reconhecido detectado: '$evt'. Processo externo pode ter sido disparado; status rebaixado por cautela."
+        }
+        if ($pbClassification.legacyMatchCount -gt 0) {
+            Add-WarningMessage -Message ("Evento(s) pos-build aceitos pelo formato antigo do registro: {0}." -f $pbClassification.legacyMatchCount)
+        }
+
+        $pbPendingTexts = @()
+        if ($pbClassification.shouldDowngrade) {
+            Add-PendingCause -Cause 'postBuildEvent'
+            $pbPendingTexts += 'stdout indica evento pos-build nao registrado/nao reconhecido. Verifique stdoutSignals.postBuildEvents no diagnostico.'
+        }
+        if (@($pbClassification.unconfirmedCompressorLines).Count -gt 0) {
+            Add-PendingCause -Cause 'staticCompressorUnconfirmed'
+            $pbUnconfirmedReason = 'o caso nao foi avaliado neste build.'
+            if (-not $signalsRead) {
+                $pbUnconfirmedReason = 'os sinais de erro do build nao foram lidos.'
+            } elseif ($null -ne $script:StaticCompressorKnownCase) {
+                $pbUnconfirmedReason = [string]$script:StaticCompressorKnownCase.reason
+            }
+            $pbUnconfirmedText = ("o contorno do compressor de estaticos corrigiu {0} arquivo(s), mas o caso conhecido nao foi confirmado: {1} Essas linhas nao sao evento a registrar." -f @($pbClassification.unconfirmedCompressorLines).Count, $pbUnconfirmedReason)
+            Add-WarningMessage -Message $pbUnconfirmedText
+            $pbPendingTexts += $pbUnconfirmedText
+        }
+        if ($pbPendingTexts.Count -gt 0 -and $buildStatus.ExitCode -eq 0) {
+            if ($buildStatus.Status -eq 'compilou limpo') {
+                $buildStatus = [ordered]@{
+                    Status   = 'operacao concluida, pendente de confirmacao funcional'
+                    Summary  = ('BuildAll concluiu sem erro de MSBuild, mas {0}' -f ($pbPendingTexts -join ' Alem disso, '))
+                    ExitCode = 0
+                }
+            } elseif ($buildStatus.Status -eq 'operacao concluida, pendente de confirmacao funcional') {
+                $buildStatus.Summary = ('{0} Alem disso, {1}' -f $buildStatus.Summary, ($pbPendingTexts -join ' Alem disso, '))
             }
         }
     }

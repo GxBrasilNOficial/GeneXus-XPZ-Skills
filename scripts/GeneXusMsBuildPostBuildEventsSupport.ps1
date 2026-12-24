@@ -217,6 +217,19 @@ $script:PostBuildEventFamilies = @(
     }
 )
 
+# Linha por arquivo do contorno do compressor de estaticos (`<arquivo>.js -> <n> chave(s)`). Nao e evento a
+# registrar: o conjunto de arquivos e contagens varia entre builds. Quem confere o caso e o reconhecedor.
+# Duplicada de GeneXusMsBuildCategoryBSupport.ps1 (StaticCompressorPerFileRegex), porque a auditoria e o
+# registro so carregam este arquivo; o self-test confere a paridade.
+$script:PostBuildCompressorFixLineRegex = '^\s*(?<file>[^\s\\/]+\.js) -> (?<chaves>\d+) chave\(s\)\s*$'
+
+function Test-GeneXusPostBuildCompressorFixLine {
+    param([AllowNull()][string]$Line)
+
+    if ([string]::IsNullOrWhiteSpace($Line)) { return $false }
+    return [regex]::IsMatch($Line, $script:PostBuildCompressorFixLineRegex)
+}
+
 function Get-GeneXusPostBuildEventFamilyText {
     param([Parameter(Mandatory = $true)][string]$Line)
 
@@ -264,9 +277,13 @@ function Test-GeneXusPostBuildEventBenignBySound {
 }
 
 function Get-GeneXusPostBuildEventClassification {
+    # -ExplainedLines: linhas por arquivo do contorno do compressor confirmadas pelo reconhecedor do BuildAll. So
+    # valem para linhas nesse formato; outro evento na lista segue o fluxo normal. shouldDowngrade significa
+    # "ha evento a registrar"; unconfirmedCompressorLines rebaixa no wrapper, com causa propria.
     param(
         [AllowNull()][string[]]$PostBuildEventLines,
-        [AllowNull()][string[]]$RegisteredHashes
+        [AllowNull()][string[]]$RegisteredHashes,
+        [AllowNull()][string[]]$ExplainedLines
     )
 
     $events = @(@($PostBuildEventLines) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
@@ -278,7 +295,13 @@ function Get-GeneXusPostBuildEventClassification {
         }
     }
     $hasRegistry = ($registeredSet.Count -gt 0)
+    $explainedSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($explained in @($ExplainedLines)) {
+        if (-not [string]::IsNullOrWhiteSpace($explained)) { [void]$explainedSet.Add($explained.Trim()) }
+    }
 
+    $explainedByKnownCase       = [System.Collections.Generic.List[string]]::new()
+    $unconfirmedCompressorLines = [System.Collections.Generic.List[string]]::new()
     $inert           = [System.Collections.Generic.List[string]]::new()
     $expected        = [System.Collections.Generic.List[string]]::new()
     $unexpected      = [System.Collections.Generic.List[string]]::new()
@@ -287,6 +310,16 @@ function Get-GeneXusPostBuildEventClassification {
     $legacyMatchCount = 0
 
     foreach ($line in $events) {
+        # Antes do registro: um hash antigo desta linha nao vale como evento registrado.
+        if (Test-GeneXusPostBuildCompressorFixLine -Line $line) {
+            if ($explainedSet.Contains($line.Trim())) {
+                [void]$explainedByKnownCase.Add($line)
+            } else {
+                [void]$unconfirmedCompressorLines.Add($line)
+            }
+            continue
+        }
+
         if (Test-GeneXusPostBuildEventInert -Line $line) {
             [void]$inert.Add($line)
             continue
@@ -324,6 +357,8 @@ function Get-GeneXusPostBuildEventClassification {
         unknownFallback   = @($unknownFallback)
         shouldDowngrade   = $shouldDowngrade
         legacyMatchCount  = $legacyMatchCount
+        explainedByKnownCase       = @($explainedByKnownCase)
+        unconfirmedCompressorLines = @($unconfirmedCompressorLines)
     }
 }
 
@@ -420,7 +455,8 @@ function Get-GeneXusPostBuildBaseVerdict {
     # (BuildAll) ou "specify e generate concluidos" (SpecifyGenerate), exatos, ou pendente SO por evento pos-build a
     # registrar: pendingCauses do diagnostico e exatamente ["postBuildEvent"] e o registryStatus e available (environment
     # ja registrado, evento novo ou mudado) ou noEntryForEnvironment (environment sem registro). Qualquer outra causa
-    # (stderr, alert, buildAllMarkerMissing, staticCompressor, postProcessingFailed) ou JSON sem pendingCauses nao serve.
+    # (stderr, alert, buildAllMarkerMissing, staticCompressor, staticCompressorUnconfirmed, errorSignalsUnavailable,
+    # postProcessingFailed) ou JSON sem pendingCauses nao serve.
     # A decisao e pelo campo estruturado, nunca pelo texto do summary (o SpecifyGenerate usa summary generico).
     # Falha no pos-processamento do wrapper (postProcessingFailed no topo do JSON ou em pendingCauses) nunca serve,
     # qualquer que seja o status: o wrapper mantem o status limpo nesse caso, mas os sinais podem estar incompletos.

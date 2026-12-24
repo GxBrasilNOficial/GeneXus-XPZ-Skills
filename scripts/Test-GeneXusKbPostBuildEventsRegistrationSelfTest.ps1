@@ -190,6 +190,26 @@ try {
     $hashesPe = Get-GeneXusRegisteredPostBuildEventHashesForEnvironment -MetadataPath $metadataPath -EnvironmentName 'NETPendingEvent'
     if (@($hashesPe).Count -ne 1) { throw "ASSERT_FAILED: build pendente so por evento (available) deveria registrar 1 hash; atual=$(@($hashesPe).Count)" }
 
+    # Linha por arquivo do contorno do compressor: omitida do registro, tambem quando o JSON e anterior as categorias
+    # proprias dela (New-BuildJson nao grava classificacao). So com essas linhas, BLOCK e nada gravado.
+    $fixLines = @('    arquivo-generico.js -> 1 chave(s)', 'outro-generico.js -> 8 chave(s)')
+    $jsonFix = Join-Path $tempRoot 'build-compressor.json'
+    New-BuildJson -EnvName 'NETCompressor' -Events (@($famX) + $fixLines) -Path $jsonFix
+    $regFix = (& $registerScript -BuildResultJsonPath $jsonFix -EnvironmentName 'NETCompressor' -MetadataPath $metadataPath -ConfirmRegistration -AsJson) -join "`n" | ConvertFrom-Json
+    if ([int]$regFix.registeredEventCount -ne 1 -or @($regFix.omittedCompressorLines).Count -ne 2) { throw "ASSERT_FAILED: registro deveria gravar 1 evento e omitir 2 linhas do contorno; obtido $($regFix.registeredEventCount)/$(@($regFix.omittedCompressorLines).Count)" }
+    $textFix = [System.IO.File]::ReadAllText($metadataPath)
+    if ($textFix -match 'arquivo-generico\.js -> ') { throw 'ASSERT_FAILED: linha do contorno nao deveria ir para o espelho' }
+    $jsonFixOnly = Join-Path $tempRoot 'build-compressor-only.json'
+    New-BuildJson -EnvName 'NETCompressor' -Events $fixLines -Path $jsonFixOnly
+    $fixRefusal = $null
+    try {
+        & $registerScript -BuildResultJsonPath $jsonFixOnly -EnvironmentName 'NETCompressor' -MetadataPath $metadataPath -ConfirmRegistration -AsJson | Out-Null
+    } catch {
+        $fixRefusal = $_.Exception.Message
+    }
+    if ($null -eq $fixRefusal -or $fixRefusal -notmatch 'BLOCK: nenhum evento pos-build executavel' -or $fixRefusal -notmatch 'omitidas: 2') { throw "ASSERT_FAILED: JSON so com linhas do contorno deveria dar BLOCK citando 2 omitidas; obtido='$fixRefusal'" }
+    if ([System.IO.File]::ReadAllText($metadataPath) -ne $textFix) { throw 'ASSERT_FAILED: BLOCK por so haver linhas do contorno nao deveria alterar o metadata' }
+
     # Base do registro: o Register recusa build nao apto (BLOCK) e nao grava nada.
     $textBeforeRefusal = [System.IO.File]::ReadAllText($metadataPath)
     $nonBaseCases = @(

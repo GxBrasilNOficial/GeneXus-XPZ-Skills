@@ -124,11 +124,17 @@ $envName = $envName.Trim()
 # Um evento por hash (forma de familia quando houver): a primeira linha crua de cada hash fica no espelho.
 $rawEvents = New-Object System.Collections.Generic.List[string]
 $hashes = New-Object System.Collections.Generic.List[string]
+# Linhas por arquivo do contorno do compressor: nao sao evento a registrar (o conjunto varia entre builds).
+$omittedCompressorLines = New-Object System.Collections.Generic.List[string]
 $seenHash = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($line in $observed) {
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     if (Test-GeneXusPostBuildEventInert -Line $line) { continue }
     $trimmed = $line.Trim()
+    if (Test-GeneXusPostBuildCompressorFixLine -Line $trimmed) {
+        $omittedCompressorLines.Add($trimmed) | Out-Null
+        continue
+    }
     $eventHash = Get-GeneXusPostBuildEventFamilyHash -Line $trimmed
     if ($seenHash.Add($eventHash)) {
         $rawEvents.Add($trimmed) | Out-Null
@@ -137,7 +143,7 @@ foreach ($line in $observed) {
 }
 
 if ($rawEvents.Count -eq 0) {
-    throw "BLOCK: nenhum evento pos-build executavel observado no JSON para o environment '$envName' (so inertes/REM ou lista vazia). Nada a registrar."
+    throw "BLOCK: nenhum evento pos-build executavel observado no JSON para o environment '$envName' (so inertes/REM, linhas do contorno do compressor ou lista vazia; linhas do contorno omitidas: $($omittedCompressorLines.Count)). Nada a registrar."
 }
 
 # Hashes que estavam registrados para este environment e deixam de existir com o novo conjunto.
@@ -158,6 +164,9 @@ for ($i = 0; $i -lt $rawEvents.Count; $i++) {
     $presentation += ("  [{0}] {1}`n" -f ($i + 1), $rawEvents[$i])
 }
 $presentation += ("`nFingerprints distintos: {0}. Fingerprints anteriores removidos: {1}.`n" -f $hashes.Count, $removedHashCount)
+if ($omittedCompressorLines.Count -gt 0) {
+    $presentation += ("Linhas do contorno do compressor omitidas (nao sao evento a registrar): {0}.`n" -f $omittedCompressorLines.Count)
+}
 $presentation += "`nApos registrar, estes eventos deixam de rebaixar o status do build neste environment."
 
 $confirmed = $false
@@ -302,10 +311,11 @@ $result = [ordered]@{
     registeredEvents      = @($rawEvents)
     registeredHashes      = @($hashes)
     removedHashCount      = $removedHashCount
+    omittedCompressorLines = @($omittedCompressorLines)
 }
 
 if ($AsJson) {
     $result | ConvertTo-Json -Depth 6
 } else {
-    Write-Output ("KB_POST_BUILD_EVENTS_REGISTERED_OK: env=$envName events=$($rawEvents.Count) removed=$removedHashCount metadata=$MetadataPath")
+    Write-Output ("KB_POST_BUILD_EVENTS_REGISTERED_OK: env=$envName events=$($rawEvents.Count) removed=$removedHashCount omittedCompressorLines=$($omittedCompressorLines.Count) metadata=$MetadataPath")
 }

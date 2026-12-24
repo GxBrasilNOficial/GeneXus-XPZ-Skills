@@ -224,12 +224,16 @@ function Resolve-GeneXusMsBuildCategoryBExitCode {
 # Qualquer outra situacao mantem exit 48. Quem dispensa e somente este wrapper, nunca o agente.
 $script:StaticCompressorClassifierErrorRegex = '(?i)error\s*:'
 $script:StaticCompressorBroadErrorRegex = '(?i)error|erro|failed|failure|falha|falhou|exception|unhandled|is denied|access denied|permission denied|cannot access|cannot (write|copy|read|open|load)|could not (copy|write|read|open|access|find|load)|unable to|negado|inacess[íi]vel|n[ãa]o foi poss[íi]vel|n.{1,3}o foi poss.{1,3}vel|n.{1,3}o [ê] poss.{1,3}vel|unexpected token|unterminated|\bmissing\b|\binvalid\b|\binv.{1,2}lido\b|\bfatal\b|\babort\b|\bat System\.|\bat Microsoft\.|\bat Artech\.|\bat GeneXus\.'
+# Aviso do MSBuild/GeneXus com codigo (ex.: `...(40,5): warning : spc0053: ...`): o texto cita nomes da KB, que podem
+# conter palavras da expressao ampla (ex.: um valor de dominio terminado em "Denegado"). Nao e linha de erro.
+$script:StaticCompressorCodedWarningRegex = '^\s*\S.*\(\d+,\d+\)\s*:\s*warning\s*:\s*[A-Za-z]+\d+\s*:'
 $script:StaticCompressorSyntaxErrorRegex = '^\s*(?<file>[^\\/\s()]+\.js)\((?<line>\d+)\): Syntax error : \}\s*(?<tail>\[[^\]\r\n]*\])?\s*$'
 $script:StaticCompressorFileMessageRegex = '^\s*(?:.*[\\/])?(?<file>[^\\/\s()]+\.(?:js|css))(?:\(\d+\))?: '
 $script:StaticCompressorFixRootRegex = '^\s*Fix-GxNegativeDomainKeys: raiz = (?<raiz>.+?)\s*$'
 # Acoplado a GeneXusMsBuildPostBuildEventsSupport.ps1 (familias A/B de eventos pos-build): quem mudar
 # o formato de [APLICADO] ou de Verify-GxJs confere os dois arquivos. Falha segura nos dois lados.
 $script:StaticCompressorAppliedRegex = '^\s*\[APLICADO\] \.js varridos=(?<varridos>\d+) \| arquivos com chave negativa em gx\.domain=(?<arquivos>\d+) \| chaves corrigidas=(?<chaves>\d+)\s*$'
+# Duplicada em GeneXusMsBuildPostBuildEventsSupport.ps1 (PostBuildCompressorFixLineRegex); o self-test confere a paridade.
 $script:StaticCompressorPerFileRegex = '^\s*(?<file>[^\s\\/]+\.js) -> (?<chaves>\d+) chave\(s\)\s*$'
 $script:StaticCompressorVerifyRootRegex = '^\s*Verify-GxJs: raiz\s*=\s*(?<raiz>.+?)\s+\(via argumento\)\s*$'
 $script:StaticCompressorVerifyRegex = '^\s*Verify-GxJs: verificados (?<verificados>\d+) \.js .*\| invalidos: (?<invalidos>\d+)\b'
@@ -371,8 +375,9 @@ function Test-GeneXusStaticCompressorKnownCase {
     $stdout = @($StdOutLines | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
     $stderr = @($StdErrLines | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
 
-    # C1: so linhas de erro de sintaxe do compressor (uma por chave negativa). Qualquer outra linha que o
-    # classificador conta, ou que traga erro, falha ou exception, recusa, inclusive sob ruido GAM.
+    # C1: so linhas de erro de sintaxe do compressor (uma por chave negativa). Ruido GAM informado pelo wrapper e
+    # aviso com codigo seguem adiante; qualquer outra linha que o classificador conta, ou que traga erro, falha ou
+    # exception, recusa. A conferencia de ClassifierErrorCount abaixo recusa ruido ou aviso contado como erro.
     $syntaxHits = [System.Collections.Generic.List[object]]::new()
     $streams = @(@{ Name = 'stdout'; Lines = $stdout }, @{ Name = 'stderr'; Lines = $stderr })
     foreach ($stream in $streams) {
@@ -389,10 +394,13 @@ function Test-GeneXusStaticCompressorKnownCase {
                 [void]$syntaxHits.Add([pscustomobject]@{ Index = $i; Text = $line; FileName = $syntax.Groups['file'].Value; LineNumber = [int]$syntax.Groups['line'].Value })
                 continue
             }
+            if ($gamSet.Contains($line) -or $gamSet.Contains($line.Trim())) {
+                continue
+            }
             if ([regex]::IsMatch($line, $script:StaticCompressorClassifierErrorRegex)) {
                 return Get-GeneXusStaticCompressorCaseRefusal -Reason 'linha de erro contada pelo classificador, fora do caso conhecido.'
             }
-            if ($gamSet.Contains($line) -or $gamSet.Contains($line.Trim())) {
+            if ([regex]::IsMatch($line, $script:StaticCompressorCodedWarningRegex)) {
                 continue
             }
             if ([regex]::IsMatch($line, $script:StaticCompressorBroadErrorRegex)) {

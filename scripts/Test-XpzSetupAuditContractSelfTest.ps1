@@ -717,6 +717,44 @@ kb_environment_post_build_event_hashes: NETFrameworkSQLServer=$pbFamily1
   Assert-True ($rap.json.'pos-build/registro' -eq 'PENDENTE') "AP: PENDENTE esperado com evento novo num environment ja registrado; obtido $($rap.json.'pos-build/registro') / $($rap.json.'pos-build/registro.evidencia')"
   Assert-True ([string]$rap.json.'pos-build/registro.evidencia' -match 'sem registro=1') "AP: evidencia deve contar o evento novo (sem registro=1); obtido $($rap.json.'pos-build/registro.evidencia')"
 
+  # AQ-AT: linha por arquivo do contorno do compressor nao e evento a registrar; um build so com essas linhas
+  # continua sendo o mais recente do environment e nao devolve a avaliacao a um build antigo.
+  $pbFixLine = 'arquivo-generico.js -> 1 chave(s)'
+  $pbCompressorRun = {
+    param([object[]]$Builds, [string]$RegisteredLine)
+    $fx = New-SetupAuditFixture -GateText $pbGateText
+    if ($RegisteredLine) {
+      Add-Content -LiteralPath (Join-Path $fx.Root 'kb-source-metadata.md') -Value ("kb_environment_post_build_event_hashes: NETFrameworkSQLServer={0}" -f (Get-GeneXusPostBuildEventFamilyHash -Line $RegisteredLine)) -Encoding utf8
+    }
+    $index = 0
+    foreach ($events in $Builds) {
+      $index++
+      $dir = Join-Path $fx.Root ("Temp\build-c{0}" -f $index)
+      [void](New-Item -ItemType Directory -Path $dir -Force)
+      $doc = [ordered]@{
+        observedContext = [ordered]@{ ActiveEnvironment = 'NETFrameworkSQLServer' }
+        stdoutSignals   = [ordered]@{ postBuildEvents = @($events) }
+      }
+      $file = Join-Path $dir 'build.json'
+      [System.IO.File]::WriteAllText($file, ($doc | ConvertTo-Json -Depth 6), $utf8NoBom)
+      (Get-Item -LiteralPath $file).LastWriteTime = (Get-Date).AddMinutes(-60 + (10 * $index))
+    }
+    return (& $pbRun $fx)
+  }
+  # AQ: registro cobre o evento; a linha do contorno junto nao pede registro.
+  $raq = & $pbCompressorRun @(, @($pbLine2, $pbFixLine)) $pbLine1
+  Assert-True ($raq.json.'pos-build/registro' -eq 'OK') "AQ: OK esperado com linha do contorno e evento registrado; obtido $($raq.json.'pos-build/registro') / $($raq.json.'pos-build/registro.evidencia')"
+  Assert-True ([string]$raq.json.'pos-build/registro.evidencia' -match 'contorno do compressor desconsideradas=1') "AQ: evidencia deve contar a linha desconsiderada; obtido $($raq.json.'pos-build/registro.evidencia')"
+  # AR: evento estranho junto continua PENDENTE, contado sozinho.
+  $rar = & $pbCompressorRun @(, @($pbLine2, $pbFixLine, 'Powershell Write-Output evento-novo')) $pbLine1
+  Assert-True ($rar.json.'pos-build/registro' -eq 'PENDENTE' -and [string]$rar.json.'pos-build/registro.evidencia' -match 'sem registro=1') "AR: PENDENTE com sem registro=1 esperado; obtido $($rar.json.'pos-build/registro') / $($rar.json.'pos-build/registro.evidencia')"
+  # AS: environment sem registro e build so com linhas do contorno -> nada a registrar, sem pendencia.
+  $ras = & $pbCompressorRun @(, @($pbFixLine)) ''
+  Assert-True ($ras.json.'pos-build/registro' -eq 'SEM_EVIDENCIA' -and [string]$ras.json.'pos-build/registro.evidencia' -match 'nenhum evento a registrar') "AS: SEM_EVIDENCIA esperado; obtido $($ras.json.'pos-build/registro') / $($ras.json.'pos-build/registro.evidencia')"
+  # AT: build antigo com evento novo e build recente so com linhas do contorno -> vale o recente.
+  $rat = & $pbCompressorRun @(@('Powershell Write-Output evento-novo', $pbLine2), @($pbFixLine, 'outro-generico.js -> 2 chave(s)')) $pbLine1
+  Assert-True ($rat.json.'pos-build/registro' -eq 'SEM_EVIDENCIA' -and [string]$rat.json.'pos-build/registro.evidencia' -match 'build-c2' -and [string]$rat.json.'pos-build/registro.evidencia' -notmatch 'build-c1') "AT: deveria avaliar so o build recente; obtido $($rat.json.'pos-build/registro') / $($rat.json.'pos-build/registro.evidencia')"
+
   # SG: sucesso do SpecifyGenerate (status "specify e generate concluidos") tambem serve de base
   $pbSpecifyOk = 'specify e generate conclu' + [char]0x00ED + 'dos'
   $rsg = & $pbBase @{ ExitCode = 0; Status = $pbSpecifyOk; MsBuildExitCode = 0; RegistryState = $null; Unexpected = @() }

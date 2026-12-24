@@ -63,7 +63,9 @@ function New-StaticCompressorContextLines {
         [Parameter(Mandatory = $true)][string[]]$SyntaxFiles,
         [switch]$OmitApplied,
         [string[]]$ExtraStdoutLines = @(),
-        [string[]]$ExtraAfterSyntaxLines = @()
+        [string[]]$ExtraAfterSyntaxLines = @(),
+        # Abre e fecha o bloco de eventos pos-build como no log real: depois da compressao e antes do sucesso.
+        [switch]$PostBuildBlock
     )
 
     $lines = [System.Collections.Generic.List[string]]::new()
@@ -83,6 +85,7 @@ function New-StaticCompressorContextLines {
     }
 
     [void]$lines.Add((ConvertTo-CmdEchoLine -Line 'C:\exemplo\buildall.msbuild(40,5): warning : Some files could not be compressed.'))
+    if ($PostBuildBlock) { [void]$lines.Add((ConvertTo-CmdEchoLine -Line 'Executando eventos pos-construcao ...')) }
     [void]$lines.Add((ConvertTo-CmdEchoLine -Line 'PostBuild-Gx: app_offline.htm removido - site religado.'))
     [void]$lines.Add((ConvertTo-CmdEchoLine -Line ('Fix-GxNegativeDomainKeys: raiz = {0}' -f $WebDir)))
     if (-not $OmitApplied) {
@@ -100,6 +103,8 @@ function New-StaticCompressorContextLines {
     foreach ($extra in @($ExtraStdoutLines)) {
         [void]$lines.Add((ConvertTo-CmdEchoLine -Line $extra))
     }
+
+    if ($PostBuildBlock) { [void]$lines.Add((ConvertTo-CmdEchoLine -Line '========== fim dos eventos pos-construcao ==========')) }
 
     # Sucesso e __BUILDALL_DONE__ ficam a cargo de Invoke-BuildAllScenario (FakeExitCode 0).
     return @($lines)
@@ -144,7 +149,9 @@ function Invoke-BuildAllScenario {
         ),
         [int]$FakeExitCode = 0,
         # Parametros extras do wrapper (ex.: ParallelKbRoot), em hashtable para splat nomeado. Vazio preserva a chamada original.
-        [hashtable]$ExtraWrapperParams = @{}
+        [hashtable]$ExtraWrapperParams = @{},
+        # Pasta de scripts do wrapper exercitado; uma copia temporaria permite retirar um motor auxiliar.
+        [string]$ScriptsRoot = $PSScriptRoot
     )
 
     $fakeGeneXusDirectory = Join-Path $ScenarioRoot 'GeneXus'
@@ -183,7 +190,7 @@ function Invoke-BuildAllScenario {
         ($cmdLines -join "`r`n") + "`r`n",
         [System.Text.Encoding]::ASCII)
 
-    $wrapperPath = Join-Path $PSScriptRoot 'Invoke-GeneXusKbBuildAll.ps1'
+    $wrapperPath = Join-Path $ScriptsRoot 'Invoke-GeneXusKbBuildAll.ps1'
     $wrapperOutput = & $wrapperPath `
         -KbPath $fakeKbDirectory `
         -WorkingDirectory $workingDirectory `
@@ -516,6 +523,109 @@ try {
         Assert-True -Condition (-not ($pbCopyBytes.Length -ge 3 -and $pbCopyBytes[0] -eq 0xEF -and $pbCopyBytes[1] -eq 0xBB -and $pbCopyBytes[2] -eq 0xBF)) -Message ("{0}: a copia nao deveria ter BOM." -f $pbCopyCase.Name)
     }
     Assert-True -Condition ($null -eq $pbN1.Diagnostic.artifacts.PSObject.Properties['ParallelKbDiagnosticCopyPath']) -Message 'PB1 (sem -ParallelKbRoot) nao deveria citar nem gravar copia do diagnostico.'
+
+    function New-ScriptsRootWithoutSignals {
+        # Copia de scripts/ sem Read-MsBuildImportSignals.ps1: a leitura dos sinais de erro falha sem parametro de teste no motor.
+        $copyRoot = Join-Path $testRoot 'copia\scripts'
+        [System.IO.Directory]::CreateDirectory($copyRoot) | Out-Null
+        Get-ChildItem -LiteralPath $PSScriptRoot -File |
+            Where-Object { $_.Extension -in @('.ps1', '.psm1', '.json', '.py') -and $_.Name -notlike '*SelfTest.ps1' -and $_.Name -ne 'Read-MsBuildImportSignals.ps1' } |
+            Copy-Item -Destination $copyRoot
+        return $copyRoot
+    }
+
+    function Assert-RegisterRefuses {
+        param([string]$Name, [string]$ResultJson, [string]$ParallelRoot, [string]$Match)
+
+        $refusal = $null
+        try {
+            & (Join-Path $PSScriptRoot 'Register-GeneXusKbPostBuildEvents.ps1') -BuildResultJsonPath $ResultJson `
+                -EnvironmentName 'TestEnvironment' -KbParallelRoot $ParallelRoot -ConfirmRegistration -AsJson | Out-Null
+        }
+        catch { $refusal = $_.Exception.Message }
+        Assert-True -Condition ($null -ne $refusal -and $refusal -match 'BLOCK' -and $refusal -match $Match) -Message ("{0}: o registro deveria recusar com BLOCK citando {1}; obtido '{2}'." -f $Name, $Match, $refusal)
+    }
+
+    # --- Linha por arquivo do contorno do compressor dentro do bloco de eventos pos-build (SP1-SP5) ---
+    $spPending = 'operacao concluida, pendente de confirmacao funcional'
+    $spForeign = 'call c:\scripts\evento-estranho.bat'
+    $spRun = {
+        param([string]$Name, [hashtable]$LineParams = @{}, [bool]$Registered = $true)
+
+        $root = Join-Path $testRoot $Name
+        $kb = Join-Path $root 'Kb'
+        [System.IO.Directory]::CreateDirectory($kb) | Out-Null
+        $web = New-StaticCompressorWebDir -KbDirectory $kb -JsFileNames @('arquivo-generico.js', 'outro-generico.js')
+        # Registro de todas as linhas do contorno, menos as por arquivo, que nao sao evento a registrar.
+        $registeredLines = @(
+            'PostBuild-Gx: app_offline.htm removido - site religado.'
+            ('Fix-GxNegativeDomainKeys: raiz = {0}' -f $web)
+            $pbA1
+            ('Verify-GxJs: raiz         = {0}  (via argumento)' -f $web)
+            $pbB1
+        )
+        $parallel = Join-Path $root 'parallel'
+        [System.IO.Directory]::CreateDirectory($parallel) | Out-Null
+        $metadata = @(
+            '---'
+            'deployment_environment_name: TestEnvironment'
+            'deployment_hosting_kind: dotnet-core-self-host'
+            'kb_environment_count: 1'
+            'kb_environment_names: TestEnvironment'
+            "kb_environment_web_dirs: TestEnvironment=$web"
+        )
+        if ($Registered) {
+            $metadata += ('kb_environment_post_build_event_hashes: TestEnvironment={0}' -f (@($registeredLines | ForEach-Object { Get-GeneXusPostBuildEventFamilyHash -Line $_ }) -join ','))
+        }
+        $metadata += @('---', '')
+        [System.IO.File]::WriteAllText((Join-Path $parallel 'kb-source-metadata.md'), ($metadata -join "`n"), [System.Text.UTF8Encoding]::new($false))
+        $run = Invoke-BuildAllScenario -ScenarioRoot $root -StdErrLines @() -ExtraWrapperParams @{ ParallelKbRoot = $parallel } -ContextLines (
+            New-StaticCompressorContextLines -WebDir $web -SyntaxFiles @('arquivo-generico.js', 'outro-generico.js') -PostBuildBlock @LineParams)
+        $artifactDirectories.Add([string]$run.Diagnostic.artifacts.MsBuildFilePath)
+        return $run
+    }
+
+    # SP1: caso reconhecido, resto registrado -> causa unica staticCompressor, sem pedir registro.
+    $sp1 = & $spRun 'sp1-recognized'
+    $sp1Class = $sp1.Diagnostic.stdoutSignals.postBuildEventClassification
+    Assert-True -Condition ($sp1.Diagnostic.staticCompressorKnownCase.recognized -eq $true) -Message ("SP1 deveria reconhecer o caso; reason={0}" -f $sp1.Diagnostic.staticCompressorKnownCase.reason)
+    Assert-True -Condition ($sp1.ExitCode -eq 0 -and $sp1.Diagnostic.status -eq $spPending -and (@($sp1.Diagnostic.pendingCauses) -join ',') -eq 'staticCompressor') -Message ("SP1 deveria ficar pendente so por staticCompressor; exit {0}, causas '{1}'." -f $sp1.ExitCode, (@($sp1.Diagnostic.pendingCauses) -join ','))
+    Assert-True -Condition (@($sp1Class.explainedByKnownCase).Count -eq 2 -and @($sp1Class.unconfirmedCompressorLines).Count -eq 0 -and @($sp1Class.unexpected).Count -eq 0 -and $null -eq $sp1Class.nextStep) -Message ("SP1 deveria explicar as 2 linhas, sem inesperado nem nextStep; inesperados: {0}" -f (@($sp1Class.unexpected) -join ' / '))
+    Assert-True -Condition (@($sp1.Diagnostic.warnings | Where-Object { [string]$_ -match '-> 1 chave\(s\)' }).Count -eq 0) -Message 'SP1 nao deveria avisar sobre as linhas explicadas.'
+
+    # SP2: evento estranho junto do caso reconhecido continua rebaixando e pedindo a auditoria.
+    $sp2 = & $spRun 'sp2-foreign' @{ ExtraStdoutLines = @($spForeign) }
+    $sp2Class = $sp2.Diagnostic.stdoutSignals.postBuildEventClassification
+    Assert-True -Condition ($sp2.Diagnostic.staticCompressorKnownCase.recognized -eq $true -and ((@($sp2.Diagnostic.pendingCauses) | Sort-Object) -join ',') -eq 'postBuildEvent,staticCompressor') -Message ("SP2 deveria ter as causas staticCompressor e postBuildEvent; recebeu '{0}'." -f (@($sp2.Diagnostic.pendingCauses) -join ','))
+    Assert-True -Condition (@($sp2Class.unexpected).Count -eq 1 -and [string]$sp2Class.unexpected[0] -eq $spForeign -and [string]$sp2Class.nextStep -match 'auditoria de setup') -Message 'SP2 deveria apontar so o evento estranho e ter nextStep.'
+    Assert-True -Condition ([string]$sp2.Diagnostic.summary -match 'chave negativa' -and [string]$sp2.Diagnostic.summary -match 'evento pos-build nao registrado') -Message ("SP2 o summary deveria citar os dois motivos; recebeu '{0}'." -f $sp2.Diagnostic.summary)
+
+    # SP3: outro erro no build -> recusa e exit 48; os eventos continuam classificados.
+    $sp3 = & $spRun 'sp3-refused' @{ ExtraStdoutLines = @($spForeign); ExtraAfterSyntaxLines = @('C:\exemplo\Foo.csproj(10,5): error : falha real.') }
+    $sp3Class = $sp3.Diagnostic.stdoutSignals.postBuildEventClassification
+    Assert-True -Condition ($sp3.ExitCode -eq 48 -and $sp3.Diagnostic.msBuildCategoryBBlocked -eq $true -and [string]$sp3.Diagnostic.status -ne $spPending) -Message ("SP3 deveria manter exit 48 e Categoria B; recebeu {0}, '{1}'." -f $sp3.ExitCode, $sp3.Diagnostic.status)
+    Assert-True -Condition (@($sp3Class.unexpected).Count -eq 1 -and @($sp3Class.unconfirmedCompressorLines).Count -eq 2 -and @($sp3Class.explainedByKnownCase).Count -eq 0) -Message 'SP3 deveria classificar o evento estranho e deixar as 2 linhas do contorno nao confirmadas.'
+
+    # SP4: exit 0, sem erro contado (o reconhecedor nao roda), com linha do contorno -> pendente com causa propria, sem pedir registro.
+    $sp4 = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'sp4-unconfirmed') -StdErrLines @() -ExtraWrapperParams $pbWrapperParams -ContextLines (New-PostBuildContextLines -Events @($pbA2, '    arquivo-generico.js -> 1 chave(s)', $pbB2, $pbC2))
+    $artifactDirectories.Add([string]$sp4.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition ($sp4.ExitCode -eq 0 -and $sp4.Diagnostic.status -eq $spPending -and (@($sp4.Diagnostic.pendingCauses) -join ',') -eq 'staticCompressorUnconfirmed') -Message ("SP4 deveria ficar pendente so por staticCompressorUnconfirmed; recebeu '{0}', '{1}'." -f $sp4.Diagnostic.status, (@($sp4.Diagnostic.pendingCauses) -join ','))
+    Assert-True -Condition ($null -eq $sp4.Diagnostic.stdoutSignals.postBuildEventClassification.nextStep -and [string]$sp4.Diagnostic.summary -match 'contorno do compressor') -Message 'SP4 nao deveria ter nextStep e o summary deveria citar o contorno.'
+
+    # SP5: environment sem registro e linhas do contorno explicadas: pede registro pelos outros eventos, nunca por elas.
+    $sp5 = & $spRun 'sp5-no-entry' @{} $false
+    $sp5Class = $sp5.Diagnostic.stdoutSignals.postBuildEventClassification
+    Assert-True -Condition (@($sp5Class.explainedByKnownCase).Count -eq 2 -and @($sp5Class.unknownFallback | Where-Object { [string]$_ -match '-> \d+ chave\(s\)' }).Count -eq 0 -and [string]$sp5Class.nextStep -match 'sem registro') -Message 'SP5 deveria pedir registro so pelos demais eventos.'
+
+    # --- Falha na leitura dos sinais de erro: nunca vira "compilou limpo" nem base do registro (FS1-FS2) ---
+    $fsScripts = New-ScriptsRootWithoutSignals
+    $fs1 = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'fs1-clean') -StdErrLines @() -ScriptsRoot $fsScripts
+    $artifactDirectories.Add([string]$fs1.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition ($fs1.ExitCode -eq 0 -and $fs1.Diagnostic.status -eq $spPending -and (@($fs1.Diagnostic.pendingCauses) -join ',') -eq 'errorSignalsUnavailable') -Message ("FS1 build limpo sem leitura de sinais deveria ficar pendente; recebeu '{0}', '{1}'." -f $fs1.Diagnostic.status, (@($fs1.Diagnostic.pendingCauses) -join ','))
+    $fs2 = Invoke-BuildAllScenario -ScenarioRoot (Join-Path $testRoot 'fs2-event') -StdErrLines @() -ScriptsRoot $fsScripts -ExtraWrapperParams $pbWrapperParams -ContextLines (New-PostBuildContextLines -Events @($pbA2, $pbB3, $pbC2))
+    $artifactDirectories.Add([string]$fs2.Diagnostic.artifacts.MsBuildFilePath)
+    Assert-True -Condition (((@($fs2.Diagnostic.pendingCauses) | Sort-Object) -join ',') -eq 'errorSignalsUnavailable,postBuildEvent') -Message ("FS2 deveria acumular as duas causas; recebeu '{0}'." -f (@($fs2.Diagnostic.pendingCauses) -join ','))
+    Assert-RegisterRefuses -Name 'FS2' -ResultJson (Join-Path $testRoot 'fs2-event\result.json') -ParallelRoot $pbParallelRoot -Match 'errorSignalsUnavailable'
 
     # Raiz paralela invalida (inexistente, arquivo, sob Program Files (x86)): exit 46 com causeId,
     # antes do gate de metadado, sem criar a raiz.

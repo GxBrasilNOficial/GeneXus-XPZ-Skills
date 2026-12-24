@@ -557,7 +557,8 @@ function Resolve-BuildStatus {
         foreach ($alert in $foundAlerts) {
             Add-WarningMessage -Message ('Padrão de alerta em stdout/stderr impede classificação limpa: "{0}".' -f $alert)
         }
-        # Causas da pendencia, publicadas em pendingCauses (lista fechada: stderr, alert, postBuildEvent).
+        # Causas da pendencia, publicadas em pendingCauses (aqui: stderr, alert, postBuildEvent;
+        # staticCompressorUnconfirmed e errorSignalsUnavailable entram depois, por $extraPendingCauses).
         # O summary abaixo e generico; o veredito de base do registro pos-build le este campo.
         $pendingCauses = [System.Collections.Generic.List[string]]::new()
         if ($stderrNonEmpty) { $pendingCauses.Add('stderr') }
@@ -1344,6 +1345,10 @@ try {
     $postBuildEventLines = @()
     $pbClassification = $null
     $postBuildShouldDowngradeFlag = $false
+    # Causas fora do Resolve-BuildStatus (staticCompressorUnconfirmed, errorSignalsUnavailable): lista propria, somada em
+    # pendingCauses no diagnostico, para nao se perder quando $buildStatus e substituido.
+    $extraPendingCauses = [System.Collections.Generic.List[string]]::new()
+    $extraPendingTexts = @()
     $buildWarningLines = @()
     $specifyErrors = @()
     $knownStdOutNoiseSpecify = @()
@@ -1464,6 +1469,12 @@ try {
         if ($pbClassification.legacyMatchCount -gt 0) {
             Add-WarningMessage -Message ("Evento(s) pos-build aceitos pelo formato antigo do registro: {0}." -f $pbClassification.legacyMatchCount)
         }
+        if (@($pbClassification.unconfirmedCompressorLines).Count -gt 0) {
+            $pbUnconfirmedText = ("o contorno do compressor de estaticos corrigiu {0} arquivo(s), e so o BuildAll confere esse caso. Essas linhas nao sao evento a registrar; rode um BuildAll para confirmar." -f @($pbClassification.unconfirmedCompressorLines).Count)
+            $extraPendingCauses.Add('staticCompressorUnconfirmed')
+            $extraPendingTexts += $pbUnconfirmedText
+            Add-WarningMessage -Message $pbUnconfirmedText
+        }
     }
 
     $buildStatus = Resolve-BuildStatus `
@@ -1496,15 +1507,17 @@ try {
     }
 
     $signalsScript = Join-Path $PSScriptRoot 'Read-MsBuildImportSignals.ps1'
+    $signalsRead = $false
     if (Test-Path -LiteralPath $signalsScript -PathType Leaf) {
         try {
             $specifySignalsJson = (& $signalsScript -StdOutPath $stdOutPath -StdErrPath $stdErrPath -Stage 'specify-generate' -AsJson) | Out-String
             if (-not [string]::IsNullOrWhiteSpace($specifySignalsJson)) {
                 $specifySignals = $specifySignalsJson | ConvertFrom-Json
-                if ($null -ne $specifySignals.PSObject.Properties['errors']) {
+                if ($null -ne $specifySignals.PSObject.Properties['errors'] -and $null -ne $specifySignals.errors) {
                     $specifyErrors = @($specifySignals.errors)
                     # Ruido GAM ja filtrado do stdout nao pode voltar como erro de build (Categoria B).
                     $specifyErrors = @(Remove-GamPlatformsNoiseFromErrors -Errors $specifyErrors -NoiseLines $gamPostFilter.NoiseLines)
+                    $signalsRead = $true
                 }
                 if ($null -ne $specifySignals.PSObject.Properties['knownStdOutNoise']) {
                     $knownStdOutNoiseSpecify = @($specifySignals.knownStdOutNoise)
@@ -1513,6 +1526,27 @@ try {
         }
         catch {
             Add-WarningMessage -Message ('Falha ao classificar sinais specify-generate para Categoria B: {0}' -f $_.Exception.Message)
+        }
+    }
+
+    if (-not $signalsRead) {
+        # Sem essa leitura nao se sabe se o log tem erro: o build nao e limpo nem serve de base do registro
+        # pos-build. Nao vira Categoria B, porque nao ha erro provado.
+        $signalsUnavailableText = 'os sinais de erro do log nao foram lidos (Read-MsBuildImportSignals.ps1 ausente, com falha ou sem resultado). Confira o log bruto antes de concluir.'
+        $extraPendingCauses.Add('errorSignalsUnavailable')
+        $extraPendingTexts += $signalsUnavailableText
+        Add-WarningMessage -Message ('Categoria B nao avaliada: {0}' -f $signalsUnavailableText)
+    }
+
+    if ($extraPendingCauses.Count -gt 0 -and $buildStatus.ExitCode -eq 0) {
+        if ($buildStatus.Status -eq 'specify e generate concluídos') {
+            $buildStatus = [ordered]@{
+                Status   = 'operação concluída, pendente de confirmação funcional'
+                Summary  = ('SpecifyAll e GenerateOnly concluídos com exitCode 0, mas {0}' -f ($extraPendingTexts -join ' Alem disso, '))
+                ExitCode = 0
+            }
+        } elseif ($buildStatus.Status -eq 'operação concluída, pendente de confirmação funcional') {
+            $buildStatus.Summary = ('{0} Alem disso, {1}' -f $buildStatus.Summary, ($extraPendingTexts -join ' Alem disso, '))
         }
     }
 
@@ -1648,12 +1682,13 @@ try {
         }
     }
 
-    # pendingCauses: causas da pendencia vindas do Resolve-BuildStatus; com pos-processamento falho a lista
+    # pendingCauses: causas da pendencia vindas do Resolve-BuildStatus e de $extraPendingCauses; com pos-processamento falho a lista
     # pode estar incompleta e ganha 'postProcessingFailed' para o veredito de base nao confiar nela.
     $diagnosticPendingCauses = [System.Collections.Generic.List[string]]::new()
     if ($buildStatus.Contains('PendingCauses')) {
         foreach ($pendingCause in @($buildStatus['PendingCauses'])) { $diagnosticPendingCauses.Add([string]$pendingCause) }
     }
+    foreach ($pendingCause in $extraPendingCauses) { $diagnosticPendingCauses.Add($pendingCause) }
     if ($postProcessingFailed) { $diagnosticPendingCauses.Add('postProcessingFailed') }
 
     $diagnostic = [ordered]@{
