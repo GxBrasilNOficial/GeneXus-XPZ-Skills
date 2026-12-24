@@ -1323,6 +1323,17 @@ try {
                     $diagnosticDegradedReason = ('Leitura de GxImport.log degradada: {0}' -f $gxImportLogReadStatus)
                     Add-StrategyTrace -Message $diagnosticDegradedReason
                 }
+            } else {
+                $diagnosticDegraded = $true
+                $diagnosticDegradedReason = 'Read-MsBuildImportSignals.ps1 nao devolveu sinais; erros do log nao foram avaliados.'
+                Add-StrategyTrace -Message $diagnosticDegradedReason
+            }
+            # O leitor trata log ausente como vazio: sem um dos arquivos, "zero erros" nao prova nada.
+            if (-not ((Test-Path -LiteralPath $stdOutPath -PathType Leaf) -and (Test-Path -LiteralPath $stdErrPath -PathType Leaf))) {
+                $importSignals = $null
+                $diagnosticDegraded = $true
+                $diagnosticDegradedReason = 'Log do MSBuild ausente; os sinais de erro da importacao nao foram lidos.'
+                Add-StrategyTrace -Message $diagnosticDegradedReason
             }
         } else {
             $diagnosticDegraded = $true

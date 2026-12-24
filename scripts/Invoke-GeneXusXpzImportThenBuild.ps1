@@ -12,7 +12,7 @@ import está apto para build.
 
 Se a importação falhar, bloquear, produzir Categoria B ou não gerar JSON
 interpretavel, o build não e executado. A saida final e um JSON único com
-importJson, buildJson, roundtripStatus e buildSkippedReason.
+importJson, buildJson, roundtripStatus, importSignalsConfirmed e buildSkippedReason.
 #>
 
 param(
@@ -629,6 +629,7 @@ try {
     $buildProcess = $null
     $buildJsonRead = [ordered]@{ ok = $false; value = $null; error = 'build-not-run' }
     $roundtripStatus = 'import-blocked-or-failed'
+    $importSignalsConfirmed = Test-GeneXusImportSignalsConfirmed -ImportJson $importJsonRead.value
     $buildSkippedReason = $null
     # Causa do bloqueio do import, repetida no topo para quem le so o JSON do integrador.
     $importCauseId = $null
@@ -650,12 +651,15 @@ try {
         $buildProcess = Invoke-RoundtripChildScript -ScriptPath $buildScriptPath -ScriptArguments $buildArguments -StdOutPath $buildStdOutPath -StdErrPath $buildStdErrPath
         $buildJsonRead = Read-JsonFileSafe -PathValue $buildLogPath
         $exitCode = [int]$buildProcess.exitCode
-        $roundtripStatus = Get-GeneXusRoundtripStatus -ExitCode $exitCode -BuildJsonOk $buildJsonRead.ok -BuildJson $buildJsonRead.value
+        $roundtripStatus = Get-GeneXusRoundtripStatus -ExitCode $exitCode -BuildJsonOk $buildJsonRead.ok -BuildJson $buildJsonRead.value -ImportSignalsConfirmed $importSignalsConfirmed
+        if (-not $importSignalsConfirmed) {
+            Add-WarningMessage -Message 'Os sinais de erro da importação não foram lidos ou o pós-processamento dela falhou; conferir importJson e o log bruto do import antes de tratar a rodada como validada.'
+        }
     }
 
     $summary = switch ($roundtripStatus) {
         'roundtrip-ok' { 'Importação real concluída e BuildAll pós-import concluído com build limpo.' }
-        'roundtrip-pendente-confirmacao' { 'Importação real concluída com exit 0, mas sem confirmação de build limpo (status do BuildAll diferente de compilou limpo, ou postProcessingFailed/msBuildCategoryBBlocked verdadeiros, ou diagnóstico ilegível). Não tratar como validado; conferir o diagnóstico do BuildAll.' }
+        'roundtrip-pendente-confirmacao' { 'Importação real concluída com exit 0, mas sem confirmação completa: sinais de erro da importação não lidos (importSignalsConfirmed=false), ou BuildAll sem build limpo comprovado (status diferente de compilou limpo, postProcessingFailed/msBuildCategoryBBlocked verdadeiros ou diagnóstico ilegível). Não tratar como validado; conferir importSignalsConfirmed, importJson e buildJson.' }
         'build-failed-or-blocked' { 'Importação real apta, mas BuildAll pós-import falhou ou bloqueou.' }
         default { 'BuildAll pós-import não foi executado porque a importação não ficou apta para build.' }
     }
@@ -712,6 +716,7 @@ try {
             }
         }
         importReadyForBuild = $importReadiness
+        importSignalsConfirmed = $importSignalsConfirmed
         buildSkippedReason = $buildSkippedReason
         importJson = $importJsonRead.value
         buildJson = $buildJsonRead.value

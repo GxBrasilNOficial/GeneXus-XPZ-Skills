@@ -561,6 +561,59 @@ try {
         Assert-True ($badRun.ExitCode -eq 46 -and $badRun.Diagnostic.causeId -eq 'import-real-sem-watcher' -and -not $badRun.Diagnostic.watcherContext.watcherLaunched) ("MonitorLogPath '$badMonitor' deveria dar 46/import-real-sem-watcher sem abrir watcher; recebeu {0}/{1}" -f $badRun.ExitCode, $badRun.Diagnostic.summary)
     }
 
+    # Integrador real com importador real (MSBuild falso) e BuildAll dublado: so vira roundtrip-ok quando o
+    # build sai limpo e os sinais de erro do import foram lidos. Roda numa copia temporaria de scripts/.
+    $rtScripts = Join-Path $testRoot 'roundtrip-scripts'
+    [System.IO.Directory]::CreateDirectory($rtScripts) | Out-Null
+    Get-ChildItem -LiteralPath $PSScriptRoot -File |
+        Where-Object { $_.Extension -in @('.ps1', '.psm1', '.json', '.py') -and $_.Name -notlike '*SelfTest*' } |
+        Copy-Item -Destination $rtScripts
+    $rtBuildStub = @'
+param([string]$LogPath, [Parameter(ValueFromRemainingArguments)]$Rest)
+[System.IO.File]::WriteAllText($LogPath, '{"status":"__STATUS__","exitCode":0,"postProcessingFailed":false,"msBuildCategoryBBlocked":false}')
+exit 0
+'@
+    $rtReaderPath = Join-Path $rtScripts 'Read-MsBuildImportSignals.ps1'
+    $rtReaderText = [System.IO.File]::ReadAllText($rtReaderPath)
+    # Le de verdade e depois apaga o stdout do MSBuild: o importador precisa notar o log ausente.
+    $rtMissingLogReader = @'
+$original = Join-Path $PSScriptRoot 'reader-original.ps1'
+$named = @{}
+for ($i = 0; $i -lt $args.Count; $i++) {
+    $name = ([string]$args[$i]).TrimStart('-').TrimEnd(':')
+    if ($i + 1 -lt $args.Count -and -not ($args[$i + 1] -is [string] -and [string]$args[$i + 1] -like '-*')) { $named[$name] = $args[$i + 1]; $i++ } else { $named[$name] = $true }
+}
+& $original @named
+Remove-Item -LiteralPath $named['StdOutPath'] -Force
+'@
+    foreach ($rtCase in @(
+            @{ Name = 'lidos'; Reader = $rtReaderText; Confirmed = $true; Expected = 'roundtrip-ok'; Reason = '' },
+            @{ Name = 'leitor-ausente'; Reader = $null; Confirmed = $false; Expected = 'roundtrip-pendente-confirmacao'; Reason = 'nao encontrado' },
+            @{ Name = 'leitor-falha'; Reader = "throw 'falha simulada'"; Confirmed = $false; Expected = 'roundtrip-pendente-confirmacao'; Reason = 'falha simulada' },
+            @{ Name = 'leitor-vazio'; Reader = 'return'; Confirmed = $false; Expected = 'roundtrip-pendente-confirmacao'; Reason = 'nao devolveu sinais' },
+            @{ Name = 'log-ausente'; Reader = $rtMissingLogReader; Confirmed = $false; Expected = 'roundtrip-pendente-confirmacao'; Reason = 'Log do MSBuild ausente' },
+            @{ Name = 'build-pendente'; Reader = $rtReaderText; Confirmed = $true; Expected = 'roundtrip-pendente-confirmacao'; Reason = ''; Status = 'operacao concluida, pendente de confirmacao funcional' })) {
+        $rtStatus = if ($rtCase.ContainsKey('Status')) { $rtCase.Status } else { 'compilou limpo' }
+        [System.IO.File]::WriteAllText((Join-Path $rtScripts 'Invoke-GeneXusKbBuildAll.ps1'), $rtBuildStub.Replace('__STATUS__', $rtStatus), [System.Text.UTF8Encoding]::new($false))
+        # Reaproveita a montagem do cenario (GeneXusDir, KB, pacote e MSBuild falsos).
+        $rtRoot = Join-Path $testRoot ('roundtrip-' + $rtCase.Name)
+        [void](Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot $rtRoot -StdOutCmdLines $decisiveLines)
+        if ($null -eq $rtCase.Reader) { Remove-Item -LiteralPath $rtReaderPath -Force }
+        else { [System.IO.File]::WriteAllText($rtReaderPath, $rtCase.Reader, [System.Text.UTF8Encoding]::new($false)) }
+        [System.IO.File]::WriteAllText((Join-Path $rtScripts 'reader-original.ps1'), $rtReaderText, [System.Text.UTF8Encoding]::new($false))
+        $rtOut = & $script:PwshPath -NoProfile -File (Join-Path $rtScripts 'Invoke-GeneXusXpzImportThenBuild.ps1') `
+            -KbPath (Join-Path $rtRoot 'Kb') -InputPath (Join-Path $rtRoot 'work\pkg.xpz') `
+            -WorkingDirectory (Join-Path $rtRoot 'work') -LogPath (Join-Path $rtRoot 'roundtrip.json') `
+            -GeneXusDir (Join-Path $rtRoot 'GeneXus') -MsBuildPath (Join-Path $rtRoot 'fake-msbuild.cmd') `
+            -AllowWithoutWatcher -WithoutWatcherReason 'self-test com MSBuild falso'
+        $rtExit = $LASTEXITCODE
+        $rtDiag = ((@($rtOut) -join [Environment]::NewLine) | ConvertFrom-Json -Depth 30)
+        Assert-True ($rtExit -eq 0 -and $rtDiag.roundtripStatus -eq $rtCase.Expected -and $rtDiag.importSignalsConfirmed -eq $rtCase.Confirmed) ("roundtrip '{0}': esperado {1}/{2}; recebeu exit {3}, {4}/{5}" -f $rtCase.Name, $rtCase.Expected, $rtCase.Confirmed, $rtExit, $rtDiag.roundtripStatus, $rtDiag.importSignalsConfirmed)
+        Assert-True ($rtDiag.importJson.exitCode -eq 0 -and $rtDiag.importReadyForBuild.ready -eq $true) ("roundtrip '{0}': o import deveria seguir apto para build." -f $rtCase.Name)
+        Assert-True ($rtDiag.importJson.diagnosticDegraded -eq (-not $rtCase.Confirmed) -and [string]$rtDiag.importJson.diagnosticDegradedReason -like ('*' + $rtCase.Reason + '*')) ("roundtrip '{0}': diagnosticDegraded inesperado: {1}" -f $rtCase.Name, $rtDiag.importJson.diagnosticDegradedReason)
+        Assert-True ((@($rtDiag.warnings | Where-Object { [string]$_ -match 'sinais de erro da importa' }).Count -eq 1) -eq (-not $rtCase.Confirmed)) ("roundtrip '{0}': aviso sobre sinais do import inesperado." -f $rtCase.Name)
+    }
+
     # Teste 7: a funcao real Invoke-RoundtripChildScript nao deve esperar processo neto vivo.
     # A funcao e extraida do integrador por AST; a prova e o neto ainda vivo apos o retorno.
     $integratorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Invoke-GeneXusXpzImportThenBuild.ps1'), [ref]$null, [ref]$null)

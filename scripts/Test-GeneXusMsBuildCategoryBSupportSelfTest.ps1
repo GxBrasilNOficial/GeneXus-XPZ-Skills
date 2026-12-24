@@ -438,11 +438,32 @@ $roundtripCases = @(
     @{ Name = 'exit do BuildAll 48'; Exit = 48; Ok = $true; Json = [pscustomobject]@{ status = 'compilou limpo' }; Expected = 'build-failed-or-blocked' }
 )
 foreach ($case in $roundtripCases) {
-    $got = Get-GeneXusRoundtripStatus -ExitCode $case.Exit -BuildJsonOk $case.Ok -BuildJson $case.Json
+    $got = Get-GeneXusRoundtripStatus -ExitCode $case.Exit -BuildJsonOk $case.Ok -BuildJson $case.Json -ImportSignalsConfirmed $true
     if ($got -ne $case.Expected) {
         throw "ASSERT_FAILED: roundtrip '$($case.Name)' esperado $($case.Expected), obtido $got"
     }
 }
+
+# Sinais do import nao lidos: BuildAll limpo nao vira roundtrip-ok; exit diferente de 0 continua mandando.
+$cleanBuildJson = [pscustomobject]@{ status = 'compilou limpo' }
+$got = Get-GeneXusRoundtripStatus -ExitCode 0 -BuildJsonOk $true -BuildJson $cleanBuildJson -ImportSignalsConfirmed $false
+if ($got -ne 'roundtrip-pendente-confirmacao') { throw "ASSERT_FAILED: import sem sinais lidos deveria ficar pendente, obtido $got" }
+$got = Get-GeneXusRoundtripStatus -ExitCode 48 -BuildJsonOk $true -BuildJson $cleanBuildJson -ImportSignalsConfirmed $false
+if ($got -ne 'build-failed-or-blocked') { throw "ASSERT_FAILED: exit 48 com import sem sinais deveria falhar, obtido $got" }
+
+$importSignalCases = @(
+    @{ Name = 'sinais lidos, zero erros'; Json = '{"postProcessingFailed":false,"stdoutSignals":{"compactSignals":{"errors":[]}}}'; Expected = $true },
+    @{ Name = 'GxImport.log bloqueado, sinais lidos'; Json = '{"postProcessingFailed":false,"diagnosticDegraded":true,"gxImportLogReadStatus":"locked","stdoutSignals":{"compactSignals":{"errors":[]}}}'; Expected = $true },
+    @{ Name = 'sinais nulos'; Json = '{"postProcessingFailed":false,"diagnosticDegraded":true,"stdoutSignals":{"compactSignals":null}}'; Expected = $false },
+    @{ Name = 'sinais sem errors'; Json = '{"postProcessingFailed":false,"stdoutSignals":{"compactSignals":{}}}'; Expected = $false },
+    @{ Name = 'pos-processamento falhou'; Json = '{"postProcessingFailed":true,"stdoutSignals":{"compactSignals":{"errors":[]}}}'; Expected = $false },
+    @{ Name = 'fallback minimo sem stdoutSignals'; Json = '{"status":"sucesso operacional","exitCode":0}'; Expected = $false }
+)
+foreach ($case in $importSignalCases) {
+    $got = Test-GeneXusImportSignalsConfirmed -ImportJson ($case.Json | ConvertFrom-Json)
+    if ($got -ne $case.Expected) { throw "ASSERT_FAILED: sinais do import '$($case.Name)' esperado $($case.Expected), obtido $got" }
+}
+if (Test-GeneXusImportSignalsConfirmed -ImportJson $null) { throw 'ASSERT_FAILED: import sem JSON nao pode ter sinais confirmados' }
 
 # T1-a / T1-b: CssProperties conhecido (com Trim/indentacao) vs outro "foi negado."
 $cssTrimmed = "O acesso ao caminho 'C:\Program Files (x86)\GeneXus\GeneXus18\CssProperties.json' foi negado."

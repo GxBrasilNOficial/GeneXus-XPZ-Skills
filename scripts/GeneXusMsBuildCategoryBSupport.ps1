@@ -600,15 +600,33 @@ function Test-GeneXusStaticCompressorKnownCase {
     return Get-GeneXusStaticCompressorCaseResult -Recognized $true -Reason $null -WebDir $webDir -Files $files.ToArray() -ChavesCorrigidas $chaves -AppliedLine $stdout[$appliedIndex] -VerifyLine $stdout[$verifyIndex] -NodeVersion $nodeVersion
 }
 
+# Diz se o diagnostico do import prova que os sinais de erro do log foram lidos. Sem essa leitura,
+# importErrors vazio nao prova importacao limpa. GxImport.log bloqueado nao conta: os sinais do
+# stdout/stderr continuam lidos.
+function Test-GeneXusImportSignalsConfirmed {
+    param([AllowNull()]$ImportJson)
+
+    if ($null -eq $ImportJson) { return $false }
+    $postProp = $ImportJson.PSObject.Properties['postProcessingFailed']
+    if ($null -ne $postProp -and $postProp.Value -eq $true) { return $false }
+    $stdoutProp = $ImportJson.PSObject.Properties['stdoutSignals']
+    if ($null -eq $stdoutProp -or $null -eq $stdoutProp.Value) { return $false }
+    $compactProp = $stdoutProp.Value.PSObject.Properties['compactSignals']
+    if ($null -eq $compactProp -or $null -eq $compactProp.Value) { return $false }
+    $errorsProp = $compactProp.Value.PSObject.Properties['errors']
+    return ($null -ne $errorsProp -and $null -ne $errorsProp.Value)
+}
+
 # Regra de roundtrip da rota integrada (Invoke-GeneXusXpzImportThenBuild.ps1). So um BuildAll
-# "compilou limpo" sem categoria B e sem falha de pos-processamento vira roundtrip-ok; qualquer
-# outro resultado com exit 0 fica como roundtrip-pendente-confirmacao. Exit diferente de 0 e
-# build-failed-or-blocked.
+# "compilou limpo" sem categoria B e sem falha de pos-processamento, depois de um import com sinais
+# de erro lidos, vira roundtrip-ok; qualquer outro resultado com exit 0 fica como
+# roundtrip-pendente-confirmacao. Exit diferente de 0 e build-failed-or-blocked.
 function Get-GeneXusRoundtripStatus {
     param(
         [Parameter(Mandatory)][int]$ExitCode,
         [bool]$BuildJsonOk,
-        [AllowNull()]$BuildJson
+        [AllowNull()]$BuildJson,
+        [Parameter(Mandatory)][bool]$ImportSignalsConfirmed
     )
 
     if ($ExitCode -ne 0) {
@@ -625,7 +643,7 @@ function Get-GeneXusRoundtripStatus {
         $postProp = $BuildJson.PSObject.Properties['postProcessingFailed']
         if ($null -ne $postProp) { $postFailed = ($postProp.Value -eq $true) }
     }
-    if ($status -eq 'compilou limpo' -and -not $categoryB -and -not $postFailed) {
+    if ($ImportSignalsConfirmed -and $status -eq 'compilou limpo' -and -not $categoryB -and -not $postFailed) {
         return 'roundtrip-ok'
     }
     return 'roundtrip-pendente-confirmacao'
