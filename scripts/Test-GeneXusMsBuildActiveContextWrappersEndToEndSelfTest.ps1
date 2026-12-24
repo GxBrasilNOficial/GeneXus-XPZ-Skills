@@ -50,6 +50,7 @@ function Invoke-WrapperScenario {
         # o wrapper le a assembly por LoadFrom e, no mesmo processo, a identidade ja
         # carregada pelos cenarios anteriores prevaleceria.
         [string]$TasksDllPath,
+        [string]$ScriptsRoot = $PSScriptRoot,
         [switch]$InChildProcess,
         [hashtable]$ExtraArgs,
         [switch]$SkipDefaultImportWatcherEscape
@@ -89,12 +90,12 @@ function Invoke-WrapperScenario {
     }
     switch ($Wrapper) {
         'Export' {
-            $wrapperPath = Join-Path $PSScriptRoot 'Invoke-GeneXusXpzExport.ps1'
+            $wrapperPath = Join-Path $ScriptsRoot 'Invoke-GeneXusXpzExport.ps1'
             $wrapperArgs.XpzPath = $xpzPath
             $wrapperArgs.ExportAll = 'true'
         }
         'Import' {
-            $wrapperPath = Join-Path $PSScriptRoot 'Invoke-GeneXusXpzImport.ps1'
+            $wrapperPath = Join-Path $ScriptsRoot 'Invoke-GeneXusXpzImport.ps1'
             $wrapperArgs.InputPath = $xpzPath
             if (-not $SkipDefaultImportWatcherEscape.IsPresent) {
                 $wrapperArgs.AllowWithoutWatcher = $true
@@ -102,7 +103,7 @@ function Invoke-WrapperScenario {
             }
         }
         'Preview' {
-            $wrapperPath = Join-Path $PSScriptRoot 'Test-GeneXusXpzImportPreview.ps1'
+            $wrapperPath = Join-Path $ScriptsRoot 'Test-GeneXusXpzImportPreview.ps1'
             $wrapperArgs.InputPath = $xpzPath
         }
     }
@@ -612,6 +613,22 @@ Remove-Item -LiteralPath $named['StdOutPath'] -Force
         Assert-True ($rtDiag.importJson.exitCode -eq 0 -and $rtDiag.importReadyForBuild.ready -eq $true) ("roundtrip '{0}': o import deveria seguir apto para build." -f $rtCase.Name)
         Assert-True ($rtDiag.importJson.diagnosticDegraded -eq (-not $rtCase.Confirmed) -and [string]$rtDiag.importJson.diagnosticDegradedReason -like ('*' + $rtCase.Reason + '*')) ("roundtrip '{0}': diagnosticDegraded inesperado: {1}" -f $rtCase.Name, $rtDiag.importJson.diagnosticDegradedReason)
         Assert-True ((@($rtDiag.warnings | Where-Object { [string]$_ -match 'sinais de erro da importa' }).Count -eq 1) -eq (-not $rtCase.Confirmed)) ("roundtrip '{0}': aviso sobre sinais do import inesperado." -f $rtCase.Name)
+    }
+
+    # Preview e Export: sinais nao lidos degradam o diagnostico, sem mudar exit nem status.
+    [System.IO.File]::WriteAllText((Join-Path $rtScripts 'reader-original.ps1'), $rtReaderText, [System.Text.UTF8Encoding]::new($false))
+    foreach ($signalCase in @(
+            @{ Name = 'vazio'; Reader = 'return'; Reason = 'nao devolveu sinais' },
+            @{ Name = 'log-ausente'; Reader = $rtMissingLogReader; Reason = 'Log do MSBuild ausente' })) {
+        [System.IO.File]::WriteAllText($rtReaderPath, $signalCase.Reader, [System.Text.UTF8Encoding]::new($false))
+        foreach ($signalWrapper in @(
+                @{ Name = 'Preview'; Flag = 'diagnosticDegraded'; Status = 'preview apenas' },
+                @{ Name = 'Export'; Flag = 'exportSignalsDegraded'; Status = 'sucesso operacional' })) {
+            $signalRun = Invoke-WrapperScenario -Wrapper $signalWrapper.Name -ScriptsRoot $rtScripts -ScenarioRoot (Join-Path $testRoot ('sinais-{0}-{1}' -f $signalCase.Name, $signalWrapper.Name)) -StdOutCmdLines $decisiveLines
+            $signalReason = [string]$signalRun.Diagnostic.($signalWrapper.Flag + 'Reason')
+            Assert-True ($signalRun.ExitCode -eq 0 -and $signalRun.Diagnostic.status -eq $signalWrapper.Status) ("[{0}] sinais '{1}': exit/status nao deveriam mudar; recebeu {2}/{3}" -f $signalWrapper.Name, $signalCase.Name, $signalRun.ExitCode, $signalRun.Diagnostic.status)
+            Assert-True ($signalRun.Diagnostic.($signalWrapper.Flag) -eq $true -and $signalReason -like ('*' + $signalCase.Reason + '*')) ("[{0}] sinais '{1}': {2} deveria ser verdadeiro com o motivo; recebeu '{3}'" -f $signalWrapper.Name, $signalCase.Name, $signalWrapper.Flag, $signalReason)
+        }
     }
 
     # Teste 7: a funcao real Invoke-RoundtripChildScript nao deve esperar processo neto vivo.

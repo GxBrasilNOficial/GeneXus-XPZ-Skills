@@ -1239,6 +1239,17 @@ try {
                 if (($gxWarningLines.Count -eq 0) -and ($null -ne $exportSignals.PSObject.Properties['gxWarnings'])) {
                     $gxWarningLines = @($exportSignals.gxWarnings)
                 }
+            } else {
+                $exportSignalsDegraded = $true
+                $exportSignalsDegradedReason = 'Read-MsBuildImportSignals.ps1 nao devolveu sinais; erros do log nao foram avaliados.'
+                Add-StrategyTrace -Message $exportSignalsDegradedReason
+            }
+            # O leitor trata log ausente como vazio: sem um dos arquivos, "zero erros" nao prova nada.
+            if (-not ((Test-Path -LiteralPath $stdOutPath -PathType Leaf) -and (Test-Path -LiteralPath $stdErrPath -PathType Leaf))) {
+                $exportSignals = $null
+                $exportSignalsDegraded = $true
+                $exportSignalsDegradedReason = 'Log do MSBuild ausente; os sinais de erro do export nao foram lidos.'
+                Add-StrategyTrace -Message $exportSignalsDegradedReason
             }
         } else {
             $exportSignalsDegraded = $true
