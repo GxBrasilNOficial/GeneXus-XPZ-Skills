@@ -101,7 +101,7 @@ try {
     $fakePs1 = Join-Path $tempDir 'fake-agy-reader.ps1'
     @'
 param()
-if ($args -contains '--version') { 'agy 1.1.19'; exit 0 }
+if ($args -contains '--version') { 'agy 1.6.4'; exit 0 }
 if ($args -contains '--help') {
     "Usage of agy: -p Run a prompt --mode Set agent mode --output-format json"
     exit 0
@@ -133,7 +133,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy-reader.ps1" %*
     $fakeRawPs1 = Join-Path $tempDir 'fake-agy-raw.ps1'
     @'
 param()
-if ($args -contains '--version') { 'agy 1.1.19'; exit 0 }
+if ($args -contains '--version') { 'agy 1.6.4'; exit 0 }
 if ($args -contains '--help') {
     "Usage of agy: -p Run a prompt --mode Set agent mode"
     exit 0
@@ -157,7 +157,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy-raw.ps1" %*
     $fakeErrPs1 = Join-Path $tempDir 'fake-agy-err.ps1'
     @'
 param()
-if ($args -contains '--version') { 'agy 1.1.19'; exit 0 }
+if ($args -contains '--version') { 'agy 1.6.4'; exit 0 }
 if ($args -contains '--help') {
     "Usage of agy: -p Run a prompt --mode Set agent mode"
     exit 0
@@ -194,7 +194,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy-err.ps1" %*
     $fakeAuthPs1 = Join-Path $tempDir 'fake-agy-auth.ps1'
     @'
 param()
-if ($args -contains '--version') { 'agy 1.1.19'; exit 0 }
+if ($args -contains '--version') { 'agy 1.6.4'; exit 0 }
 if ($args -contains '--help') {
     "Usage of agy: -p Run a prompt --mode Set agent mode"
     exit 0
@@ -222,10 +222,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy-auth.ps1" %*
     # --- Get-AntigravityCliVersion: os tres ramos ---
     # A versao virou dependencia dura do recibo public-review, e falha aqui derruba o
     # backend inteiro (cliMissing -> unavailable). Os fake-exes do self-test do perfil
-    # sempre devolvem 'agy 1.1.19', entao os ramos de erro nao tinham cobertura alguma.
+    # sempre devolvem 'agy 1.6.4', entao os ramos de erro nao tinham cobertura alguma.
     $fakeVerOk = Join-Path $tempDir 'fake-agy-ver-ok.cmd'
-    "@echo off`r`necho agy 1.1.19" | Set-Content -LiteralPath $fakeVerOk -Encoding ascii
-    Assert-True ((Get-AntigravityCliVersion -AntigravityExe $fakeVerOk) -eq '1.1.19') "Get-AntigravityCliVersion extrai a versao de 'agy 1.1.19'"
+    "@echo off`r`necho agy 1.6.4" | Set-Content -LiteralPath $fakeVerOk -Encoding ascii
+    Assert-True ((Get-AntigravityCliVersion -AntigravityExe $fakeVerOk) -eq '1.6.4') "Get-AntigravityCliVersion extrai a versao de 'agy 1.6.4'"
 
     $fakeVerEmpty = Join-Path $tempDir 'fake-agy-ver-empty.cmd'
     "@echo off`r`nexit /b 0" | Set-Content -LiteralPath $fakeVerEmpty -Encoding ascii

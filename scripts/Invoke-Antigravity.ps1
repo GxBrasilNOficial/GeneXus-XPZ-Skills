@@ -61,7 +61,7 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 
 . (Join-Path $PSScriptRoot 'AntigravityCliSupport.ps1')
 
-$ExpectedCliVersion = '1.1.19'
+$ExpectedCliVersion = '1.6.4'
 $MaxArgvPromptChars = 30000
 # O modo headless nega ferramentas e encerra com SUCCESS e response vazio. Sem este aviso,
 # manuscrito que cita fontes leva o modelo a tentar le-las e o parecer se perde.
@@ -399,6 +399,17 @@ exit $LASTEXITCODE
         try { if (-not $proc.HasExited) { $proc.Kill($true) } } catch { $cleanupIssues.Add("runner-kill:$($_.Exception.Message)") }
         try { $proc.Dispose() } catch { $cleanupIssues.Add("runner-dispose:$($_.Exception.Message)") }
     }
+
+    # Filho criado entre a ultima sondagem e a saida do pai fica orfao e escapa da arvore do runner:
+    # procurar tambem a partir dos descendentes ja observados.
+    try {
+        foreach ($id in @($observedDescendantIds)) {
+            foreach ($orphanId in @(Get-DescendantProcessIds -RootProcessId $id)) {
+                $orphan = Get-Process -Id $orphanId -ErrorAction SilentlyContinue
+                if ($null -ne $orphan -and $orphan.StartTime -ge $startedAt.ToLocalTime()) { [void]$observedDescendantIds.Add([int]$orphanId) }
+            }
+        }
+    } catch { $descendantEnumerationFailed = $true }
 
     foreach ($id in @($observedDescendantIds)) {
         $child = Get-Process -Id $id -ErrorAction SilentlyContinue

@@ -273,7 +273,7 @@ exit 0
     @'
 $model = ''
 for ($i = 0; $i -lt $args.Count; $i++) { if ($args[$i] -eq '--model') { $model = [string]$args[$i + 1] } }
-if ($args -contains '--version') { 'agy 1.1.19'; exit 0 }
+if ($args -contains '--version') { 'agy 1.6.4'; exit 0 }
 if ($args -contains '--help') {
     'Usage of agy: -p Run a prompt --mode Set agent mode --output-format json --model'
     exit 0
@@ -1223,7 +1223,7 @@ $($timeoutAst.Extent.Text)
     Assert-True ($tAg -match 'model=gemini-3.6-flash-high') 'antigravity despacho: -Model deveria chegar ao adapter'
     Assert-True ($tAg -notmatch [regex]::Escape($tmpFwd)) 'antigravity public-review nao deve herdar -Cd do dispatcher'
     Assert-True ($rvAg.publicReviewProfile -eq 'public-review') 'antigravity despacho: perfil fixo public-review esperado'
-    Assert-True ($rvAg.cliVersion -eq '1.1.19' -and $rvAg.cliVersionMatchesBaseline) 'antigravity despacho: recibo deve registrar cliVersion'
+    Assert-True ($rvAg.cliVersion -eq '1.6.4' -and $rvAg.cliVersionMatchesBaseline) 'antigravity despacho: recibo deve registrar cliVersion'
     Assert-True ($rvAg.cleanupStatus -eq 'clean' -and $rvAg.keyringIsolation -eq 'not-isolated-global-keyring') 'antigravity despacho: limpeza clean e limite do keyring registrados'
     Assert-True (Test-Path -LiteralPath ([string]$rvAg.adapterReceiptPath) -PathType Leaf) 'antigravity despacho: recibo tecnico deve existir no ledger'
 

@@ -53,7 +53,7 @@ try {
     @'
 param()
 if ($args -contains '--help') { 'Usage: agy -p prompt --mode plan --output-format json --print-timeout 5s --model model'; exit 0 }
-if ($args -contains '--version') { 'agy 1.1.19'; exit 0 }
+if ($args -contains '--version') { 'agy 1.6.4'; exit 0 }
 $promptIndex = [array]::IndexOf($args, '-p')
 $prompt = if ($promptIndex -ge 0) { [string]$args[$promptIndex + 1] } else { '' }
 $rawPrompt = $prompt
@@ -108,7 +108,7 @@ switch ($prompt) {
         exit 0
     }
     'CHILD' {
-        $child = Start-Process pwsh -ArgumentList @('-NoProfile','-Command','Start-Sleep -Seconds 30') -PassThru
+        $child = Start-Process pwsh -ArgumentList @('-NoProfile','-Command','Start-Sleep -Seconds 30') -WindowStyle Hidden -PassThru
         Set-Content -LiteralPath (Join-Path $PSScriptRoot 'child.pid') -Value $child.Id -Encoding ascii
         @{ status='SUCCESS'; response='CHILD_OK' } | ConvertTo-Json -Compress
         exit 0
@@ -131,7 +131,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     $ok = Invoke-CapturedPublicReview -Prompt 'SUCCESS' -ReceiptPath $okReceipt -FakeExe $fakeCmd
     Assert-True ($ok.output -eq 'OK:SUCCESS' -and -not $ok.error) 'retorna response do envelope SUCCESS'
     Assert-True ($ok.receipt.Kind -eq 'antigravity-public-review-receipt' -and $ok.receipt.Profile -eq 'public-review') 'grava recibo tipado do perfil fixo'
-    Assert-True ($ok.receipt.CliVersion -eq '1.1.19' -and $ok.receipt.CliVersionMatchesBaseline) 'recibo registra cliVersion e baseline promovida'
+    Assert-True ($ok.receipt.CliVersion -eq '1.6.4' -and $ok.receipt.CliVersionMatchesBaseline) 'recibo registra cliVersion e baseline promovida'
     Assert-True ($ok.receipt.CleanupStatus -eq 'clean' -and $ok.receipt.ScratchRemoved) 'limpeza nominal e classificada como clean'
     Assert-True ($ok.receipt.KeyringIsolation -eq 'not-isolated-global-keyring') 'recibo declara keyring global nao isolado'
     $okLog = Get-Content -LiteralPath (Join-Path $tempRoot 'invoke-SUCCESS.json') -Raw -Encoding utf8 | ConvertFrom-Json
@@ -223,7 +223,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
 
     # Descendente e semantica limpa/degradada/falha.
     $childCase = Invoke-CapturedPublicReview -Prompt 'CHILD' -ReceiptPath (Join-Path $tempRoot 'child.json') -FakeExe $fakeCmd
-    Assert-True ($childCase.output -eq 'CHILD_OK' -and @($childCase.receipt.AliveDescendantsAfterCleanup).Count -eq 0 -and $childCase.receipt.CleanupStatus -ne 'failed') 'descendente observado nao permanece vivo apos limpeza'
+    Assert-True ($childCase.output -eq 'CHILD_OK' -and @($childCase.receipt.AliveDescendantsAfterCleanup).Count -eq 0 -and $childCase.receipt.CleanupStatus -eq 'clean' -and $childCase.receipt.ScratchRemoved) 'descendente orfao e encerrado e o scratch e removido'
+    $childPid = [int](Get-Content -LiteralPath (Join-Path $tempRoot 'child.pid') -Raw)
+    Assert-True ($null -eq (Get-Process -Id $childPid -ErrorAction SilentlyContinue)) 'processo filho nao sobrevive a limpeza'
     $degraded = Invoke-CapturedPublicReview -Prompt 'DEGRADED' -ReceiptPath (Join-Path $tempRoot 'degraded.json') -FakeExe $fakeCmd -Extra @{ SimulateCleanupFailure='degraded' }
     Assert-True ($degraded.output -eq 'OK:DEGRADED' -and $degraded.receipt.CleanupStatus -eq 'degraded' -and $degraded.receipt.Reason -eq 'cleanupIncomplete') 'limpeza degradada preserva parecer mas nao promove smoke limpo'
     $failedCleanup = Invoke-CapturedPublicReview -Prompt 'FAILED' -ReceiptPath (Join-Path $tempRoot 'failed.json') -FakeExe $fakeCmd -Extra @{ SimulateCleanupFailure='failed' }

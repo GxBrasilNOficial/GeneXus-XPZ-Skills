@@ -1202,8 +1202,10 @@ consulta curta, podem carregar contexto próprio e são serviços externos: Copi
 - Para Antigravity, o único perfil da delegação XPZ é `public-review`: usa `--mode plan` em scratch
   descartável, é sempre público/semantic-only e registra recibo de versão/postura/limpeza. O ambiente
   redirecionado não isola o keyring global nem constitui sandbox; `kb-sensitive` é recusado no
-  dispatcher antes do adapter. Os self-tests usam fake-exe; o smoke real promovido em `agy 1.1.19`
-  respondeu em scratch limpo, que foi removido sem descendentes vivos.
+  dispatcher antes do adapter. Os self-tests usam fake-exe; o smoke real promovido em `agy 1.6.4`
+  (2026-12-25) respondeu em scratch limpo, que foi removido sem descendentes vivos. A limpeza também
+  encerra filho órfão de descendente já observado; processo intermediário que nasça e morra entre duas
+  sondagens ainda pode deixar um filho sem registro.
 - Para Grok, o adapter usa `--permission-mode plan`, `--tools Read,Grep,Glob`, `--no-subagents`,
   `--disable-web-search` e `--verbatim`; o prompt vai por `--prompt-file` (fora do argv) e o stdin
   é fechado. É sempre público/semantic-only na v1, sem `-Cd`, com scratch próprio; `kb-sensitive` é
