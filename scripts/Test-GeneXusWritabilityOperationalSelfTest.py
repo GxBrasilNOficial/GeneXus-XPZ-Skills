@@ -832,7 +832,37 @@ def _test_input_transaction_resolution() -> None:
                 raise AssertionError(f"{label} must not be resolved")
 
 
+def _test_missing_type_folder_and_front_duplicate_guid() -> None:
+    # Kept as it was before the corpus stopped being copied; the difference is recorded in 999.
+    with tempfile.TemporaryDirectory(prefix="gx-writability-missing-folder-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        procedure_path = _create_corpus(corpus)
+        (corpus / "SubTypeGroup").rmdir()
+        flag = "inventory-folder-missing:SubTypeGroup"
+        code, result, error = _run_cli(["--procedure-path", str(procedure_path),
+                                        "--corpus-root", str(corpus), "--front-id", "f"])
+        _assert(code == 0 and result["status"] == "fail" and flag in json.dumps(result),
+                f"without a front a missing type folder is reported: {error} {result.get('status')}")
+        _copy_to(procedure_path, delta / "Procedure" / "InsertCustomer.xml")
+        code, result, error = _run_cli(_front_args(corpus, delta))
+        _assert(code == 0 and result["status"] == "pass" and flag not in json.dumps(result),
+                f"with a front a missing type folder is not reported: {error} {result.get('status')}")
+
+    with tempfile.TemporaryDirectory(prefix="gx-writability-front-guid-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        procedure_path = _create_corpus(corpus)
+        _copy_to(procedure_path, delta / "Procedure" / "InsertCustomer.xml")
+        for name in ("One.xml", "Two.xml"):
+            _copy_to(corpus / "Attribute" / "CustomerName.xml", delta / "Attribute" / name)
+        code, _, error = _run_cli(_front_args(corpus, delta))
+        _assert(code == 2 and "delta model repeats object GUID" in error,
+                f"two front files with one GUID must block: {code} {error}")
+
+
 def main() -> int:
+    _test_missing_type_folder_and_front_duplicate_guid()
     _test_front_replacements_use_the_original_corpus()
     _test_transaction_proof_order_with_front_model()
     _test_input_transaction_resolution()
