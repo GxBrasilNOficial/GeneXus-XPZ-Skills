@@ -149,6 +149,7 @@ $pieceChars = 8000
 $segmentChars = 1500
 $stopAfterStatus = 3
 $guideFirst = 'antes de abrir o registro, ler as seções do roteiro reproduzidas abaixo; '
+$guideAgain = 'o confronto já está em andamento e as seções do roteiro estão reproduzidas abaixo; '
 $literalQuestion = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
 
 $RepoRoot = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($RepoRoot))
@@ -826,6 +827,7 @@ function Format-Piece {
   "=== passada $($Nb.passId) | mudança $($Change.id) de $(@($Nb.changes).Count) | trecho $Number de $($Pieces.Count) ==="
   "arquivo: $($Change.path) [$($Change.gitStatus)]"
   "unidade: $($Change.unit)"
+  if ($Change.extracted -and $Change.path -match '(?i)\.(pdf|docx?|odt|rtf)$') { 'atenção: a extração não mostra texto riscado, e só vale o texto em vigor. Antes de afirmar que um trecho mudou ou se contradiz, ver a página como imagem (ao comparar versões, as duas); se não der, dizer isso na nota, no estudo e no registro' }
   if ($Number -gt 1 -and $Change.status -ne 'studied') { "notas dos trechos anteriores: Next -View notes -Id $($Change.id)" }
   if ($needsText -and $Change['workbook']) { "gravar: $how -Id $($Change.id)"
     if ($Change.gitStatus -eq 'A') { 'se for versão nova de outra planilha do repositório, juntar -PreviousPath <caminho dela>: o trecho traz só a diferença' } }
@@ -965,7 +967,7 @@ function Get-NextStep {
   if ($Stop) { return "parar: $($Nb.statusCount) Status seguidos sem gravação nova. Informar a cobertura ao responsável e perguntar se continua; se ele mandar continuar, Record -Kind continue -Text <resposta dele>" }
   $note = if ($Version -eq 'recordsOnly') { ' (só registros de fechamento mudaram: conferir o delta documental, como no roteiro)' } else { '' }
   if ($s.pending -gt 0) { return "estudar o próximo trecho: Next$note" }
-  if (Test-ConfrontPhase $Nb) { return "seguir o confronto na ordem do roteiro, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note" }
+  if (Test-ConfrontPhase $Nb) { return "seguir o confronto na ordem do roteiro, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
   if ($Nb.verdict.completedAt) { return "reapresentar o parecer gravado (Next -View verdict), terminando com a pergunta literal, e aguardar; com a confirmação, Record -Kind confront antes de abrir o registro$note" }
   return "todas as mudanças têm estudo. Percorrer os estudos (Next -View studies), reabrir o que liga uma mudança a outra (Next -Id) e gravar o parecer por partes (Record -Kind verdict-part), continuando da última gravada: $(@($Nb.verdict.parts).Count). Por fim, repetir as Fases 1, 2a e 2b, gravar o resultado como parte e Record -Kind verdict-final$note"
 }
@@ -992,7 +994,7 @@ function Invoke-StatusCommand {
     confrontConfirmed = [bool]$nb.confrontedAt; suspicionsRecorded = @($nb.suspicions).Count
     statusWithoutRecord = [int]$nb.statusCount; stop = $stop
     ifNotYours = 'se esta conversa não reconhece a passada, perguntar uma vez ao responsável se continua (Record -Kind continue -Text ...) ou começa outra (Fase 1 e Open -Replace)'
-    nextStep = $(if ($guide) { $guideFirst }) + (Get-NextStep $nb $version $stop)
+    nextStep = $(if ($guide) { $guideAgain }) + (Get-NextStep $nb $version $stop)
   }
   $result | ConvertTo-Json -Depth 6 -Compress:([bool]$guide)
   if ($guide) { ''; $guide }

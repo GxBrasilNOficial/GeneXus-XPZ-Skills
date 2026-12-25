@@ -29,7 +29,9 @@
    12. Planilha - lida pelo próprio caderno, inteira ou só com as células mudadas, com riscado
        marcado; texto trazido de fora e par que não é planilha são recusados.
    13. Comparação de binário que não reduz o texto é recusada; com -Text, é aceita.
-   14. A confirmação e o Status do confronto entregam as seções do roteiro.
+   14. A confirmação e o Status do confronto entregam as seções do roteiro, e o próximo passo
+       lembra que o texto do registro precisa de ok próprio.
+   15. Trecho de documento extraído traz o aviso de texto riscado.
 #>
 
 Set-StrictMode -Version Latest
@@ -316,7 +318,7 @@ try {
   Assert-True ($sv -match 'RESPOSTA DO RESPONSÁVEL' -and $sv -notmatch 'respondida') 'a dúvida regravada deveria substituir a anterior.'
   $s8out = Invoke-Pass $root 'Status'; $s8 = $s8out.json
   Assert-True ($s8out.stdout -match '(?m)^## Confrontar com o registro anterior' -and $s8out.stdout -match '(?m)^## Registrar as decisões') 'Status com o confronto em andamento deveria entregar as seções.'
-  Assert-True ($s8.confrontConfirmed -and $s8.suspicionsRecorded -eq 1 -and $s8.nextStep -match 'seguir o confronto' -and $s8.nextStep -match 'uma pergunta por vez') 'confirmação e suspeita deveriam ficar no caderno.'
+  Assert-True ($s8.confrontConfirmed -and $s8.suspicionsRecorded -eq 1 -and $s8.nextStep -match 'seguir o confronto' -and $s8.nextStep -match 'uma pergunta por vez' -and $s8.nextStep -match 'já está em andamento' -and $s8.nextStep -notmatch 'antes de abrir o registro' -and $s8.nextStep -match 'mostrar antes o texto proposto') 'confirmação e suspeita deveriam ficar no caderno.'
   Assert-True ((Invoke-Pass $root 'Record' @('-Kind', 'close', '-Text', 'confronto concluído')).exit -eq 0) 'encerramento deveria ser aceito.'
   Assert-True (-not (Invoke-Pass $root 'Status').json.openPass) 'depois do encerramento, nenhuma passada aberta.'
 
@@ -495,6 +497,7 @@ try {
   Assert-True ($texts['pacote.zip'] -match 'igual\.xsd: mesmo conteúdo de v2/igual\.xsd' -and $texts['pacote.zip'] -match 'SO-NO-ZIP') 'ZIP deveria citar o igual e mostrar o diferente.'
   Assert-True ($texts['copia.sql'] -match 'CODIGO linha 100 ' -and $texts['ObjetoNovo.xml'] -match 'OBJETO linha 100 ') 'código e XML novos deveriam vir inteiros.'
   Assert-True ($texts['Parecido.md'] -match 'SEGREDO linha 100 ' -and $texts['Parecido.md'] -notmatch 'Revisao-Fechamento') 'registro de fechamento não pode servir de par.'
+  Assert-True ($texts['nota-v2.pdf'] -match 'não mostra texto riscado' -and $texts['tabela-v2.xlsx'] -notmatch 'não mostra texto riscado') 'o aviso de texto riscado deveria acompanhar só o trecho de documento extraído.'
   Assert-True ($texts['nota-v2.pdf'] -match 'VALOR-VELHO' -and $texts['nota-v2.pdf'] -match 'VALOR-nota-v2' -and $texts['nota-v2.pdf'] -notmatch 'NOTA linha 100 ') 'binário novo com par deveria trazer só a diferença do texto.'
   $sheet = $texts['tabela-v2.xlsx']
   Assert-True ($sheet -match 'C49 \| Uso: MUDOU' -and $sheet -match 'NOVO \| Nome: LINHA-INSERIDA' -and $sheet -match '\[riscado: nao\]' -and $sheet -notmatch 'NOME-10 do' -and $sheet -notmatch 'NOME-60 do') "planilha com par deveria trazer só as células mudadas, com riscado marcado: $sheet"
