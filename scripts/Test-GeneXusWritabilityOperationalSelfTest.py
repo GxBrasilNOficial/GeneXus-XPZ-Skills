@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import copy
+import io
 import json
 import shutil
 import subprocess
@@ -335,7 +337,7 @@ def _test_new_applies_transaction_binding_context() -> None:
         _assert(not customer_group["selectable"],
                 "an unresolved view must not be selectable before a binding decision")
         applied = operational._apply_decisions(
-            operational.canonical_bytes(manifest), [procedure], root, None,
+            operational.canonical_bytes(manifest), [procedure], root, None, None,
         )
         status = next(item for item in applied["decisionResults"]
                       if item["decisionId"] == binding["decisionId"])
@@ -367,7 +369,7 @@ def _test_new_applies_transaction_binding_context() -> None:
         stale_results = [stale_procedure]
         try:
             stale_applied = operational._apply_decisions(
-                operational.canonical_bytes(manifest), stale_results, root, None,
+                operational.canonical_bytes(manifest), stale_results, root, None, None,
             )
         finally:
             operational._apply_transaction_context_to_new_results = original_apply_context
@@ -409,17 +411,16 @@ def _test_flat_front_model_overlays() -> None:
         flat_transaction = delta / "CustomerDelta.xml"
         _write_xml(flat_transaction, transaction)
 
-        transaction_overlay = root / "transaction-overlay"
-        transaction_overlay.mkdir()
-        transaction_origins = operational._overlay_model_corpus(corpus, delta, transaction_overlay)
+        transaction_overlay = operational._compose_model_overlay(corpus, delta)
+        transaction_origins = transaction_overlay.origins
         transaction_overlay_path = "Transaction/CustomerDelta.xml"
         _assert(transaction_origins.get(transaction_overlay_path) == "delta"
                 and transaction_origins.source_paths_by_overlay_path.get(transaction_overlay_path)
                 == "CustomerDelta.xml",
                 "a flat Transaction delta must be indexed by type while retaining its physical front path")
         transaction_result = operational.analyze_transaction(
-            transaction_overlay / transaction_overlay_path, corpus, front_id="flat-transaction-front",
-            delta_root=delta, model_root=transaction_overlay, root_kinds_by_path=transaction_origins,
+            transaction_overlay.physical(transaction_overlay_path), corpus, front_id="flat-transaction-front",
+            delta_root=delta, overlay=transaction_overlay,
             source_roots={"corpus": corpus, "delta": delta}, display_path=flat_transaction)
         redundant_row = next(item for item in transaction_result["levelAttributes"]
                              if item["attributeName"] == "CustomerName")
@@ -428,7 +429,7 @@ def _test_flat_front_model_overlays() -> None:
                 and transaction_result["transactionPath"] == str(flat_transaction.resolve()),
                 "9-TXW must analyze the flat front Transaction and report its real path and redundant blocker")
 
-        proof_model = operational.automatic._load_writability_model(transaction_overlay)
+        proof_model = operational.automatic._load_writability_model(corpus, object_files=transaction_overlay.files)
         operational._apply_overlay_source_paths(proof_model, transaction_origins)
         proof_model.source_roots = {"corpus": corpus, "delta": delta}
         proof_level = next(item for item in proof_model.levels
@@ -447,12 +448,9 @@ def _test_flat_front_model_overlays() -> None:
         flat_procedure = delta / corpus_procedure.name
         flat_procedure.write_bytes(corpus_procedure.read_bytes())
 
-        procedure_overlay = root / "procedure-overlay"
-        procedure_overlay.mkdir()
-        procedure_origins = operational._overlay_model_corpus(corpus, delta, procedure_overlay)
+        procedure_overlay = operational._compose_model_overlay(corpus, delta)
         procedure_result = operational.analyze_procedure(
-            flat_procedure, corpus, delta, model_root=procedure_overlay,
-            root_kinds_by_path=procedure_origins)
+            flat_procedure, corpus, delta, overlay=procedure_overlay)
         formula_occurrences = [
             occurrence
             for block in procedure_result["newBlocks"]
@@ -470,7 +468,245 @@ def _test_flat_front_model_overlays() -> None:
             "9-PNW must honor a flat formula Attribute delta and preserve its physical source identity")
 
 
+def _run_cli(arguments: list[str]) -> tuple[int, dict, str]:
+    """Run the operational entry point in this process, so writes can be trapped."""
+    out, err = io.StringIO(), io.StringIO()
+    original = sys.argv
+    sys.argv = ["operational", *arguments]
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = operational.main()
+    finally:
+        sys.argv = original
+    return code, json.loads(out.getvalue()) if out.getvalue() else {}, err.getvalue()
+
+
+@contextlib.contextmanager
+def _writes_forbidden():
+    """Fail on any file copy, temporary folder or write while the analysis runs."""
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("the analysis must not copy or write any file; the corpus is read in place")
+
+    targets = [(shutil, "copyfile"), (shutil, "copy"), (shutil, "copy2"), (shutil, "copytree"),
+               (tempfile, "mkdtemp"), (tempfile, "TemporaryDirectory"),
+               (Path, "write_bytes"), (Path, "write_text"), (Path, "mkdir")]
+    originals = [(owner, name, getattr(owner, name)) for owner, name in targets]
+    try:
+        for owner, name, _ in originals:
+            setattr(owner, name, forbidden)
+        yield
+    finally:
+        for owner, name, value in originals:
+            setattr(owner, name, value)
+
+
+def _front_args(corpus: Path, delta: Path, *extra: str) -> list[str]:
+    return ["--front-folder", str(delta), "--corpus-root", str(corpus), "--front-id", "f", *extra]
+
+
+def _make_unresolved(path: Path) -> None:
+    node = ET.fromstring(path.read_bytes())
+    level = next(item for item in node.iter() if item.tag.rsplit("}", 1)[-1].casefold() == "level")
+    level.attrib["Type"] = "UnresolvedType"
+    _write_xml(path, node)
+
+
+def _copy_to(source: Path, target: Path) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(source.read_bytes())
+    return target
+
+
+def _transaction_args(corpus: Path, delta: Path, transaction: Path, *extra: str) -> list[str]:
+    return ["--transaction-path", str(transaction), "--corpus-root", str(corpus),
+            "--delta-root", str(delta), "--front-id", "f", *extra]
+
+
+def _approve(folder: Path, request_arguments: list[str], table_guid: str | None = TABLE_GUID,
+             name: str = "decision.json") -> Path:
+    """Generate a request and approve one of its templates (the binding to table_guid)."""
+    request_path = folder / "request.json"
+    code, _, error = _run_cli([*request_arguments, "--request-path", str(request_path)])
+    _assert(code == 0, f"request generation failed: {error}")
+    request = operational.loads_strict(request_path.read_bytes())
+    templates = [item for choice in request["decisionChoices"] for item in choice.get("decisionTemplates", [])
+                 if choice.get("type") == "bind-table-group"
+                 and item["scope"]["tableBindings"][0]["table"]["guid"] == table_guid]
+    manifest = request["manifestTemplate"]
+    decision = (templates or manifest["decisions"])[0]
+    decision.update({"actor": "synthetic-reviewer", "approvedAt": "2026-10-02T12:00:00Z",
+                     "approvalReceipt": {"reference": "r", "text": "Approved for synthetic test"},
+                     "justification": "Synthetic confirmation."})
+    manifest["decisions"] = [decision]
+    decision_path = folder / name
+    decision_path.write_bytes(operational.canonical_bytes(manifest))
+    return decision_path
+
+
+def _attribute_roots(result: dict) -> set[str]:
+    return {occurrence["occurrence"]["attribute"]["rootKind"]
+            for block in result["newBlocks"] for group in block["candidates"]
+            for target in group["assignmentTargets"] for occurrence in target["occurrences"]
+            if occurrence["occurrence"]["attribute"]["name"] == "CustomerName"}
+
+
+def _test_shared_model_without_copy() -> None:
+    with tempfile.TemporaryDirectory(prefix="gx-writability-in-place-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        procedure_path = _create_corpus(corpus)
+        _add_order_relation(corpus)
+        _write_attribute(delta, "CustomerName")
+        flat_attribute = _copy_to(delta / "Attribute" / "CustomerName.xml", delta / "CustomerName.xml")
+        flat_attribute.with_name("Attribute").joinpath("CustomerName.xml").unlink()
+        first = _copy_to(procedure_path, delta / "InsertCustomer.xml")
+        second = _write_named_procedure(delta, guid="70000000-0000-4000-8000-000000000009",
+                                        object_name="InsertOrder", variable_name="id",
+                                        source="New\n    OrderId = 1\n    CustomerName = \"a\"\nEndNew\n",
+                                        file_stem="InsertOrder")
+        with _writes_forbidden():
+            code, together, error = _run_cli(_front_args(corpus, delta))
+            _assert(code == 0, f"front analysis failed without writes: {error}")
+            alone = [_run_cli(["--procedure-path", str(path), "--delta-root", str(delta),
+                               "--corpus-root", str(corpus), "--front-id", "f"])[1]["procedures"][0]
+                     for path in (first, second)]
+        by_name = {item["procedure"]["name"]: item for item in together["procedures"]}
+        _assert(by_name["InsertCustomer"] == alone[0] and by_name["InsertOrder"] == alone[1],
+                "a model shared by several procedures must give each one the result it gets alone")
+        _assert(_attribute_roots(by_name["InsertCustomer"]) == {"delta"}
+                and _attribute_roots(by_name["InsertOrder"]) == {"delta"},
+                "every procedure must keep the delta origin of a flat front object")
+        overlay = operational._compose_model_overlay(corpus, delta)
+        _assert(all(path.is_relative_to(corpus if overlay.origins[logical] == "corpus" else delta)
+                    for entries in overlay.files.values() for logical, path in entries),
+                "the composed model must read each object from its own file")
+
+
+def _test_front_without_new() -> None:
+    with tempfile.TemporaryDirectory(prefix="gx-writability-no-new-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        _create_corpus(corpus)
+        _add_competing_customer_table(corpus)
+        transaction = _copy_to(corpus / "Transaction" / "Customer.xml", delta / "Transaction" / "Customer.xml")
+        _make_unresolved(transaction)
+        _write_named_procedure(delta, guid="70000000-0000-4000-8000-000000000008", object_name="NoNew",
+                               variable_name="id", source="&id = 1\n", file_stem="NoNew")
+        decision = _approve(root, _transaction_args(corpus, delta, transaction))
+        (corpus / "Attribute" / "Bad.xml").write_text("<Attribute", encoding="utf-8")
+        code, result, error = _run_cli(_front_args(corpus, delta))
+        _assert(code == 0 and result["status"] == "pass",
+                f"a front without New and without decisions must not read the corpus: {error}")
+        code, _, error = _run_cli(_front_args(corpus, delta, "--decision-path", str(decision)))
+        _assert(code == 2 and "invalid XML" in error,
+                "with a decision manifest an invalid corpus XML must still abort")
+        (delta / "Attribute").mkdir()
+        (delta / "Attribute" / "Bad.xml").write_text("<Attribute", encoding="utf-8")
+        code, _, error = _run_cli(_front_args(corpus, delta))
+        _assert(code == 2, "the front is validated even without any New block")
+
+
+def _test_front_transaction_decisions() -> None:
+    with tempfile.TemporaryDirectory(prefix="gx-writability-front-decision-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        procedure_path = _create_corpus(corpus)
+        _add_competing_customer_table(corpus)
+        _make_unresolved(corpus / "Transaction" / "Customer.xml")
+        _copy_to(procedure_path, delta / "Procedure" / "InsertCustomer.xml")
+        decision = _approve(root, _transaction_args(corpus, delta, corpus / "Transaction" / "Customer.xml"))
+        _copy_to(corpus / "Transaction" / "Customer.xml", delta / "Transaction" / "Customer.xml")
+        code, result, error = _run_cli(_front_args(corpus, delta, "--decision-path", str(decision)))
+        _assert(code == 0 and result["decisionResults"][0]["status"] == "out-of-scope",
+                f"a decision approved before the Transaction entered the front stays out of scope: {error}")
+
+    for stem, expected in (("trnCustomer", "applied"), ("Customer Delta", None)):
+        with tempfile.TemporaryDirectory(prefix="gx-writability-flat-decision-selftest-") as temp:
+            root = Path(temp)
+            corpus, delta = root / "corpus", root / "front"
+            procedure_path = _create_corpus(corpus)
+            _add_competing_customer_table(corpus)
+            transaction = _copy_to(corpus / "Transaction" / "Customer.xml", delta / f"{stem}.xml")
+            _make_unresolved(transaction)
+            _copy_to(procedure_path, delta / "Procedure" / "InsertCustomer.xml")
+            decision = _approve(root, _transaction_args(corpus, delta, transaction))
+            with _writes_forbidden():
+                code, result, error = _run_cli(_front_args(corpus, delta, "--decision-path", str(decision)))
+            _assert(code == 0, f"flat Transaction decision run failed: {error}")
+            if expected:
+                _assert(result["decisionResults"][0]["status"] == expected,
+                        f"a flat front Transaction must be found in the decision context: {result['decisionResults']}")
+            else:
+                _assert("sorted by rootKind/path" in str(result["decisionManifestError"]),
+                        "proof ordering is unchanged by the overlay rewrite")
+
+
+def _test_invalidated_front_decision_replay() -> None:
+    with tempfile.TemporaryDirectory(prefix="gx-writability-front-replay-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        procedure_path = _create_corpus(corpus)
+        _add_competing_customer_table(corpus)
+        transactions = []
+        for name in ("Customer", "CustomerCopy"):
+            target = _copy_to(corpus / "Transaction" / f"{name}.xml", delta / "Transaction" / f"{name}.xml")
+            _make_unresolved(target)
+            transactions.append(target)
+        _copy_to(procedure_path, delta / "Procedure" / "InsertCustomer.xml")
+        first = _approve(root, _transaction_args(corpus, delta, transactions[0]), name="first.json")
+        second = _approve(root, _transaction_args(corpus, delta, transactions[1]),
+                          "40000000-0000-4000-8000-000000000002", name="second.json")
+        manifest = operational.loads_strict(first.read_bytes())
+        other = operational.loads_strict(second.read_bytes())["decisions"][0]
+        other["decisionId"] += "-copy"
+        manifest["decisions"].append(other)
+        combined = root / "combined.json"
+        combined.write_bytes(operational.canonical_bytes(manifest))
+
+        original = operational._apply_transaction_context_to_new_results
+        calls = 0
+
+        def mutate_proof_after_context(*args, **kwargs):
+            nonlocal calls
+            outcome = original(*args, **kwargs)
+            calls += 1
+            if calls == 1:
+                transactions[1].write_bytes(transactions[1].read_bytes() + b"\n")
+            return outcome
+
+        operational._apply_transaction_context_to_new_results = mutate_proof_after_context
+        try:
+            code, result, error = _run_cli(_front_args(corpus, delta, "--decision-path", str(combined)))
+        finally:
+            operational._apply_transaction_context_to_new_results = original
+        statuses = sorted(item["status"] for item in result.get("decisionResults", []))
+        _assert(code == 0 and calls == 2 and statuses == ["applied", "stale"]
+                and result["decisionManifestError"] is None,
+                f"the surviving decision must be replayed with the same front model: {calls} {statuses} {error} {result.get('decisionManifestError')}")
+
+
+def _test_stable_decision_digest_with_model_error() -> None:
+    with tempfile.TemporaryDirectory(prefix="gx-writability-stable-digest-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        _create_corpus(corpus)
+        (corpus / "Attribute" / "Wrong.xml").write_text("<Other/>", encoding="utf-8")
+        transaction = _copy_to(corpus / "Transaction" / "Customer.xml", delta / "Transaction" / "Customer.xml")
+        _make_unresolved(transaction)
+        decision = _approve(root, _transaction_args(corpus, delta, transaction))
+        code, result, error = _run_cli(
+            _transaction_args(corpus, delta, transaction, "--decision-path", str(decision)))
+        _assert(code == 0 and result["decisionResults"][0]["status"] == "applied",
+                f"an inventory error must not make the decision digest change between runs: {error} "
+                f"{result.get('decisionResults')}")
+
+
 def main() -> int:
+    _test_shared_model_without_copy()
+    _test_front_without_new()
+    _test_front_transaction_decisions()
+    _test_invalidated_front_decision_replay()
+    _test_stable_decision_digest_with_model_error()
     _test_unique_fk_key_confirmation()
     _test_materialized_writability_parity()
     _test_new_selection_eligibility()
@@ -894,15 +1130,13 @@ EndNew
         delta_attribute = delta / "Attribute" / "CustomerName.xml"
         delta_attribute.parent.mkdir(parents=True, exist_ok=True)
         delta_attribute.write_bytes((corpus / "Attribute" / "CustomerName.xml").read_bytes())
-        overlay = root / "overlay"
-        overlay.mkdir()
-        origins = operational._overlay_model_corpus(corpus, delta, overlay)
-        _assert(origins["Table/CustomerCopy.xml"] == "delta",
+        overlay = operational._compose_model_overlay(corpus, delta)
+        _assert(overlay.origins["Table/CustomerCopy.xml"] == "delta",
                 "overlay must mark a delta replacement as delta provenance")
         current = operational.analyze_procedure(delta_procedure, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
+                                                overlay=overlay)
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
+                                                overlay=overlay)
         block_result = current["newBlocks"][0]
         _assert(len(block_result["candidates"]) == 2,
                 "two physically distinct Tables with matching real views must remain separate candidates")
@@ -929,7 +1163,7 @@ EndNew
         out_of_scope["decisions"][0]["scope"]["newTargets"][0]["table"]["guid"] = (
             "40000000-0000-4000-8000-000000000099")
         out_of_scope_result = operational._apply_decisions(
-            operational.canonical_bytes(out_of_scope), [current, sibling], corpus, delta)
+            operational.canonical_bytes(out_of_scope), [current, sibling], corpus, delta, overlay)
         _assert(out_of_scope_result["decisionResults"][0]["status"] == "out-of-scope",
                 "a Table identity outside the current candidate set should be out-of-scope")
         after_out_of_scope = operational._decision_digests(
@@ -949,7 +1183,7 @@ EndNew
             cycle_decisions.append(item)
         cycle_manifest["decisions"] = cycle_decisions
         cycle_result = operational._apply_decisions(
-            operational.canonical_bytes(cycle_manifest), [current, sibling], corpus, delta)
+            operational.canonical_bytes(cycle_manifest), [current, sibling], corpus, delta, overlay)
         _assert([item["status"] for item in cycle_result["decisionResults"]]
                 == ["conflicting", "conflicting", "stale"],
                 "cycle members should conflict while transitive dependents become stale")
@@ -961,8 +1195,8 @@ EndNew
 
         independent_path.write_bytes(independent_path.read_bytes() + b"\n")
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
-        applied = operational._apply_decisions(operational.canonical_bytes(manifest), [current, sibling], corpus, delta)
+                                                overlay=overlay)
+        applied = operational._apply_decisions(operational.canonical_bytes(manifest), [current, sibling], corpus, delta, overlay)
         _assert(applied["decisionResults"][0]["status"] == "applied",
                 f"a current exact selection with stable proofs and receipt should apply: {applied['decisionResults'][0]}")
         _assert(block_result["selectedTableGuid"] == decision["scope"]["newTargets"][0]["table"]["guid"],
@@ -993,9 +1227,9 @@ EndNew
                 f"human-readable façade should include the approval receipt: {facade_readable.stderr}")
 
         stale = operational.analyze_procedure(delta_procedure, corpus, delta,
-                                              model_root=overlay, root_kinds_by_path=origins)
+                                              overlay=overlay)
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
+                                                overlay=overlay)
         request = operational._decision_request([stale, sibling], corpus, delta, "synthetic-front")
         manifest = request["manifestTemplate"]
         manifest["decisions"] = request["decisionChoices"][0]["decisionTemplates"]
@@ -1006,15 +1240,13 @@ EndNew
         decision["justification"] = "Confirmação sintética da origem física"
         table_path = delta / "Table" / "CustomerCopy.xml"
         table_path.write_bytes(table_path.read_bytes() + b"\n")
-        stale_overlay = root / "overlay-stale"
-        stale_overlay.mkdir()
-        stale_origins = operational._overlay_model_corpus(corpus, delta, stale_overlay)
+        stale_overlay = operational._compose_model_overlay(corpus, delta)
         reevaluated = operational.analyze_procedure(delta_procedure, corpus, delta,
-                                                    model_root=stale_overlay, root_kinds_by_path=stale_origins)
+                                                    overlay=stale_overlay)
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=stale_overlay, root_kinds_by_path=stale_origins)
+                                                overlay=stale_overlay)
         stale_result = operational._apply_decisions(operational.canonical_bytes(manifest),
-                                                    [reevaluated, sibling], corpus, delta)
+                                                    [reevaluated, sibling], corpus, delta, stale_overlay)
         _assert(stale_result["decisionResults"][0]["status"] == "stale",
                 "a changed proof file must invalidate a previously prepared selection")
 
@@ -1039,15 +1271,13 @@ EndNew
             target = delta / folder / source.name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(source.read_bytes())
-        overlay = root / "overlay"
-        overlay.mkdir()
-        origins = operational._overlay_model_corpus(corpus, delta, overlay)
-        _assert(origins["Table/CustomerCopy.xml"] == "delta",
+        overlay = operational._compose_model_overlay(corpus, delta)
+        _assert(overlay.origins["Table/CustomerCopy.xml"] == "delta",
                 "overlay must mark a delta replacement as delta provenance")
         current = operational.analyze_procedure(delta_procedure, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
+                                                overlay=overlay)
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
+                                                overlay=overlay)
         block_result = current["newBlocks"][0]
         _assert(len(block_result["candidates"]) == 2,
                 "two physically distinct Tables with matching real views must remain separate candidates")
@@ -1063,8 +1293,8 @@ EndNew
         decision["justification"] = "Confirmação sintética da origem física"
         independent_path.write_bytes(independent_path.read_bytes() + b"\n")
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
-        applied = operational._apply_decisions(operational.canonical_bytes(manifest), [current, sibling], corpus, delta)
+                                                overlay=overlay)
+        applied = operational._apply_decisions(operational.canonical_bytes(manifest), [current, sibling], corpus, delta, overlay)
         _assert(applied["decisionResults"][0]["status"] == "applied",
                 "a current exact selection with stable proofs and receipt should apply")
         _assert(block_result["selectedTableGuid"] == decision["scope"]["newTargets"][0]["table"]["guid"],
@@ -1075,9 +1305,9 @@ EndNew
                 "Table selection alone must not change automatic writability")
 
         stale = operational.analyze_procedure(delta_procedure, corpus, delta,
-                                              model_root=overlay, root_kinds_by_path=origins)
+                                              overlay=overlay)
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=overlay, root_kinds_by_path=origins)
+                                                overlay=overlay)
         request = operational._decision_request([stale, sibling], corpus, delta, "synthetic-front")
         manifest = request["manifestTemplate"]
         manifest["decisions"] = request["decisionChoices"][0]["decisionTemplates"]
@@ -1088,15 +1318,13 @@ EndNew
         decision["justification"] = "Confirmação sintética da origem física"
         table_path = delta / "Table" / "CustomerCopy.xml"
         table_path.write_bytes(table_path.read_bytes() + b"\n")
-        stale_overlay = root / "overlay-stale"
-        stale_overlay.mkdir()
-        stale_origins = operational._overlay_model_corpus(corpus, delta, stale_overlay)
+        stale_overlay = operational._compose_model_overlay(corpus, delta)
         reevaluated = operational.analyze_procedure(delta_procedure, corpus, delta,
-                                                    model_root=stale_overlay, root_kinds_by_path=stale_origins)
+                                                    overlay=stale_overlay)
         sibling = operational.analyze_procedure(independent_path, corpus, delta,
-                                                model_root=stale_overlay, root_kinds_by_path=stale_origins)
+                                                overlay=stale_overlay)
         stale_result = operational._apply_decisions(operational.canonical_bytes(manifest),
-                                                    [reevaluated, sibling], corpus, delta)
+                                                    [reevaluated, sibling], corpus, delta, stale_overlay)
         _assert(stale_result["decisionResults"][0]["status"] == "stale",
                 "a changed proof file must invalidate a previously prepared selection")
 

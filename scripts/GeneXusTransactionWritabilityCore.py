@@ -936,9 +936,14 @@ def _read_object_inventory(
     folder: str,
     expected_type_guid: str | None,
     errors: list[str],
+    object_files: dict[str, list[tuple[str, Path]]] | None = None,
 ) -> list[tuple[ElementTree.Element, Path, dict[str, object]]]:
     result: list[tuple[ElementTree.Element, Path, dict[str, object]]] = []
-    for path in _iter_object_files(root, folder, errors):
+    if object_files is None:
+        listed = [(path.relative_to(root).as_posix(), path) for path in _iter_object_files(root, folder, errors)]
+    else:
+        listed = object_files.get(folder, [])
+    for logical_path, path in listed:
         try:
             xml_root = _read_xml_root(path, folder)
         except ValueError as exc:
@@ -956,7 +961,7 @@ def _read_object_inventory(
             "type": folder,
             "guid": object_guid,
             "name": name,
-            "path": path.relative_to(root).as_posix(),
+            "path": logical_path,
             "rootKind": "corpus",
         }
         result.append((xml_root, path, ref))
@@ -1128,17 +1133,27 @@ def _parse_table(
                     str(object_ref["path"]), key_refs, indexes, errors)
 
 
-def _load_writability_model(corpus_folder: Path, catalog_path: Path | None = None) -> _WritabilityModel:
+def _load_writability_model(corpus_folder: Path, catalog_path: Path | None = None, *,
+                            object_files: dict[str, list[tuple[str, Path]]] | None = None) -> _WritabilityModel:
+    """Load the writability model from a corpus folder.
+
+    ``object_files`` replaces the folder listing with an explicit inventory: per
+    object type, ``(logical path, physical file)`` pairs already validated and
+    sorted by logical path.
+    """
     root = corpus_folder.resolve(strict=True)
     if not root.is_dir():
         raise ValueError(f"CorpusFolder not found: {root}")
     types = _catalog_types(catalog_path)
     errors: list[str] = []
-    attribute_records = _read_object_inventory(root, "Attribute", _type_guid(types, "Attribute"), errors)
+    attribute_records = _read_object_inventory(root, "Attribute", _type_guid(types, "Attribute"), errors,
+                                                 object_files)
     attributes, by_guid, by_name = _index_attributes(attribute_records, errors)
-    table_records = _read_object_inventory(root, "Table", _type_guid(types, "Table"), errors)
+    table_records = _read_object_inventory(root, "Table", _type_guid(types, "Table"), errors,
+                                             object_files)
     tables = [_parse_table(xml_root, path, ref, root, by_guid, by_name) for xml_root, path, ref in table_records]
-    tx_records = _read_object_inventory(root, "Transaction", _type_guid(types, "Transaction"), errors)
+    tx_records = _read_object_inventory(root, "Transaction", _type_guid(types, "Transaction"), errors,
+                                          object_files)
     transactions: list[dict[str, object]] = []
     levels: list[_LevelV2] = []
     for xml_root, path, ref in tx_records:
@@ -1149,7 +1164,8 @@ def _load_writability_model(corpus_folder: Path, catalog_path: Path | None = Non
             if roots:
                 levels.extend(_parse_level_tree(transaction, _xml_attr(part, "type"), roots, by_guid, by_name))
     subtype_map: dict[str, str] = {}
-    subtype_records = _read_object_inventory(root, "SubTypeGroup", _type_guid(types, "SubTypeGroup"), errors)
+    subtype_records = _read_object_inventory(root, "SubTypeGroup", _type_guid(types, "SubTypeGroup"), errors,
+                                               object_files)
     for xml_root, _, _ in subtype_records:
         for subtype in _xml_descendants(xml_root, "Subtype"):
             names = _xml_children(subtype, "Name")

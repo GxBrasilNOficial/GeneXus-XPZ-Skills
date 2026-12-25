@@ -14,9 +14,7 @@ import datetime as dt
 import hashlib
 import json
 import re
-import shutil
 import sys
-import tempfile
 import uuid
 import xml.sax
 import xml.etree.ElementTree as ElementTree
@@ -31,6 +29,7 @@ from GeneXusSourceLexer import OperationalError, Token, lex_source
 
 SOURCE_PART_TYPE_GUID = "528d1c06-a9c2-420d-bd35-21dca83f12ff"
 PROCEDURE_TYPE_GUID = "84a12160-f59b-4ad7-a683-ea4481ac23e9"
+MODELED_FOLDERS = ("Attribute", "Table", "Transaction", "SubTypeGroup")
 
 
 class _OverlayOrigins(dict[str, str]):
@@ -39,6 +38,27 @@ class _OverlayOrigins(dict[str, str]):
     def __init__(self) -> None:
         super().__init__()
         self.source_paths_by_overlay_path: dict[str, str] = {}
+
+
+class _ModelOverlay:
+    """Corpus plus front composed in memory: logical path to the file that holds it."""
+
+    def __init__(self, files: dict[str, list[tuple[str, Path]]], origins: _OverlayOrigins) -> None:
+        self.files = files
+        self.origins = origins
+        self._by_logical = {logical.casefold(): path for entries in files.values() for logical, path in entries}
+        self._logical_by_source = {source.casefold(): logical.casefold()
+                                   for logical, source in origins.source_paths_by_overlay_path.items()}
+
+    def physical(self, logical: str) -> Path | None:
+        return self._by_logical.get(logical.casefold())
+
+    def physical_by_logical_or_source(self, relative: str) -> Path | None:
+        found = self.physical(relative)
+        if found is not None:
+            return found
+        logical = self._logical_by_source.get(relative.casefold())
+        return self._by_logical.get(logical) if logical is not None else None
 
 
 class DecisionIssue(OperationalError):
@@ -163,14 +183,11 @@ def _strict_xml(path: Path) -> ElementTree.Element:
     return root
 
 
-def _overlay_model_corpus(corpus_root: Path, delta_root: Path,
-                          overlay_root: Path) -> _OverlayOrigins:
-    """Build a disposable XML-only corpus overlay; source roots remain untouched."""
-    origins = _OverlayOrigins()
-    modeled_folders = ("Attribute", "Table", "Transaction", "SubTypeGroup")
+def _front_model_sources(delta_root: Path) -> dict[str, list[tuple[Path, Path, str | None]]]:
+    """Validate the front's model XML: per type, (file, path inside the type folder, GUID)."""
     catalog_types = automatic._catalog_types()
     modeled_type_folders: dict[str, str] = {}
-    for folder in modeled_folders:
+    for folder in MODELED_FOLDERS:
         type_guid = automatic._type_guid(catalog_types, folder)
         normalized_guid = _xml_guid(type_guid) if type_guid else None
         if folder != "Attribute" and normalized_guid is None:
@@ -178,7 +195,7 @@ def _overlay_model_corpus(corpus_root: Path, delta_root: Path,
         if normalized_guid:
             modeled_type_folders[normalized_guid] = folder
 
-    flat_delta_sources: dict[str, list[tuple[Path, Path]]] = {folder: [] for folder in modeled_folders}
+    flat_delta_sources: dict[str, list[tuple[Path, Path]]] = {folder: [] for folder in MODELED_FOLDERS}
     for source in sorted(delta_root.glob("*.xml"), key=lambda item: item.name.casefold()):
         try:
             source.resolve(strict=True).relative_to(delta_root.resolve(strict=True))
@@ -199,38 +216,14 @@ def _overlay_model_corpus(corpus_root: Path, delta_root: Path,
         if folder:
             flat_delta_sources[folder].append((source, Path(source.name)))
 
-    for folder in modeled_folders:
-        source_folder = corpus_root / folder
-        target_folder = overlay_root / folder
-        if source_folder.is_dir():
-            target_folder.mkdir(parents=True, exist_ok=True)
-            for source in sorted(source_folder.rglob("*.xml"), key=lambda item: item.relative_to(source_folder).as_posix()):
-                try:
-                    source.resolve(strict=True).relative_to(corpus_root.resolve(strict=True))
-                except (OSError, ValueError) as exc:
-                    raise OperationalError(f"corpus model path escapes its root: {source}") from exc
-                target = target_folder / source.relative_to(source_folder)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, target)
-                origins[(Path(folder) / source.relative_to(source_folder)).as_posix()] = "corpus"
-
-    for folder in modeled_folders:
+    result: dict[str, list[tuple[Path, Path, str | None]]] = {}
+    for folder in MODELED_FOLDERS:
         delta_folder = delta_root / folder
-        existing_by_guid: dict[str, list[Path]] = {}
-        target_folder = overlay_root / folder
-        target_folder.mkdir(parents=True, exist_ok=True)
-        for existing in target_folder.rglob("*.xml"):
-            try:
-                node = automatic._parse_xml_without_doctype(existing.read_bytes())
-            except (ElementTree.ParseError, xml.sax.SAXException, ValueError, OSError) as exc:
-                raise OperationalError(f"overlay base has invalid XML: {existing}: {exc}") from exc
-            guid = _xml_guid(next((value for key, value in node.attrib.items() if key.casefold() == "guid"), ""))
-            if guid:
-                existing_by_guid.setdefault(guid, []).append(existing)
         seen_delta_guids: set[str] = set()
         delta_sources = [(source, source.relative_to(delta_folder))
                          for source in delta_folder.rglob("*.xml")] if delta_folder.is_dir() else []
         delta_sources.extend(flat_delta_sources[folder])
+        validated: list[tuple[Path, Path, str | None]] = []
         for source, relative_in_folder in sorted(
                 delta_sources, key=lambda item: item[0].relative_to(delta_root).as_posix()):
             try:
@@ -246,29 +239,57 @@ def _overlay_model_corpus(corpus_root: Path, delta_root: Path,
                 raise OperationalError(f"delta model repeats object GUID {guid}: {folder}")
             if guid:
                 seen_delta_guids.add(guid)
-            path_match = next((item for item in target_folder.rglob("*.xml")
-                               if item.relative_to(target_folder).as_posix().casefold()
-                               == relative_in_folder.as_posix().casefold()), None)
+            validated.append((source, relative_in_folder, guid))
+        result[folder] = validated
+    return result
+
+
+def _compose_model_overlay(corpus_root: Path, delta_root: Path) -> _ModelOverlay:
+    """List corpus and front together, the front prevailing; no file is copied or written."""
+    front = _front_model_sources(delta_root)
+    origins = _OverlayOrigins()
+    files: dict[str, list[tuple[str, Path]]] = {}
+    resolved_corpus = corpus_root.resolve(strict=True)
+    for folder in MODELED_FOLDERS:
+        source_folder = corpus_root / folder
+        current: dict[str, tuple[str, Path]] = {}
+        # Built from the corpus alone and left as it is while the front is applied.
+        existing_by_guid: dict[str, list[str]] = {}
+        if source_folder.is_dir():
+            for source in sorted(source_folder.rglob("*.xml"), key=lambda item: item.relative_to(source_folder).as_posix()):
+                try:
+                    source.resolve(strict=True).relative_to(resolved_corpus)
+                except (OSError, ValueError) as exc:
+                    raise OperationalError(f"corpus model path escapes its root: {source}") from exc
+                try:
+                    node = automatic._parse_xml_without_doctype(source.read_bytes())
+                except (ElementTree.ParseError, xml.sax.SAXException, ValueError, OSError) as exc:
+                    raise OperationalError(f"overlay base has invalid XML: {source}: {exc}") from exc
+                logical = (Path(folder) / source.relative_to(source_folder)).as_posix()
+                current[logical.casefold()] = (logical, source)
+                origins[logical] = "corpus"
+                guid = _xml_guid(next((value for key, value in node.attrib.items() if key.casefold() == "guid"), ""))
+                if guid:
+                    existing_by_guid.setdefault(guid, []).append(logical)
+        for source, relative_in_folder, guid in front[folder]:
+            logical = (Path(folder) / relative_in_folder).as_posix()
+            key = logical.casefold()
             guid_matches = existing_by_guid.get(guid, []) if guid else []
             if len(guid_matches) > 1:
                 raise OperationalError(f"overlay cannot resolve duplicate base GUID {guid}: {folder}")
-            replace_path = guid_matches[0] if guid_matches else path_match
-            if replace_path is not None:
-                old_rel = replace_path.relative_to(overlay_root).as_posix()
-                replace_path.unlink()
-                origins.pop(old_rel, None)
-                origins.source_paths_by_overlay_path.pop(old_rel, None)
-            destination = target_folder / relative_in_folder
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            if destination.exists():
-                if replace_path is None or destination != replace_path:
-                    raise OperationalError(f"delta path collides with a different base object: {destination}")
-                destination.unlink()
-            shutil.copyfile(source, destination)
-            overlay_relative = destination.relative_to(overlay_root).as_posix()
-            origins[overlay_relative] = "delta"
-            origins.source_paths_by_overlay_path[overlay_relative] = source.relative_to(delta_root).as_posix()
-    return origins
+            path_match = current[key][0] if key in current else None
+            replaced = guid_matches[0] if guid_matches else path_match
+            if replaced is not None:
+                current.pop(replaced.casefold(), None)
+                origins.pop(replaced, None)
+                origins.source_paths_by_overlay_path.pop(replaced, None)
+            if key in current:
+                raise OperationalError(f"delta path collides with a different base object: {current[key][1]}")
+            current[key] = (logical, source)
+            origins[logical] = "delta"
+            origins.source_paths_by_overlay_path[logical] = source.relative_to(delta_root).as_posix()
+        files[folder] = sorted(current.values(), key=lambda item: item[0])
+    return _ModelOverlay(files, origins)
 
 
 def _apply_overlay_source_paths(model: Any, origins: dict[str, str] | None) -> dict[str, str]:
@@ -913,11 +934,11 @@ def _occurrence_identity(level: Any, ref: Any, attribute: Any | None) -> dict[st
 
 
 def _transaction_snapshot(transaction_path: Path, corpus_root: Path, *,
-                          root_kinds_by_path: dict[str, str] | None = None,
+                          overlay: _ModelOverlay | None = None,
                           source_roots: dict[str, Path] | None = None) -> tuple[Any, Any, list[Any], list[Any]]:
     """Load automatic and isolated contextual copies for one Transaction snapshot."""
-    model = automatic._load_writability_model(corpus_root)
-    _apply_overlay_source_paths(model, root_kinds_by_path)
+    model = automatic._load_writability_model(corpus_root, object_files=overlay.files if overlay else None)
+    _apply_overlay_source_paths(model, overlay.origins if overlay else None)
     model.source_roots = source_roots or {"corpus": corpus_root.resolve(strict=True)}
     for item in model.transactions:
         item["rootKind"] = _model_root_kind(model, str(item["path"]))
@@ -1649,15 +1670,13 @@ def analyze_transaction(transaction_path: Path, corpus_root: Path, *, front_id: 
                         decision_raw: bytes | None = None,
                         include_request: bool = False,
                         delta_root: Path | None = None,
-                        model_root: Path | None = None,
-                        root_kinds_by_path: dict[str, str] | None = None,
+                        overlay: _ModelOverlay | None = None,
                         source_roots: dict[str, Path] | None = None,
                         display_path: Path | None = None) -> dict[str, Any]:
     corpus_root = corpus_root.resolve(strict=True)
     transaction_path = transaction_path.resolve(strict=True)
     model, contextual_model, automatic_rows, contextual_levels = _transaction_snapshot(
-        transaction_path, (model_root or corpus_root).resolve(strict=True),
-        root_kinds_by_path=root_kinds_by_path,
+        transaction_path, corpus_root, overlay=overlay,
         source_roots=source_roots or {"corpus": corpus_root,
                                      **({"delta": delta_root.resolve(strict=True)} if delta_root else {})})
     transaction = next(item for item in model.transactions
@@ -1951,7 +1970,7 @@ def _set_decision_diagnostics(results: list[dict[str, Any]], manifest: dict[str,
 
 def _apply_transaction_context_to_new_results(
     manifest: dict[str, Any], results: list[dict[str, Any]], corpus_root: Path,
-    delta_root: Path | None,
+    delta_root: Path | None, overlay: _ModelOverlay | None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     transaction_types = {"bind-table-group", "resolve-inferred-relation", "reject-inferred-relation"}
     decisions = [item for item in manifest["decisions"] if item["type"] in transaction_types]
@@ -1976,120 +1995,115 @@ def _apply_transaction_context_to_new_results(
     semantic_digests: dict[str, str] = {}
     row_context: dict[bytes, dict[str, Any]] = {}
     applied_bindings: list[dict[str, Any]] = []
-    overlay_context: Any = tempfile.TemporaryDirectory(prefix="gx-writability-new-context-") if delta_root else None
-    try:
-        model_root = Path(overlay_context.name) if overlay_context else corpus_root
-        root_kinds = _overlay_model_corpus(corpus_root, delta_root, model_root) if delta_root else None
-        source_roots = {"corpus": corpus_root.resolve(strict=True)}
-        if delta_root:
-            source_roots["delta"] = delta_root.resolve(strict=True)
-        for key, transaction_decisions in by_transaction.items():
-            group_ids = {item["decisionId"] for item in transaction_decisions}
-            unsupported: set[str] = set()
-            for decision in transaction_decisions:
-                pending = list(decision["dependsOnDecisionIds"])
-                visited: set[str] = set()
-                while pending:
-                    dependency = pending.pop()
-                    if dependency in visited:
-                        continue
-                    visited.add(dependency)
-                    dependency_decision = decisions_by_id.get(dependency)
-                    if dependency_decision is None or dependency not in group_ids:
-                        unsupported.add(decision["decisionId"])
-                        break
-                    pending.extend(dependency_decision["dependsOnDecisionIds"])
-            active = [item for item in transaction_decisions if item["decisionId"] not in unsupported]
-            for identifier in unsupported:
-                statuses[identifier] = {"decisionId": identifier, "status": "stale",
-                                        "reasonCodes": ["transaction-context-predecessor-out-of-scope"]}
-            if not active:
-                continue
-            transaction_ref = transaction_refs[key]
-            root_kind = transaction_ref["rootKind"]
-            real_root = corpus_root if root_kind == "corpus" else delta_root
-            if real_root is None:
-                for decision in active:
-                    statuses[decision["decisionId"]] = {
-                        "decisionId": decision["decisionId"], "status": "stale",
-                        "reasonCodes": ["transaction-context-root-unavailable"],
-                    }
-                continue
-            try:
-                _relative_path(real_root, transaction_ref["path"])
-                transaction_path = _relative_path(model_root, transaction_ref["path"])
-                submanifest = {**manifest, "decisions": active}
-                analysis = analyze_transaction(
-                    transaction_path, corpus_root, front_id=manifest["frontId"],
-                    decision_raw=canonical_bytes(submanifest), delta_root=delta_root,
-                    model_root=model_root, root_kinds_by_path=root_kinds,
-                    source_roots=source_roots,
-                )
-            except (OperationalError, OSError, ValueError, KeyError, CanonicalJsonError) as exc:
-                for decision in active:
-                    statuses[decision["decisionId"]] = {
-                        "decisionId": decision["decisionId"], "status": "stale",
-                        "reasonCodes": ["transaction-context-validation-failed"], "detail": str(exc),
-                    }
-                continue
-            for item in analysis.get("decisionResults", []):
-                identifier = item["decisionId"]
-                statuses[identifier] = item
-                if item.get("status") == "applied":
-                    decision = decisions_by_id[identifier]
-                    semantic_digests[identifier] = _semantic_decision_digest(
-                        manifest["frontId"], manifest["ruleVersion"], decision)
-            for row in analysis.get("levelAttributes", []):
-                if row.get("decisionState") == "applied" and row.get("contextualAnalysis") is not None:
-                    row_context.setdefault(canonical_bytes(row["identity"]), row)
+    source_roots = {"corpus": corpus_root.resolve(strict=True)}
+    if delta_root:
+        source_roots["delta"] = delta_root.resolve(strict=True)
+    for key, transaction_decisions in by_transaction.items():
+        group_ids = {item["decisionId"] for item in transaction_decisions}
+        unsupported: set[str] = set()
+        for decision in transaction_decisions:
+            pending = list(decision["dependsOnDecisionIds"])
+            visited: set[str] = set()
+            while pending:
+                dependency = pending.pop()
+                if dependency in visited:
+                    continue
+                visited.add(dependency)
+                dependency_decision = decisions_by_id.get(dependency)
+                if dependency_decision is None or dependency not in group_ids:
+                    unsupported.add(decision["decisionId"])
+                    break
+                pending.extend(dependency_decision["dependsOnDecisionIds"])
+        active = [item for item in transaction_decisions if item["decisionId"] not in unsupported]
+        for identifier in unsupported:
+            statuses[identifier] = {"decisionId": identifier, "status": "stale",
+                                    "reasonCodes": ["transaction-context-predecessor-out-of-scope"]}
+        if not active:
+            continue
+        transaction_ref = transaction_refs[key]
+        root_kind = transaction_ref["rootKind"]
+        real_root = corpus_root if root_kind == "corpus" else delta_root
+        if real_root is None:
             for decision in active:
-                if (decision["type"] == "bind-table-group"
-                        and statuses.get(decision["decisionId"], {}).get("status") == "applied"):
-                    applied_bindings.append(decision["scope"]["tableBindings"][0])
+                statuses[decision["decisionId"]] = {
+                    "decisionId": decision["decisionId"], "status": "stale",
+                    "reasonCodes": ["transaction-context-root-unavailable"],
+                }
+            continue
+        try:
+            transaction_path = _relative_path(real_root, transaction_ref["path"])
+            if overlay is not None:
+                transaction_path = overlay.physical_by_logical_or_source(transaction_ref["path"])
+                if transaction_path is None:
+                    raise OperationalError(f"proof path is not a file: {transaction_ref['path']}")
+            submanifest = {**manifest, "decisions": active}
+            analysis = analyze_transaction(
+                transaction_path, corpus_root, front_id=manifest["frontId"],
+                decision_raw=canonical_bytes(submanifest), delta_root=delta_root,
+                overlay=overlay, source_roots=source_roots,
+            )
+        except (OperationalError, OSError, ValueError, KeyError, CanonicalJsonError) as exc:
+            for decision in active:
+                statuses[decision["decisionId"]] = {
+                    "decisionId": decision["decisionId"], "status": "stale",
+                    "reasonCodes": ["transaction-context-validation-failed"], "detail": str(exc),
+                }
+            continue
+        for item in analysis.get("decisionResults", []):
+            identifier = item["decisionId"]
+            statuses[identifier] = item
+            if item.get("status") == "applied":
+                decision = decisions_by_id[identifier]
+                semantic_digests[identifier] = _semantic_decision_digest(
+                    manifest["frontId"], manifest["ruleVersion"], decision)
+        for row in analysis.get("levelAttributes", []):
+            if row.get("decisionState") == "applied" and row.get("contextualAnalysis") is not None:
+                row_context.setdefault(canonical_bytes(row["identity"]), row)
+        for decision in active:
+            if (decision["type"] == "bind-table-group"
+                    and statuses.get(decision["decisionId"], {}).get("status") == "applied"):
+                applied_bindings.append(decision["scope"]["tableBindings"][0])
 
-        for _procedure, block in _all_blocks(results):
-            for group in block.get("candidates", []):
-                kept_views: list[dict[str, Any]] = []
-                for view in group.get("views", []):
-                    matching_bindings = [binding for binding in applied_bindings
-                                         if canonical_bytes(binding["transaction"]) == canonical_bytes(view["transaction"])
-                                         and binding["partType"] == view["partType"]
-                                         and canonical_bytes(binding["level"]) == canonical_bytes(view["level"])]
-                    if matching_bindings:
-                        if not any(binding["table"].get("guid") == group["table"].get("guid")
-                                   and binding["table"].get("path") == group["table"].get("path")
-                                   for binding in matching_bindings):
-                            continue
-                        view["associationStatus"] = "resolved-level-type-and-table-key"
-                    kept_views.append(view)
-                group["views"] = kept_views
-                for assignment_target in group.get("assignmentTargets", []):
-                    for occurrence in assignment_target.get("occurrences", []):
-                        context = row_context.get(canonical_bytes(occurrence["occurrence"]))
-                        if context is None:
-                            continue
-                        occurrence["contextualAnalysis"] = context["contextualAnalysis"]
-                        occurrence["effectiveWritable"] = context["effectiveWritable"]
-                        occurrence["effectiveCanAssignInNew"] = context["effectiveCanAssignInNew"]
-                        occurrence["decisionState"] = context["decisionState"]
-                        occurrence["decisionIds"] = context["decisionIds"]
-                        occurrence["decisionReceipts"] = context.get("decisionReceipts", [])
-                        occurrence["pendingDecisions"] = context.get("pendingDecisions", [])
-                group["selectable"], group["selectionReasonCodes"] = _selection_eligibility(
-                    group["views"], group.get("assignmentTargets", []))
-            block["candidates"] = [group for group in block.get("candidates", []) if group["views"]]
-            if block.get("candidateState") != "new-extraction-incomplete":
-                block["candidateState"] = ("new-target-ambiguous" if len(block["candidates"]) > 1
-                                            else "candidate" if block["candidates"]
-                                            else "new-target-unresolved")
-    finally:
-        if overlay_context is not None:
-            overlay_context.cleanup()
+    for _procedure, block in _all_blocks(results):
+        for group in block.get("candidates", []):
+            kept_views: list[dict[str, Any]] = []
+            for view in group.get("views", []):
+                matching_bindings = [binding for binding in applied_bindings
+                                     if canonical_bytes(binding["transaction"]) == canonical_bytes(view["transaction"])
+                                     and binding["partType"] == view["partType"]
+                                     and canonical_bytes(binding["level"]) == canonical_bytes(view["level"])]
+                if matching_bindings:
+                    if not any(binding["table"].get("guid") == group["table"].get("guid")
+                               and binding["table"].get("path") == group["table"].get("path")
+                               for binding in matching_bindings):
+                        continue
+                    view["associationStatus"] = "resolved-level-type-and-table-key"
+                kept_views.append(view)
+            group["views"] = kept_views
+            for assignment_target in group.get("assignmentTargets", []):
+                for occurrence in assignment_target.get("occurrences", []):
+                    context = row_context.get(canonical_bytes(occurrence["occurrence"]))
+                    if context is None:
+                        continue
+                    occurrence["contextualAnalysis"] = context["contextualAnalysis"]
+                    occurrence["effectiveWritable"] = context["effectiveWritable"]
+                    occurrence["effectiveCanAssignInNew"] = context["effectiveCanAssignInNew"]
+                    occurrence["decisionState"] = context["decisionState"]
+                    occurrence["decisionIds"] = context["decisionIds"]
+                    occurrence["decisionReceipts"] = context.get("decisionReceipts", [])
+                    occurrence["pendingDecisions"] = context.get("pendingDecisions", [])
+            group["selectable"], group["selectionReasonCodes"] = _selection_eligibility(
+                group["views"], group.get("assignmentTargets", []))
+        block["candidates"] = [group for group in block.get("candidates", []) if group["views"]]
+        if block.get("candidateState") != "new-extraction-incomplete":
+            block["candidateState"] = ("new-target-ambiguous" if len(block["candidates"]) > 1
+                                        else "candidate" if block["candidates"]
+                                        else "new-target-unresolved")
     return statuses, semantic_digests
 
 
 def _apply_decisions(manifest_raw: bytes, results: list[dict[str, Any]], corpus_root: Path,
-                     delta_root: Path | None) -> dict[str, Any]:
+                     delta_root: Path | None, overlay: _ModelOverlay | None) -> dict[str, Any]:
     manifest = _validate_manifest(manifest_raw)
     if Path(manifest["corpusRoot"]).resolve(strict=True) != corpus_root.resolve(strict=True):
         raise OperationalError("decision manifest corpusRoot does not match the evaluated corpus")
@@ -2104,7 +2118,7 @@ def _apply_decisions(manifest_raw: bytes, results: list[dict[str, Any]], corpus_
     decisions_by_id = {item["decisionId"]: item for item in manifest["decisions"]}
     front_id = manifest["frontId"]
     statuses, semantic_digests = _apply_transaction_context_to_new_results(
-        manifest, results, corpus_root, delta_root)
+        manifest, results, corpus_root, delta_root, overlay)
     transaction_decision_ids = {item["decisionId"] for item in manifest["decisions"]
                                 if item["type"] in {"bind-table-group", "resolve-inferred-relation",
                                                     "reject-inferred-relation"}}
@@ -2319,7 +2333,7 @@ def _apply_decisions(manifest_raw: bytes, results: list[dict[str, Any]], corpus_
         if surviving_decisions:
             replay_manifest = {**manifest, "decisions": surviving_decisions}
             replay = _apply_decisions(canonical_bytes(replay_manifest), rebuilt_results,
-                                      corpus_root, delta_root)
+                                      corpus_root, delta_root, overlay)
             replay_statuses = replay["statuses"]
         final_statuses = dict(statuses)
         for decision in surviving_decisions:
@@ -2385,32 +2399,55 @@ def _apply_decisions(manifest_raw: bytes, results: list[dict[str, Any]], corpus_
              for item in manifest["decisions"]], "statuses": statuses}
 
 
-def _candidate_groups(source_root: Path, procedure_path: Path, source_sha: str,
-                      source_text: str, blocks: list[NewBlock], root_kind: str = "delta",
-                      delta_root: Path | None = None,
-                      corpus_reference_root: Path | None = None,
-                      root_kinds_by_path: dict[str, str] | None = None) -> dict[str, object]:
-    corpus_reference_root = corpus_reference_root or source_root
-    root_kinds_by_path = root_kinds_by_path or {}
-    model = automatic._load_writability_model(source_root)
-    _apply_overlay_source_paths(model, root_kinds_by_path)
-    model.source_roots = {"corpus": corpus_reference_root.resolve(strict=True),
-                          **({"delta": delta_root.resolve(strict=True)} if delta_root else {})}
-    for transaction in model.transactions:
-        transaction["rootKind"] = _model_root_kind(model, str(transaction.get("path", "")))
-    relations, table_views = automatic._table_relation_index(model)
+@dataclass(frozen=True)
+class _NewModel:
+    """Model shared by every procedure of one run, already keyed to source paths."""
+
+    model: Any
+    table_views: dict[str, list[Any]]
+    attrs_by_name: dict[str, list[Any]]
+    tables_by_guid: dict[str, Any]
+    rows_by_key: dict[tuple[object, ...], Any]
+
+
+def _load_new_model(corpus_root: Path, delta_root: Path | None, overlay: _ModelOverlay | None,
+                    assignment_names: set[str]) -> _NewModel:
+    model = automatic._load_writability_model(corpus_root, object_files=overlay.files if overlay else None)
     attrs_by_guid: dict[str, list[automatic._AttributeObject]] = {}
     attrs_by_name: dict[str, list[automatic._AttributeObject]] = {}
-    tables_by_guid: dict[str, automatic._TableV2] = {}
     for attribute in model.attributes:
         if attribute.guid:
             attrs_by_guid.setdefault(attribute.guid, []).append(attribute)
         attrs_by_name.setdefault(attribute.name.casefold(), []).append(attribute)
-    tables_by_guid = {table.guid: table for table in model.tables if table.guid}
-    automatic_rows = automatic.build_corpus_writability(source_root,
-                                                          automatic._type_guid(automatic._catalog_types(), "Transaction") or "")
-    _apply_overlay_source_paths_to_rows(automatic_rows, root_kinds_by_path)
-    rows_by_key = {_row_identity_key(row): row for row in automatic_rows}
+    wanted = {attrs_by_name[name][0].guid for name in assignment_names
+              if len(attrs_by_name.get(name, [])) == 1 and attrs_by_name[name][0].guid}
+    relations, table_views = automatic._table_relation_index(model)
+    # The model stays whole for relation and subtype search; only the levels that
+    # hold an assigned attribute are classified.
+    rows = [row for level in model.levels if any(ref.guid in wanted for ref in level.attributes)
+            for row in automatic._classify_model_level(level, model, attrs_by_guid, relations, table_views)]
+    # Source paths replace logical ones once, after classification: a second pass
+    # over the same model would turn a flat front object back into corpus.
+    origins = overlay.origins if overlay else None
+    _apply_overlay_source_paths(model, origins)
+    _apply_overlay_source_paths_to_rows(rows, origins)
+    model.source_roots = {"corpus": corpus_root.resolve(strict=True),
+                          **({"delta": delta_root.resolve(strict=True)} if delta_root else {})}
+    for transaction in model.transactions:
+        transaction["rootKind"] = _model_root_kind(model, str(transaction.get("path", "")))
+    return _NewModel(model, table_views, attrs_by_name,
+                     {table.guid: table for table in model.tables if table.guid},
+                     {_row_identity_key(row): row for row in rows})
+
+
+def _candidate_groups(new_model: _NewModel, procedure_path: Path, source_sha: str,
+                      source_text: str, blocks: list[NewBlock], corpus_reference_root: Path,
+                      root_kind: str = "delta", delta_root: Path | None = None) -> dict[str, object]:
+    model = new_model.model
+    table_views = new_model.table_views
+    attrs_by_name = new_model.attrs_by_name
+    tables_by_guid = new_model.tables_by_guid
+    rows_by_key = new_model.rows_by_key
     procedure_root, procedure_guid, _ = _procedure_source(procedure_path)
     procedure_name = _procedure_name(procedure_root) or procedure_path.stem
     procedure_absolute = procedure_path.resolve(strict=True)
@@ -2590,13 +2627,17 @@ def _candidate_groups(source_root: Path, procedure_path: Path, source_sha: str,
             "writabilityRuleVersion": automatic.WRITABILITY_RULE_VERSION,
             "inventoryStatus": "partial" if model.errors else "complete-in-model",
             "transactionsIndexed": len(model.transactions),
-            "inventoryErrors": model.errors,
+            "inventoryErrors": list(model.errors),
             "newBlocks": block_results}
 
 
+def _assignment_names(blocks: list[NewBlock]) -> set[str]:
+    return {assignment.name.casefold() for block in blocks for assignment in block.assignments}
+
+
 def analyze_procedure(procedure_path: Path, corpus_root: Path,
-                      delta_root: Path | None = None, *, model_root: Path | None = None,
-                      root_kinds_by_path: dict[str, str] | None = None) -> dict[str, object]:
+                      delta_root: Path | None = None, *, overlay: _ModelOverlay | None = None,
+                      new_model: _NewModel | None = None) -> dict[str, object]:
     procedure = procedure_path.resolve(strict=True)
     corpus = corpus_root.resolve(strict=True)
     root, guid, source = _procedure_source(procedure)
@@ -2626,9 +2667,10 @@ def analyze_procedure(procedure_path: Path, corpus_root: Path,
                     "type": "Procedure", "guid": guid, "name": name, "path": relative,
                     "rootKind": root_kind},
                 "newBlocks": [], "reasonCodes": ["new-no-blocks"], "writabilityRuleVersion": automatic.WRITABILITY_RULE_VERSION}
-    result = _candidate_groups(model_root or corpus, procedure, source_sha, source, blocks,
-                               delta_root=delta_root, corpus_reference_root=corpus,
-                               root_kinds_by_path=root_kinds_by_path)
+    if new_model is None:
+        new_model = _load_new_model(corpus, delta_root, overlay, _assignment_names(blocks))
+    result = _candidate_groups(new_model, procedure, source_sha, source, blocks, corpus,
+                               delta_root=delta_root)
     if delta_root is not None and procedure.is_relative_to(delta_root.resolve(strict=True)):
         result["procedure"] = {**result["procedure"], "rootKind": "delta",
                                 "path": procedure.relative_to(delta_root.resolve(strict=True)).as_posix()}
@@ -2697,39 +2739,33 @@ def main() -> int:
                                              include_request=args.request_path is not None,
                                              display_path=input_transaction)
             else:
-                with tempfile.TemporaryDirectory(prefix="gx-writability-transaction-overlay-") as temp_folder:
-                    overlay_root = Path(temp_folder)
-                    origins = _overlay_model_corpus(corpus_root, delta_root, overlay_root)
-                    candidate_path: Path | None = None
-                    for source_root in (delta_root, corpus_root):
-                        try:
-                            relative = input_transaction.relative_to(source_root).as_posix()
-                        except ValueError:
-                            continue
-                        possible = overlay_root / relative
-                        if possible.is_file():
-                            candidate_path = possible
-                            break
-                    if candidate_path is None:
-                        input_xml = _strict_xml(input_transaction)
-                        input_guid = _xml_guid(input_xml.attrib.get("guid", ""))
-                        matches = [overlay_root / path for path, _kind in origins.items()
-                                   if path.startswith("Transaction/")
-                                   and _xml_guid(_strict_xml(overlay_root / path).attrib.get("guid", "")) == input_guid]
-                        if len(matches) != 1:
-                            raise OperationalError("Transaction cannot be resolved uniquely in corpus/delta overlay")
-                        candidate_path = matches[0]
-                    relative = candidate_path.relative_to(overlay_root).as_posix()
-                    root_kind = origins.get(relative, "corpus")
-                    display_root = delta_root if root_kind == "delta" else corpus_root
-                    source_relative = origins.source_paths_by_overlay_path.get(relative, relative)
-                    display_path = display_root / source_relative
-                    result = analyze_transaction(
-                        candidate_path, corpus_root, model_root=overlay_root, front_id=args.front_id,
-                        decision_raw=decision_raw, include_request=args.request_path is not None,
-                        delta_root=delta_root, root_kinds_by_path=origins,
-                        source_roots={"corpus": corpus_root, "delta": delta_root},
-                        display_path=display_path)
+                overlay = _compose_model_overlay(corpus_root, delta_root)
+                relative: str | None = None
+                for source_root in (delta_root, corpus_root):
+                    try:
+                        possible = input_transaction.relative_to(source_root).as_posix()
+                    except ValueError:
+                        continue
+                    if overlay.physical(possible) is not None:
+                        relative = possible
+                        break
+                if relative is None:
+                    input_xml = _strict_xml(input_transaction)
+                    input_guid = _xml_guid(input_xml.attrib.get("guid", ""))
+                    matches = [logical for logical, path in overlay.files["Transaction"]
+                               if _xml_guid(_strict_xml(path).attrib.get("guid", "")) == input_guid]
+                    if len(matches) != 1:
+                        raise OperationalError("Transaction cannot be resolved uniquely in corpus/delta overlay")
+                    relative = matches[0]
+                root_kind = overlay.origins.get(relative, "corpus")
+                display_root = delta_root if root_kind == "delta" else corpus_root
+                source_relative = overlay.origins.source_paths_by_overlay_path.get(relative, relative)
+                result = analyze_transaction(
+                    overlay.physical(relative), corpus_root, overlay=overlay, front_id=args.front_id,
+                    decision_raw=decision_raw, include_request=args.request_path is not None,
+                    delta_root=delta_root,
+                    source_roots={"corpus": corpus_root, "delta": delta_root},
+                    display_path=display_root / source_relative)
             if args.request_path:
                 request_path = args.request_path.resolve()
                 request_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2759,22 +2795,28 @@ def main() -> int:
             raise OperationalError("provide --procedure-path or a front folder containing a Procedure")
         if args.front_folder and delta_root != args.front_folder.resolve(strict=True):
             raise OperationalError("front-folder and delta-root must identify the same snapshot")
+        has_new = False
+        assignment_names: set[str] = set()
+        for path in paths:
+            blocks = extract_new_blocks(_procedure_source(path)[2])
+            has_new = has_new or bool(blocks)
+            assignment_names |= _assignment_names(blocks)
+        overlay = None
         if delta_root:
-            with tempfile.TemporaryDirectory(prefix="gx-writability-overlay-") as temp_folder:
-                overlay_root = Path(temp_folder)
-                origins = _overlay_model_corpus(corpus_root, delta_root, overlay_root)
-                results = [analyze_procedure(path, corpus_root, delta_root,
-                                             model_root=overlay_root,
-                                             root_kinds_by_path=origins) for path in paths]
-        else:
-            results = [analyze_procedure(path, corpus_root) for path in paths]
+            if has_new or args.decision_path:
+                overlay = _compose_model_overlay(corpus_root, delta_root)
+            else:
+                _front_model_sources(delta_root)
+        new_model = _load_new_model(corpus_root, delta_root, overlay, assignment_names) if has_new else None
+        results = [analyze_procedure(path, corpus_root, delta_root, overlay=overlay, new_model=new_model)
+                   for path in paths]
         front_id = args.front_id or (delta_root.name if delta_root else corpus_root.name)
         decision_summary: dict[str, Any] | None = None
         manifest_error: str | None = None
         if args.decision_path:
             try:
                 decision_summary = _apply_decisions(args.decision_path.resolve(strict=True).read_bytes(),
-                                                    results, corpus_root, delta_root)
+                                                    results, corpus_root, delta_root, overlay)
             except (OperationalError, ValueError, OSError, CanonicalJsonError) as exc:
                 manifest_error = str(exc)
                 for procedure, block in _all_blocks(results):
