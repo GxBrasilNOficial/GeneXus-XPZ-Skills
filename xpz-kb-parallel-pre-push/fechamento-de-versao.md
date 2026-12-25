@@ -1,6 +1,6 @@
 # Revisão de fechamento de versão da KB
 
-Quando o responsável pedir a revisão de fechamento de uma versão da KB — explicitamente, por pergunta que identifique uma versão em fechamento e peça gaps/erros/regressões/aptidão para publicar, ou por pedido de pré-push que mencione uma versão em fechamento —, ou quando a Fase 1 devolver `closureReview.detected=true`, apresente o relatório da pré-push de pasta paralela e conduza as duas etapas abaixo. A pré-push comum termina no relatório. Cumpra a [precondição de setup](../xpz-kb-parallel-setup/SKILL.md) antes de trabalhar na pasta paralela. Se o setup bloquear, resolva a precondição antes de iniciar a revisão. Se a Fase 1 da pré-push indicar `blocked`, o push fica proibido e a revisão pode prosseguir como diagnóstico com os insumos válidos.
+Quando o responsável pedir a revisão de fechamento de uma versão da KB — explicitamente, por pergunta que identifique uma versão em fechamento e peça gaps/erros/regressões/aptidão para publicar, ou por pedido de pré-push que mencione uma versão em fechamento —, ou quando a Fase 1 devolver `closureReview.detected=true`, apresente o relatório da pré-push de pasta paralela e conduza as duas etapas abaixo. A pré-push comum termina no relatório. Cumpra a [precondição de setup](../xpz-kb-parallel-setup/SKILL.md) antes de trabalhar na pasta paralela; se ela já foi cumprida nesta conversa, mesmo antes de um resumo de contexto, bastam as verificações curtas (runtime, frescor e índice). Se o setup bloquear, resolva a precondição antes de iniciar a revisão. Se a Fase 1 da pré-push indicar `blocked`, o push fica proibido e a revisão pode prosseguir como diagnóstico com os insumos válidos.
 
 ## Começo e retomada
 
@@ -19,6 +19,7 @@ pwsh -NoProfile -File <repo-skills>\scripts\Invoke-XpzKbClosurePass.ps1 <comando
 
 - **Resumo de contexto não é sessão nova.** Depois de um resumo, rode `Status` e siga o `nextStep`, sem refazer o que está gravado. O setup já executado continua valendo: rode só as verificações curtas (runtime, frescor e índice), sem reabrir a skill de setup, salvo se uma delas pedir.
 - **Quando consultar.** Com pedido de fechamento, rode `Status` depois das verificações curtas de setup e antes da Fase 1. Se foi a Fase 1 que detectou o fechamento, rode `Status` logo depois dela.
+- **`Status` com falha.** Se ele devolver erro ou recusa, pare e informe a mensagem ao responsável; não recomece nem leia o delta por fora do caderno.
 - **Passada que você não reconhece.** Se a conversa não traz o trabalho da passada aberta, pergunte uma vez ao responsável se continua ou começa outra. Se continuar, grave a resposta com `Record -Kind continue -Text`; o parecer informa a continuação. Para começar outra, rode a Fase 1 e `Open -Replace`.
 - **Parada.** Com três `Status` seguidos sem gravação nova (`stop=true`), pare, informe a cobertura e pergunte ao responsável. Se ele mandar continuar, grave com `Record -Kind continue -Text`; a contagem volta a zero.
 

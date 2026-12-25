@@ -124,7 +124,7 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 . (Join-Path $PSScriptRoot 'XpzAtomicTextWriteSupport.ps1')
 
 # Um trecho cabe com folga na saída das ferramentas de agente (a menor medida corta
-# perto de 30 mil caracteres). Linha maior que o segmento é dividida, sem perder texto.
+# em 20 mil caracteres). Linha maior que o segmento é dividida, sem perder texto.
 $pieceChars = 12000
 $segmentChars = 1500
 $stopAfterStatus = 3
