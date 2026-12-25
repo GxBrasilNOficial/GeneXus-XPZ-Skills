@@ -15,6 +15,48 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Editar a substância de um gap já registrado (neste arquivo ou no `998-ideias-descartadas-e-porque.md`) exige justificativa no corpo do commit.** Enfraquecer, reprecisar ou descartar a severidade de uma afirmação — não apenas corrigir redação, adicionar contexto ou reorganizar — precisa dizer **por que**: nova evidência medida, releitura do código, ou correção de erro anterior. Motivo: uma edição que suaviza um gap sem dizer por que **parece resolvido** para quem lê depois, e é pior do que o gap não ter sido achado — quem lê para de investigar. Caso real (2026-08-17): um commit sem corpo trocou «não é citado em lugar nenhum» por «não era coberto na documentação normativa»; a formulação nova era defensável à primeira vista, mas escondia que a única outra menção ao símbolo no repositório era uma cópia **defasada** num self-test — a frase sugeria mitigação onde havia agravante. Só foi achado porque outra sessão foi verificar; sem corpo no commit, não havia como saber se a mudança vinha de leitura nova ou só de estilo.
 
+<a id="indice-gravacao-direta-em-tabela-20261224"></a>
+
+## Índice KbIntelligence: identificar quem grava direto na tabela — 2026-12-24
+
+- **Importância** — média (gap real com workaround manual: hoje é preciso procurar no XML; quem confia só no índice pode deixar de fora um objeto que grava sem passar por nenhuma rule).
+- **Maturidade** — ideia (lacuna confirmada no código do extrator e medida em uma KB; faltam estudo, desenho e plano).
+
+**Encaminhamento.** Melhoria do índice SQLite, a ser estudada, planejada e executada em sessão dedicada. Nada foi implementado. A sessão deve apresentar o plano e aguardar aprovação antes de gravar.
+
+**Contexto.** O `02`, seção «Revisao por blocos em `Transaction`», manda verificar por qual caminho a gravação passa, porque a gravação direta por `Procedure` (`New`, ou alteração e exclusão em `For each`) não passa por nenhuma rule da `Transaction`. O índice ajuda na gravação via BC, mas não responde quem grava direto.
+
+**O que se sabe do extrator.**
+
+- `navigates_explicit_table` e `navigates_qualified_table_prefix` não distinguem leitura de gravação.
+- `For each` sem nome de tabela não gera essas relações, e não há relação para `New`.
+- Na gravação via BC há lacunas menores: `InsertOrUpdate()`, `Insert()`/`Update()` em coleção, método chamado em item de coleção e objetos fora de `Procedure`, `WebPanel` e `DataProvider`.
+
+**Medição (uma KB de produção, só leitura, 2026-12-24).**
+
+- 75 de 2.392 procedures gravam direto: 67 por alteração em `For each`, 7 por `Delete` e 2 por `New` (uma usa mais de uma forma). Para comparar, 217 objetos gravam via BC.
+- São 92 pares de procedure e tabela gravada identificados, em 49 tabelas, todas de `Transaction`. Desses, 39 (42%) não têm no índice relação de navegação para aquela tabela. Os outros 53 estão entre 667 pares de navegação das mesmas tabelas, sem indicação de quais gravam.
+- Em 65 das 75 procedures, todas as gravações apontaram para uma única tabela. As outras 10 têm alguma dúvida: atributo presente em mais de uma tabela, atributo de fórmula ou nível ainda sem classificação.
+- Nas lacunas de BC, a mesma KB tinha 1 `Insert` em coleção, nenhum `InsertOrUpdate()` e nenhum método em item de coleção; os eventos de `Panel` não foram lidos.
+
+**Limites da medição.** Leitura do código por script temporário, não versionado, com amostras conferidas; não foi comparada com a navegação gerada pelo GeneXus. Os números orientam a decisão, não servem de resultado esperado em teste.
+
+**O que ajudou a identificar a tabela.** Associar cada nível da `Transaction` à `Table` pela chave completa resolveu os 250 níveis da KB, inclusive subníveis; só pelo nome, 53 ficavam sem tabela. Além de `Atributo = valor` e dos operadores compostos (como `+=`), contam como gravação `Atributo.SetNull()` e `Atributo.SetEmpty()`. Linhas de continuação de `where` parecem atribuição e precisam ser excluídas.
+
+**Direção candidata.** Relação nova e aditiva, algo como «grava direto na tabela», separada da navegação, com a operação (inclusão, alteração, exclusão) e com marca própria quando a tabela não puder ser confirmada. Nome e formato em aberto.
+
+**Falta estudar.**
+
+1. Repetir a medição em pelo menos outra KB, de preferência com mais uso de `New`.
+2. Comparar uma amostra com a navegação gerada pelo GeneXus, sobretudo `For each` sem nome, tabela estendida e `New` sem `Defined by`.
+3. Decidir como registrar tabela ambígua sem afirmar o que não foi provado, e o que fazer com atribuição a atributo de fórmula.
+4. Cobrir ou declarar fora: bloco com código nativo `csharp`/`java` (hoje sem máscara; dois dos objetos medidos têm `New` ou `Delete` em `Source` desse tipo) e gravação em `Sub` chamada de dentro de um `For each`.
+5. Definir como a consulta responde: a relação aponta para `Table`, enquanto a pergunta do usuário costuma ser sobre a `Transaction`.
+6. Decidir se as lacunas menores de BC entram na mesma frente.
+7. Avaliar o custo: tempo de geração do índice, nova assinatura do extrator, regeneração do índice de cada KB, testes e paridade documental.
+
+**Relacionado.** `scripts/Build-KbIntelligenceIndex.py`; `scripts/GeneXusSourceLexer.py`; `scripts/GeneXusWritabilityOperational.py` (já procura a tabela candidata de um `New`; avaliar reuso); `scripts/README-kb-intelligence.md`; `xpz-index-triage/SKILL.md`; neste arquivo, «Plano A — Implementar relação `references_attribute` no índice KbIntelligence» (trata do consumo de atributos, não de gravação) e «Detector de `For each` com nome homônimo de Transaction ou Table independente».
+
 <a id="xsd-gerador-atualizador-deterministico-20261212"></a>
 
 ## Gerador/atualizador determinístico XSD → `Domain`/`SDT` — 2026-12-12
