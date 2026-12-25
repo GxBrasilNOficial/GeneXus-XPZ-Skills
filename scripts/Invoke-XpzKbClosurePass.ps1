@@ -50,7 +50,7 @@
   Open: o responsável autorizou importar de passada cujo parecer já tinha saído.
 
 .PARAMETER Replace
-  Open: encerra a passada aberta e começa outra.
+  Open: encerra a passada aberta (ou todas, se houver mais de uma) e começa outra.
 
 .PARAMETER RecordName
   Open: caminhos do delta que o responsável identificou como registro de fechamento,
@@ -71,7 +71,7 @@
   verdict-final, confront, suspicion, continue ou close.
 
 .PARAMETER Codes
-  Record: os três códigos do trecho, separados por vírgula.
+  Record: os três códigos do trecho, separados por vírgula, entre aspas.
 
 .PARAMETER InputPath
   Record: arquivo UTF-8 com o conteúdo. Em study, JSON com whatChanged, why,
@@ -91,7 +91,7 @@
   Invoke-XpzKbClosurePass.ps1 Status -RepoRoot C:\KBs\Gx_Exemplo
 
 .EXAMPLE
-  Invoke-XpzKbClosurePass.ps1 Record -RepoRoot C:\KBs\Gx_Exemplo -Kind study -Id M003 -Part 1 -Codes 1a2b,3c4d,5e6f -InputPath estudo.json
+  Invoke-XpzKbClosurePass.ps1 Record -RepoRoot C:\KBs\Gx_Exemplo -Kind study -Id M003 -Part 1 -Codes "1a2b,3c4d,5e6f" -InputPath estudo.json
 #>
 [CmdletBinding()]
 param(
@@ -474,7 +474,8 @@ function Read-Notebook {
   param([string]$PassId)
   $path = Join-Path (Get-PassDir $PassId) 'caderno.json'
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { Deny "passada '$PassId' não encontrada em $passesRoot" }
-  return ([System.IO.File]::ReadAllText($path) | ConvertFrom-Json -AsHashtable)
+  try { return ([System.IO.File]::ReadAllText($path) | ConvertFrom-Json -AsHashtable) }
+  catch { Deny "caderno ilegível: $path; perguntar ao responsável o que fazer com essa passada ($($_.Exception.Message))" }
 }
 function Get-Passes {
   if (-not (Test-Path -LiteralPath $passesRoot -PathType Container)) { return @() }
@@ -482,9 +483,10 @@ function Get-Passes {
     Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'caderno.json') -PathType Leaf } |
     ForEach-Object { Read-Notebook $_.Name })
 }
+function Get-OpenPasses { return @(Get-Passes | Where-Object { -not $_.closedAt }) }
 function Get-OpenPass {
-  $open = @(Get-Passes | Where-Object { -not $_.closedAt })
-  if ($open.Count -gt 1) { Deny "mais de uma passada aberta: $(@($open | ForEach-Object { $_.passId }) -join ', '); perguntar ao responsável" }
+  $open = @(Get-OpenPasses)
+  if ($open.Count -gt 1) { Deny "mais de uma passada aberta: $(@($open | ForEach-Object { $_.passId }) -join ', '); perguntar ao responsável qual vale. Open -Replace encerra todas e, com -ImportFrom, aproveita os estudos da escolhida" }
   if ($open.Count -eq 0) { return $null }
   return $open[0]
 }
@@ -574,7 +576,7 @@ function Format-Piece {
   "unidade: $($Change.unit)"
   if ($Number -gt 1 -and $Change.status -ne 'studied') { "notas dos trechos anteriores: Next -View notes -Id $($Change.id)" }
   if ($needsText) { "gravar: $how -Id $($Change.id) -InputPath <texto extraído>$(if ($Change.gitStatus -notin @('A', 'D')) { ' -OldInputPath <texto da versão anterior>' })" }
-  else { "gravar: $how -Id $($Change.id) -Part $Number -Codes <os três códigos, na ordem>" }
+  else { "gravar: $how -Id $($Change.id) -Part $Number -Codes `"<os três códigos, na ordem, separados por vírgula>`"" }
   "[CÓDIGO 1: $($codeSet[0])]"
   for ($i = 0; $i -lt $half; $i++) { $body[$i] }
   "[CÓDIGO 2: $($codeSet[1])]"
@@ -715,8 +717,8 @@ function Invoke-StatusCommand {
 
 function Invoke-OpenCommand {
   if (-not $Phase1JsonPath) { Deny 'Open exige -Phase1JsonPath com a saída JSON da Fase 1' }
-  $current = Get-OpenPass
-  if ($null -ne $current -and -not $Replace) { Deny "já existe passada aberta ($($current.passId)); ver Status. Para começar outra: -Replace" }
+  $current = @(Get-OpenPasses)
+  if ($current.Count -and -not $Replace) { Deny "já existe passada aberta ($(@($current | ForEach-Object { $_.passId }) -join ', ')); ver Status. Para começar outra: -Replace" }
   try { $p1 = (Read-InputText $Phase1JsonPath 'Open') | ConvertFrom-Json -AsHashtable } catch [System.ArgumentException] { Deny 'o arquivo da Fase 1 não é JSON válido' }
   if ($p1 -isnot [System.Collections.IDictionary] -or -not $p1['baseSha'] -or -not $p1['headSha'] -or -not $p1['closureReview']) { Deny 'JSON da Fase 1 sem baseSha, headSha ou closureReview; repetir a Fase 1' }
   if ((Resolve-Commit $p1.baseRef) -ne $p1.baseSha -or (Resolve-Commit 'HEAD') -ne $p1.headSha) { Deny 'HEAD ou base não são mais os da Fase 1 informada; repetir a Fase 1' }
@@ -798,8 +800,8 @@ function Invoke-OpenCommand {
     confrontedAt = $null; suspicions = @()
   }
   Save-Notebook $nb
-  # A passada anterior só é encerrada depois que a nova está gravada por inteiro.
-  if ($null -ne $current) { $current.closedAt = Get-Now; $current.closeReason = "substituída por $passId"; Save-Notebook $current }
+  # As abertas só são encerradas depois que a nova está gravada por inteiro.
+  foreach ($c in $current) { $c.closedAt = Get-Now; $c.closeReason = "substituída por $passId"; Save-Notebook $c }
   $s = Get-Summary $nb
   return [ordered]@{
     status = 'ok'; passId = $passId; baseSha = $nb.baseSha; headSha = $nb.headSha

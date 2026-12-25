@@ -20,6 +20,8 @@
     7. Alteração local em arquivo do delta e registro removido sem destino são avisados.
     8. Mudança dada como impossível só vira estudada percorrendo todos os trechos; estudo
        compartilhado não se perde quando a dona dele vira impossível ou é extraída de novo.
+    9. Duas passadas abertas saem com Open -Replace; caderno ilegível é recusado com o caminho;
+       o comando mostrado pelo Next traz os códigos entre aspas.
 #>
 
 Set-StrictMode -Version Latest
@@ -290,6 +292,20 @@ try {
   Assert-True (($o3.json.warnings -join ' ') -match 'só pelo nome.*Outro\.md') "destino duvidoso deveria ser perguntado pelo nome: $($o3.stdout)"
   $o4 = Invoke-Pass $r2 'Open' @('-Phase1JsonPath', $p2, '-Replace', '-RecordName', 'Outro.md')
   Assert-True ($o4.json.changes -eq 0 -and @($o4.json.recordsByNameOnly) -contains 'Outro.md') 'registro apontado pelo responsável deveria entrar só pelo nome.'
+
+  # ---------- Duas passadas abertas e caderno ilegível ----------
+  $nbPath = Join-Path $r2 "Temp/xpz-pre-push/fechamento/$($o3.json.passId)/caderno.json"
+  $reopened = [System.IO.File]::ReadAllText($nbPath) | ConvertFrom-Json -AsHashtable
+  $reopened.closedAt = $null
+  [System.IO.File]::WriteAllText($nbPath, ($reopened | ConvertTo-Json -Depth 12))
+  Assert-Refused (Invoke-Pass $r2 'Status') 'mais de uma passada aberta.*Open -Replace' 'duas passadas abertas'
+  Assert-Refused (Invoke-Pass $r2 'Open' @('-Phase1JsonPath', $p2)) 'já existe passada aberta' 'Open sem -Replace com duas abertas'
+  $o5 = Invoke-Pass $r2 'Open' @('-Phase1JsonPath', $p2, '-Replace')
+  $s9 = (Invoke-Pass $r2 'Status').json
+  Assert-True ($o5.exit -eq 0 -and $s9.openPass -and $s9.passId -eq $o5.json.passId) "Open -Replace deveria encerrar todas as abertas: $($o5.stdout)"
+  Assert-True ((Invoke-Pass $r2 'Next').stdout -match '-Codes "<') 'o comando mostrado pelo Next deveria trazer os códigos entre aspas.'
+  [System.IO.File]::WriteAllText($nbPath, '{cortado')
+  Assert-Refused (Invoke-Pass $r2 'Status') "caderno ilegível: .*$($o3.json.passId)" 'caderno ilegível'
 
   # ---------- Impossibilidade torna o parecer parcial ----------
   $r3 = New-XpzPrePushSelfTestRepo -Slug 'closure3'; $repos.Add($r3)
