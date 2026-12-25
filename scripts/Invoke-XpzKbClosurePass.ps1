@@ -136,9 +136,10 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 
 . (Join-Path $PSScriptRoot 'XpzAtomicTextWriteSupport.ps1')
 
-# Um trecho cabe com folga na saída das ferramentas de agente (a menor medida corta
-# em 20 mil caracteres). Linha maior que o segmento é dividida, sem perder texto.
-$pieceChars = 12000
+# Um trecho cabe com folga na saída das ferramentas de agente (a menor medida mostra
+# cerca de 10 mil caracteres, com o cabeçalho, e corta o meio). Linha maior que o
+# segmento é dividida, sem perder texto.
+$pieceChars = 8000
 $segmentChars = 1500
 $stopAfterStatus = 3
 $literalQuestion = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
@@ -999,7 +1000,7 @@ function Assert-Codes {
   foreach ($mode in $modes) {
     if ($given -eq ((Get-PieceCodes $Nb $Change $mode $Part) -join ',')) { return $mode }
   }
-  Deny "códigos não conferem com o trecho $Part de $($Change.id): informar os três, na ordem. Se algum não apareceu, a saída foi cortada; repetir Next"
+  Deny "códigos não conferem com o trecho $Part de $($Change.id): informar os três, na ordem. Se algum não apareceu, a saída foi cortada: ler a parte que faltou, e não só os códigos, ou repetir Next"
 }
 
 function Assert-PreviousPath {
