@@ -761,7 +761,7 @@ try {
     }
     Assert-True -Condition (-not (Test-Path -LiteralPath $irMissing)) -Message '[raiz inexistente] nao deve criar a raiz paralela.'
 
-    # --- Molde Start-KbBuildAll com motor falso: repasse, omissoes e codigo de saida (SB1-SB6) ---
+    # --- Molde Start-KbBuildAll com motor falso: repasse, omissoes e codigo de saida (SB1-SB8) ---
     $sbEchoRoot = New-FakeEngineRoot -Root (Join-Path $testRoot 'motor-eco') -Body @'
 $echo = [ordered]@{}
 foreach ($key in $PSBoundParameters.Keys) {
@@ -841,6 +841,12 @@ $echo | ConvertTo-Json
         $sb7 = Invoke-StartMolde -Arguments ($sbBase + $sbInvalid) -SharedSkillsRoot $sbEchoRoot
         Assert-True -Condition ($sb7.ExitCode -ne 0 -and $sb7.StdOut -notmatch '\{' -and $sb7.StdErr -match $sbInvalid[0].TrimStart('-')) -Message ("SB7 {0}: deveria ser recusado pelo molde citando o parametro; exit {1}, stdout '{2}', stderr '{3}'." -f $sbInvalid[0], $sb7.ExitCode, $sb7.StdOut, $sb7.StdErr)
     }
+
+    # SB8: motor ausente na base compartilhada -> exit 1, sem JSON, com o caminho a corrigir e sem criar pasta de rodada.
+    $sb8Parallel = Join-Path $testRoot 'sb8 parallel'
+    $sb8 = Invoke-StartMolde -Arguments @('-KbPath', 'C:\kb ficticia', '-ParallelKbRoot', $sb8Parallel) -SharedSkillsRoot (Join-Path $testRoot 'motor-ausente')
+    Assert-True -Condition ($sb8.ExitCode -eq 1 -and $sb8.StdOut -eq '' -and $sb8.StdErr -match 'Motor de build nao encontrado' -and $sb8.StdErr -match 'motor-ausente') -Message ("SB8: esperado exit 1, stdout vazio e motor ausente no stderr; recebeu {0}, '{1}', '{2}'." -f $sb8.ExitCode, $sb8.StdOut, $sb8.StdErr)
+    Assert-True -Condition (-not (Test-Path -LiteralPath $sb8Parallel)) -Message 'SB8: nenhuma pasta deveria ser criada sem motor.'
 
     # --- Molde Start-KbBuildAll com motor real e MSBuild falso (SC1-SC5) ---
     # SC1: caminhos locais padrao, com espaco no caminho e -Configuration de duas palavras.

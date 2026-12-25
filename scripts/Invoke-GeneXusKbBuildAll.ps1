@@ -133,7 +133,7 @@ não dispensa a confirmação, apenas muda o canal.
 .PARAMETER AllowCostlyBuildOptions
 Switch. Único caminho autorizado para habilitar -CompileMains true ou
 -DetailedNavigation true sem execução acidental. Em modo interativo exige frase exata:
-    entendo que estas opções podem ampliar muito o custo do build e aceito executar
+    entendo que estas opcoes podem ampliar muito o custo do build e aceito executar
 Em modo não-interativo requer -ConfirmCostlyBuildOptions.
 
 .PARAMETER ConfirmCostlyBuildOptions
