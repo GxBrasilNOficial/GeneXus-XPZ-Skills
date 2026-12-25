@@ -40,7 +40,9 @@
   e que há registro do estudo; não garante a qualidade do julgamento.
 
   Saída: JSON em Status, Open e Record; texto em Next. Quando o Record devolve o trecho
-  seguinte, o JSON vem numa linha só e o texto do trecho logo abaixo. Recusa sai em JSON com
+  seguinte, o JSON vem numa linha só e o texto do trecho logo abaixo. Do mesmo modo, a
+  confirmação do confronto, e o Status com o confronto em andamento, trazem abaixo do JSON
+  a seção «Confrontar com o registro anterior» do roteiro. Recusa sai em JSON com
   status=refused. EXIT: 0 ok, 1 recusa ou erro.
 
 .PARAMETER RepoRoot
@@ -142,6 +144,7 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 $pieceChars = 8000
 $segmentChars = 1500
 $stopAfterStatus = 3
+$guideFirst = 'antes de abrir o registro, ler a seção do roteiro reproduzida abaixo; '
 $literalQuestion = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
 
 $RepoRoot = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($RepoRoot))
@@ -790,6 +793,18 @@ function Get-ImportHint {
   if ($Nb.verdict.issuedAt) { return "o parecer já tinha saído: perguntar ao responsável se autoriza aproveitar os estudos; com autorização, Open -Replace -ImportFrom $($Nb.passId) -ImportAuthorized; sem ela, Open -Replace" }
   return "Open -Replace -ImportFrom $($Nb.passId)"
 }
+function Test-ConfrontPhase {
+  param($Nb)
+  return [bool]($Nb.confrontedAt -and $Nb.verdict.completedAt -and -not $Nb.closedAt -and (Get-Summary $Nb).pending -eq 0)
+}
+function Get-ConfrontGuide {
+  # O roteiro é lido muito antes desta fase, e pedir a releitura não basta: o texto sai aqui,
+  # copiado do próprio roteiro, para não haver duas versões.
+  $path = Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-pre-push' 'fechamento-de-versao.md'
+  $m = if (Test-Path -LiteralPath $path) { [regex]::Match([System.IO.File]::ReadAllText($path), '(?ms)^## Confrontar com o registro anterior\r?$.*?(?=^## |\z)') }
+  if (-not $m -or -not $m.Success) { Deny "não encontrei a seção «Confrontar com o registro anterior» em $path" }
+  return $m.Value.TrimEnd()
+}
 function Get-NextStep {
   param($Nb, [string]$Version, [bool]$Stop)
   $s = Get-Summary $Nb
@@ -799,12 +814,7 @@ function Get-NextStep {
   if ($Stop) { return "parar: $($Nb.statusCount) Status seguidos sem gravação nova. Informar a cobertura ao responsável e perguntar se continua; se ele mandar continuar, Record -Kind continue -Text <resposta dele>" }
   $note = if ($Version -eq 'recordsOnly') { ' (só registros de fechamento mudaram: conferir o delta documental, como no roteiro)' } else { '' }
   if ($s.pending -gt 0) { return "estudar o próximo trecho: Next$note" }
-  if ($Nb.confrontedAt -and $Nb.verdict.completedAt) {
-    # O roteiro foi lido muito antes desta fase: a seção do confronto é relida na hora em que vai ser usada.
-    $guide = Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-pre-push' 'fechamento-de-versao.md'
-    $reread = if (@($Nb.suspicions).Count -eq 0) { 'reler agora, antes de abrir o registro, a seção' } else { 'se houve resumo de contexto, reler antes a seção' }
-    return "$reread «Confrontar com o registro anterior» de $guide; seguir o confronto na ordem dela, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note"
-  }
+  if (Test-ConfrontPhase $Nb) { return "seguir o confronto na ordem do roteiro, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note" }
   if ($Nb.verdict.completedAt) { return "reapresentar o parecer gravado (Next -View verdict), terminando com a pergunta literal, e aguardar; com a confirmação, Record -Kind confront antes de abrir o registro$note" }
   return "todas as mudanças têm estudo. Percorrer os estudos (Next -View studies), reabrir o que liga uma mudança a outra (Next -Id) e gravar o parecer por partes (Record -Kind verdict-part), continuando da última gravada: $(@($Nb.verdict.parts).Count). Por fim, repetir as Fases 1, 2a e 2b, gravar o resultado como parte e Record -Kind verdict-final$note"
 }
@@ -816,21 +826,25 @@ function Invoke-StatusCommand {
     $last = @(Get-Passes) | Select-Object -Last 1
     $step = 'nenhuma passada aberta: rodar a Fase 1 (ou usar a saída dela, se acabou de rodar) e Open -Phase1JsonPath <arquivo>'
     if ($last) { $step += ". Para aproveitar estudos da última passada após uma correção: -ImportFrom $($last.passId)$(if ($last.verdict.issuedAt) { ' -ImportAuthorized, só com autorização do responsável' })" }
-    return [ordered]@{ status = 'ok'; openPass = $false; lastPass = $(if ($last) { $last.passId } else { $null }); nextStep = $step }
+    [ordered]@{ status = 'ok'; openPass = $false; lastPass = $(if ($last) { $last.passId } else { $null }); nextStep = $step } | ConvertTo-Json -Depth 6
+    return
   }
   $version = Get-VersionState $nb
   $waiting = $nb.verdict.completedAt -and -not $nb.confrontedAt
   if ($version -ne 'codeChanged' -and -not $waiting) { $nb.statusCount = [int]$nb.statusCount + 1; Save-Notebook $nb }
   $stop = -not $waiting -and [int]$nb.statusCount -ge $stopAfterStatus
-  return [ordered]@{
+  $guide = if (-not $stop -and $version -ne 'codeChanged' -and (Test-ConfrontPhase $nb)) { Get-ConfrontGuide }
+  $result = [ordered]@{
     status = 'ok'; openPass = $true; passId = $nb.passId; openedAt = $nb.openedAt; lastRecordAt = $nb.lastRecordAt
     baseSha = $nb.baseSha; headSha = $nb.headSha; version = $version
     changes = (Get-Summary $nb); verdictParts = @($nb.verdict.parts).Count; verdictComplete = [bool]$nb.verdict.completedAt
     confrontConfirmed = [bool]$nb.confrontedAt; suspicionsRecorded = @($nb.suspicions).Count
     statusWithoutRecord = [int]$nb.statusCount; stop = $stop
     ifNotYours = 'se esta conversa não reconhece a passada, perguntar uma vez ao responsável se continua (Record -Kind continue -Text ...) ou começa outra (Fase 1 e Open -Replace)'
-    nextStep = (Get-NextStep $nb $version $stop)
+    nextStep = $(if ($guide) { $guideFirst }) + (Get-NextStep $nb $version $stop)
   }
+  $result | ConvertTo-Json -Depth 6 -Compress:([bool]$guide)
+  if ($guide) { ''; $guide }
 }
 
 function Invoke-OpenCommand {
@@ -1027,7 +1041,7 @@ function Invoke-RecordCommand {
   if (-not $Kind) { Deny 'Record exige -Kind' }
   $nb = Get-OpenPass
   if ($null -eq $nb) { Deny 'nenhuma passada aberta; ver Status' }
-  $change = $null
+  $change = $null; $guide = $null
   if ($Kind -in @('study', 'confirm-study', 'notes', 'extraction', 'impossible')) {
     if (-not $Id) { Deny "$Kind exige -Id" }
     $change = Get-Change $nb $Id
@@ -1122,6 +1136,7 @@ function Invoke-RecordCommand {
     }
     'confront' {
       if (-not $nb.verdict.completedAt) { Deny 'o parecer ainda não foi concluído' }
+      $guide = Get-ConfrontGuide
       $nb.confrontedAt = Get-Now
     }
     'suspicion' {
@@ -1145,12 +1160,15 @@ function Invoke-RecordCommand {
   $follow = $null -ne $change -and ($Kind -eq 'notes' -or $summary.pending -gt 0)
   $version = if ($null -ne $change) { Get-VersionState $nb } else { 'same' }
   if ($version -eq 'codeChanged') { $follow = $false }
+  if ($guide -and -not (Test-ConfrontPhase $nb)) { $guide = $null }
   $step = if ($nb.closedAt) { 'passada encerrada' } elseif ($follow) { 'estudar o trecho abaixo' } else { Get-NextStep $nb $version $false }
+  if ($guide) { $step = $guideFirst + $step }
   $result = [ordered]@{ status = 'ok'; passId = $nb.passId; recorded = $Kind; id = $(if ($Id) { $Id } else { $null }); changes = $summary; nextStep = $step }
   if ($Kind -eq 'study' -and -not $SameAs -and (Get-DeliveryRank $change.path) -le 1 -and @(Get-ExternalConsults $change.study).Count -eq 0) {
     $result.warning = "$Id é código e o estudo não registra consulta fora do caderno (chamadores, regras, definições); se faltou, consultar e regravar. Sem isso, sai no parecer como estudada sem consulta externa"
   }
-  $result | ConvertTo-Json -Depth 6 -Compress:$follow
+  $result | ConvertTo-Json -Depth 6 -Compress:($follow -or $guide)
+  if ($guide) { ''; $guide }
   if ($follow) { ''; Write-CurrentPiece $nb $(if ($Kind -eq 'notes') { $change } else { $null }) }
 }
 
@@ -1159,7 +1177,7 @@ try {
     if (-not (Resolve-Commit 'HEAD')) { Deny "$RepoRoot não é um repositório Git com commits" }
   }
   switch ($Command) {
-    'Status' { Invoke-StatusCommand | ConvertTo-Json -Depth 6 }
+    'Status' { Invoke-StatusCommand }
     'Open' { Invoke-OpenCommand | ConvertTo-Json -Depth 6 }
     'Next' { Invoke-NextCommand }
     'Record' { Invoke-RecordCommand }

@@ -15,7 +15,7 @@ pwsh -NoProfile -File <repo-skills>\scripts\Invoke-XpzKbClosurePass.ps1 <comando
 | `Status` | Diz se há passada aberta, o que falta e o próximo passo (`nextStep`). Confere se `HEAD` e base ainda são os da passada. |
 | `Open -Phase1JsonPath <arquivo>` | Cria a passada a partir da saída JSON da Fase 1, salva em `Temp/`. Informa o tamanho e os avisos. |
 | `Next` | Entrega o próximo trecho. Sem gravação, devolve o mesmo. `-Id` reabre uma mudança já estudada; `-View studies`, `notes`, `verdict` ou `suspicions` mostra o que está gravado. |
-| `Record -Kind <tipo>` | Grava estudo, notas, texto extraído, parte do parecer, confirmação do confronto ou encerramento. Durante o estudo, já devolve o trecho seguinte: não é preciso chamar `Next` entre um trecho e outro. |
+| `Record -Kind <tipo>` | Grava estudo, notas, texto extraído, parte do parecer, confirmação do confronto ou encerramento. Durante o estudo, já devolve o trecho seguinte: não é preciso chamar `Next` entre um trecho e outro. A confirmação do confronto devolve a seção [Confrontar com o registro anterior](#confrontar-com-o-registro-anterior); o `Status` a repete enquanto o confronto estiver em andamento. |
 
 - **Resumo de contexto não é sessão nova.** Depois de um resumo, rode `Status` e siga o `nextStep`, sem refazer o que está gravado. O setup já executado continua valendo: rode só as verificações curtas (runtime, frescor e índice), sem reabrir a skill de setup, salvo se uma delas pedir.
 - **Quando consultar.** Com pedido de fechamento, rode `Status` depois das verificações curtas de setup e antes da Fase 1. Se foi a Fase 1 que detectou o fechamento, rode `Status` logo depois dela.

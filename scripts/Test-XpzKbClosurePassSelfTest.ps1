@@ -278,14 +278,16 @@ try {
   $v2 = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
   Assert-True ($v2 -match 'sem consulta externa:' -and $v2 -match '(?m)^  - M\d+ Guia\.md') 'mudança sem consulta externa deveria constar no parecer.'
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 's1', '-InputPath', $study)) 'não foi confirmado' 'suspeita antes da confirmação'
-  $cf = (Invoke-Pass $root 'Record' @('-Kind', 'confront', '-Text', 'sim')).json
-  Assert-True ($cf.nextStep -match '^reler agora, antes de abrir o registro' -and $cf.nextStep -match '» de (.+?fechamento-de-versao\.md);' -and (Test-Path -LiteralPath $Matches[1])) "a confirmação deveria mandar reler a seção do confronto: $($cf.nextStep)"
+  $cf = Invoke-Pass $root 'Record' @('-Kind', 'confront', '-Text', 'sim')
+  Assert-True ($cf.json.nextStep -match 'reproduzida abaixo' -and $cf.stdout -match '(?m)^## Confrontar com o registro anterior' -and $cf.stdout -match 'Registrar e encerrar\.' -and $cf.stdout -notmatch '(?m)^## (?!Confrontar)') 'a confirmação deveria entregar só a seção do confronto.'
+  Assert-True ([System.Text.Encoding]::UTF8.GetByteCount($cf.stdout) -lt 9900) 'a entrega da seção deveria caber na saída das ferramentas.'
   [void](Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 'rodada 1: assunto', '-InputPath', (Write-Input $root 'sus.md' 'respondida')))
   # Regravar com o mesmo -Text substitui: é assim que a resposta do responsável entra na dúvida.
   [void](Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 'rodada 1: assunto', '-InputPath', (Write-Input $root 'sus.md' 'RESPOSTA DO RESPONSÁVEL')))
   $sv = (Invoke-Pass $root 'Next' @('-View', 'suspicions')).stdout
   Assert-True ($sv -match 'RESPOSTA DO RESPONSÁVEL' -and $sv -notmatch 'respondida') 'a dúvida regravada deveria substituir a anterior.'
-  $s8 = (Invoke-Pass $root 'Status').json
+  $s8out = Invoke-Pass $root 'Status'; $s8 = $s8out.json
+  Assert-True ($s8out.stdout -match '(?m)^## Confrontar com o registro anterior') 'Status com o confronto em andamento deveria entregar a seção.'
   Assert-True ($s8.confrontConfirmed -and $s8.suspicionsRecorded -eq 1 -and $s8.nextStep -match 'seguir o confronto' -and $s8.nextStep -match 'uma pergunta por vez') 'confirmação e suspeita deveriam ficar no caderno.'
   Assert-True ((Invoke-Pass $root 'Record' @('-Kind', 'close', '-Text', 'confronto concluído')).exit -eq 0) 'encerramento deveria ser aceito.'
   Assert-True (-not (Invoke-Pass $root 'Status').json.openPass) 'depois do encerramento, nenhuma passada aberta.'
