@@ -19,12 +19,12 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 ## Índice KbIntelligence: identificar quem grava direto na tabela — 2026-12-24
 
-- **Importância** — média (gap real com workaround manual: hoje é preciso procurar no XML; quem confia só no índice pode deixar de fora um objeto que grava sem passar por nenhuma rule).
+- **Importância** — média (gap real com workaround manual: hoje é preciso procurar no XML; quem confia só no índice pode deixar de fora um objeto que grava sem passar por nenhuma rule nem evento).
 - **Maturidade** — ideia (lacuna confirmada no código do extrator e medida em uma KB; faltam estudo, desenho e plano).
 
 **Encaminhamento.** Melhoria do índice SQLite, a ser estudada, planejada e executada em sessão dedicada. Nada foi implementado. A sessão deve apresentar o plano e aguardar aprovação antes de gravar.
 
-**Contexto.** O `02`, seção «Revisao por blocos em `Transaction`», manda verificar por qual caminho a gravação passa, porque a gravação direta por `Procedure` (`New`, ou alteração e exclusão em `For each`) não passa por nenhuma rule da `Transaction`. O índice ajuda na gravação via BC, mas não responde quem grava direto.
+**Contexto.** O `02`, seção «Revisao por blocos em `Transaction`», manda verificar por qual caminho a gravação passa, porque a gravação direta por `Procedure` (`New`, ou alteração e exclusão em `For each`) não passa por nenhuma rule nem evento da `Transaction`. O índice ajuda na gravação via BC, mas não responde quem grava direto.
 
 **O que se sabe do extrator.**
 
