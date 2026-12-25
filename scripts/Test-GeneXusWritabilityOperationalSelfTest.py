@@ -861,7 +861,37 @@ def _test_missing_type_folder_and_front_duplicate_guid() -> None:
                 f"two front files with one GUID must block: {code} {error}")
 
 
+def _test_corpus_case_twins_block() -> None:
+    with tempfile.TemporaryDirectory(prefix="gx-writability-case-twin-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        procedure_path = _create_corpus(corpus)
+        _copy_to(procedure_path, delta / "Procedure" / "InsertCustomer.xml")
+        attributes = corpus / "Attribute"
+        twin = attributes / "customername.xml"
+        if not twin.exists():  # only a case-sensitive file system needs the second file on disk
+            twin.write_bytes((attributes / "CustomerName.xml").read_bytes())
+        # The usual Windows folder cannot hold both names, so the listing reports them.
+        listing = Path.rglob
+
+        def with_twin(self, pattern):
+            found = {str(item): item for item in listing(self, pattern)}
+            if (self.parent.name, self.name) == ("corpus", "Attribute"):
+                found[str(self / twin.name)] = self / twin.name
+            return iter(found.values())
+
+        Path.rglob = with_twin
+        try:
+            code, _, error = _run_cli(_front_args(corpus, delta))
+        finally:
+            Path.rglob = listing
+        _assert(code == 2 and "two files for the same object path" in error
+                and "CustomerName.xml" in error and "customername.xml" in error,
+                f"corpus files differing only by case must block: {code} {error}")
+
+
 def main() -> int:
+    _test_corpus_case_twins_block()
     _test_missing_type_folder_and_front_duplicate_guid()
     _test_front_replacements_use_the_original_corpus()
     _test_transaction_proof_order_with_front_model()

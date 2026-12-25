@@ -271,6 +271,9 @@ def _compose_model_overlay(corpus_root: Path, delta_root: Path) -> _ModelOverlay
                 except (ElementTree.ParseError, xml.sax.SAXException, ValueError, OSError) as exc:
                     raise OperationalError(f"overlay base has invalid XML: {source}: {exc}") from exc
                 logical = (Path(folder) / source.relative_to(source_folder)).as_posix()
+                if logical.casefold() in current:
+                    raise OperationalError("corpus model has two files for the same object path: "
+                                           f"{current[logical.casefold()][1]} and {source}")
                 current[logical.casefold()] = (logical, source)
                 origins[logical] = "corpus"
                 guid = _xml_guid(next((value for key, value in node.attrib.items() if key.casefold() == "guid"), ""))
