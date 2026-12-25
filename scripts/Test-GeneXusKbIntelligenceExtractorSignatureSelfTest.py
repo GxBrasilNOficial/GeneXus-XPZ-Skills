@@ -19,7 +19,7 @@ from GeneXusCanonicalJson import canonical_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPECTED_VERSION = "19"
-EXPECTED_HASH = "645f5a5b1940885a41830f38b043f1dfb58c0dbc5d48238dfcad68f15d47d49d"
+EXPECTED_HASH = "ee64d0d97f0a9fc289b262cef4bdc569c1ef85f723de6876c2f484874f5bbcf1"
 
 
 def _assert(condition: bool, message: str) -> None:

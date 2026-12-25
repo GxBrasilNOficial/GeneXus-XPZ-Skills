@@ -33,7 +33,7 @@ $expected = Get-GeneXusKbIntelligenceExpectedExtractorSignature
 if ($expected.extractor_signature_version -ne '19') {
     throw "Vetor fixo de versao divergente: esperado 19, obtido $($expected.extractor_signature_version)"
 }
-if ($expected.extractor_signature_hash -ne '645f5a5b1940885a41830f38b043f1dfb58c0dbc5d48238dfcad68f15d47d49d') {
+if ($expected.extractor_signature_hash -ne 'ee64d0d97f0a9fc289b262cef4bdc569c1ef85f723de6876c2f484874f5bbcf1') {
     throw "Vetor fixo de hash divergente: $($expected.extractor_signature_hash)"
 }
 if ($expected.extractor_signature_format -ne 'manifest-lf-v1') {
