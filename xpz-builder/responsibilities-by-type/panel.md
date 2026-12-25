@@ -19,6 +19,7 @@ Satellite of `xpz-builder/SKILL.md` for the `Panel` object type, especially Pane
 - [ ] Every quoted `onClickEvent` intended to invoke a named action has a matching named event, or the mismatch is explicitly classified.
 - [ ] When Panel shape equivalence mattered, `Get-GeneXusObjectSummary.ps1` and/or `Compare-GeneXusPanelShape.ps1` was used to inspect `actionEventCoverage`, `namedEventNames`, `standardEventNames`, `variableEventNames`, and `tapEventNames` without dumping full XML.
 - [ ] No `Event Controle.Tap` was synthesized without equivalent evidence from a comparable real Panel in the target KB.
+- [ ] When the object writes data owned by a `Transaction`, the rules and events that do not run on the chosen write path (BC or direct write) were checked and reported to the user (see `02`, "Revisao por blocos em `Transaction`")
 
 ## Related References
 

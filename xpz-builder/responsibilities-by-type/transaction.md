@@ -80,7 +80,7 @@ Do **not** generate from this list without **confirmado-import**, **confirmado-b
 
 Runtime note (2026-11-03, delegated, web editing): `on AfterComplete` fired and `GetOldValue()` returned the previous value in one measured UPDATE. The generated `.cs` places the call after `CommitDataStores` **without** re-checking `AnyError`, so the code does not prove a post-commit guard, and the measurement does not authorise generation. `on AfterComplete` stays `padrao-gx-nao-verificado`. Review rule, limits and open questions: `02-regras-operacionais-e-runtime.md`, section **Regra de revisão: Old e GetOldValue em on AfterComplete**, and `999-ideias-pendentes.md`, entry **Old e GetOldValue em on AfterComplete — medição web 2026-11-03**.
 
-### Catalog 2 — `Events` in `Transaction` (via BC, only `Start` and `After Trn` run)
+### Catalog 2 — `Events` in `Transaction` (web scope unless noted; via BC, only `Start` and `After Trn` run)
 
 | Construct / action | Status | Specifier / motor evidence | Notes |
 |--------------------|--------|---------------------------|--------|

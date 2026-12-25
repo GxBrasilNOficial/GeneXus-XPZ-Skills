@@ -282,9 +282,9 @@ Os exemplos abaixo usam nomes genéricos de objetos GeneXus, sem referencia a KB
 
 ---
 
-### Exemplo 4 - Terminologia: via edicao web versus via BC
+### Exemplo 4 - Terminologia: via edicao web, via BC e gravação direta
 
-Este exemplo registra a terminologia correta para descrever as duas formas de interacao com uma `Transaction` GeneXus.
+Este exemplo registra a terminologia correta para descrever as duas formas de interacao com uma `Transaction` GeneXus e a gravação direta na tabela, que não passa por ela.
 
 **Via edicao web:** fluxo pelo formulario da transacao na IDE ou no runtime web. As `Rules` e `Events` com tag `[web]` ou sem tag se aplicam. O usuário salva, cancela ou edita o registro pela interface da própria transacao.
 
@@ -295,7 +295,7 @@ Este exemplo registra a terminologia correta para descrever as duas formas de in
 - ao descrever ações do usuário (salvar formulario, cancelar registro, editar campo): usar "via edicao web"
 - ao descrever chamadas feitas por procedures ou automacoes por variável BC: usar "via BC"
 - ao descrever procedure que grava com `New`, ou altera e exclui em `For each`: usar "gravação direta na tabela", que não passa pelas `Rules` nem pelos `Events` da `Transaction`
-- não misturar os dois contextos na mesma afirmacao sem declarar explicitamente a qual contexto cada parte se refere
+- não misturar esses contextos na mesma afirmacao sem declarar explicitamente a qual contexto cada parte se refere
 
 ---
 
