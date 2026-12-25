@@ -26,6 +26,10 @@
        sem consulta fora do caderno é avisado e sai no parecer.
    11. Conteúdo repetido - cópia, versão nova e ZIP trazem o par e só a diferença; código e
        XML vêm inteiros; registro de fechamento nunca serve de par; par em ciclo é recusado.
+   12. Planilha - lida pelo próprio caderno, inteira ou só com as células mudadas, com riscado
+       marcado; texto trazido de fora e par que não é planilha são recusados.
+   13. Comparação de binário que não reduz o texto é recusada; com -Text, é aceita.
+   14. A confirmação e o Status do confronto entregam as seções do roteiro.
 #>
 
 Set-StrictMode -Version Latest
