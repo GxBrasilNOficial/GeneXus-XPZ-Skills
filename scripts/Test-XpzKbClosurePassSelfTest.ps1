@@ -22,6 +22,10 @@
        compartilhado não se perde quando a dona dele vira impossível ou é extraída de novo.
     9. Duas passadas abertas saem com Open -Replace; caderno ilegível é recusado com o caminho;
        o comando mostrado pelo Next traz os códigos entre aspas.
+   10. Record devolve o trecho seguinte, igual ao do Next; nota vai por -Text; código estudado
+       sem consulta fora do caderno é avisado e sai no parecer.
+   11. Conteúdo repetido - cópia, versão nova e ZIP trazem o par e só a diferença; código e
+       XML vêm inteiros; registro de fechamento nunca serve de par; par em ciclo é recusado.
 #>
 
 Set-StrictMode -Version Latest
@@ -42,7 +46,10 @@ function Assert-True {
 }
 function Invoke-Pass {
   param([string]$Root, [string]$Command, [string[]]$Rest = @())
-  return Invoke-XpzSelfTestScript -ScriptPath $engine -ScriptArgs (@($Command, '-RepoRoot', $Root) + $Rest)
+  $r = Invoke-XpzSelfTestScript -ScriptPath $engine -ScriptArgs (@($Command, '-RepoRoot', $Root) + $Rest)
+  # Record seguido de trecho: o JSON é a primeira linha.
+  if ($null -eq $r.json -and $r.stdout.StartsWith('{')) { $r.json = $r.stdout.Split("`n")[0] | ConvertFrom-Json }
+  return $r
 }
 function Assert-Refused {
   param($Result, [string]$Pattern, [string]$Message)
@@ -94,7 +101,7 @@ function Complete-Piece {
 function Join-Segments {
   # Tira a moldura dos trechos e reúne as linhas divididas (marca '>>').
   param([string]$Value)
-  $plain = [regex]::Replace($Value, '(?m)^(=== |arquivo: |unidade: |notas dos trechos|gravar: |\[CÓDIGO ).*\r?\n?', '')
+  $plain = [regex]::Replace($Value, '(?m)^(=== |arquivo: |unidade: |notas dos trechos|gravar: |campos do estudo: |se for versão nova|\[CÓDIGO ).*\r?\n?', '')
   return [regex]::Replace($plain, '(\r?\n)+.{5}>> ', '')
 }
 
@@ -369,6 +376,83 @@ try {
     Assert-True ($v4 -match '--- M002 ' -and $v4 -match 'mesmo estudo: M003' -and $v4 -match 'ESTUDO-COMPARTILHADO') "estudo compartilhado deveria continuar visível após ${case}: $v4"
     Assert-True ($v4 -match 'e reconferidos: 3') "só os estudos importados e confirmados contam (${case}): $v4"
   }
+
+  # ---------- Conteúdo repetido e trecho seguinte ----------
+  $r5 = New-XpzPrePushSelfTestRepo -Slug 'closure5'; $repos.Add($r5)
+  $body = { param($Tag, $Changed) ((1..400 | ForEach-Object { if ($_ -eq 200) { "$Tag linha $Changed" } else { "$Tag linha $_ do texto oficial" } }) -join "`n") + "`n" }
+  Set-XpzPrePushSelfTestFile $r5 '.gitignore' "Temp/`n"
+  Set-XpzPrePushSelfTestFile $r5 'v1/igual.xsd' (& $body 'IGUAL' 'x')
+  Set-XpzPrePushSelfTestFile $r5 'v1/muda.xsd' (& $body 'MUDA' 'ANTES')
+  Set-XpzPrePushSelfTestFile $r5 'base.sql' (& $body 'CODIGO' 'x')
+  Set-XpzPrePushSelfTestFile $r5 'Objeto.xml' (& $body 'OBJETO' 'x')
+  Set-XpzPrePushSelfTestFile $r5 $oldRecordRel (& $body 'SEGREDO' 'x')
+  [System.IO.File]::WriteAllBytes((Join-Path $r5 'nota-v1.pdf'), [byte[]](0, 1, 1))
+  [void](New-XpzPrePushSelfTestCommit -Root $r5 -Message 'base')
+  & git -C $r5 branch base-ref
+  Set-XpzPrePushSelfTestFile $r5 'v2/igual.xsd' (& $body 'IGUAL' 'x')
+  Set-XpzPrePushSelfTestFile $r5 'v2/muda.xsd' (& $body 'MUDA' 'DEPOIS')
+  Set-XpzPrePushSelfTestFile $r5 'copia.sql' (& $body 'CODIGO' 'y')
+  Set-XpzPrePushSelfTestFile $r5 'ObjetoNovo.xml' (& $body 'OBJETO' 'y')
+  Set-XpzPrePushSelfTestFile $r5 'Parecido.md' ((& $body 'SEGREDO' 'x').Replace('SEGREDO linha 1 ', 'PROPRIO linha 1 '))
+  foreach ($k in 2..3) { [System.IO.File]::WriteAllBytes((Join-Path $r5 "nota-v$k.pdf"), [byte[]](0, 1, $k)) }
+  $zipDir = Join-Path $r5 'Temp/zip'
+  Set-XpzPrePushSelfTestFile $r5 'Temp/zip/igual.xsd' (& $body 'IGUAL' 'x').Replace("`n", "`r`n")
+  Set-XpzPrePushSelfTestFile $r5 'Temp/zip/leia.txt' "SO-NO-ZIP`n"
+  [System.IO.Compression.ZipFile]::CreateFromDirectory($zipDir, (Join-Path $r5 'pacote.zip'))
+  [void](New-XpzPrePushSelfTestCommit -Root $r5 -Message 'delta')
+  $o6 = Invoke-Pass $r5 'Open' @('-Phase1JsonPath', (Write-Phase1 $r5 'base-ref'))
+  Assert-True ($o6.exit -eq 0 -and $o6.json.binariesWithoutText -eq 2) "ZIP lido pelo script não deveria pedir extração: $($o6.stdout)"
+  $idOf = @{}
+  foreach ($c in (([System.IO.File]::ReadAllText((Join-Path $r5 "Temp/xpz-pre-push/fechamento/$($o6.json.passId)/caderno.json"))) | ConvertFrom-Json).changes) { $idOf[$c.path] = $c.id }
+  $texts = @{}
+  $current = (Invoke-Pass $r5 'Next').stdout
+  $external = New-Study $r5
+  for ($guard = 0; $guard -lt 40 -and $current -match 'mudança M\d+ de'; $guard++) {
+    $p = Read-Piece $current
+    if ($current -match 'arquivo a extrair') {
+      $new = Write-Input $r5 'n.txt' (& $body 'NOTA' "VALOR-$($p.path)")
+      $old = Write-Input $r5 'o.txt' (& $body 'NOTA' 'VALOR-VELHO')
+      if ($p.path -eq 'nota-v2.pdf') {
+        foreach ($bad in @(@('nao-existe.pdf', 'não encontrado'), @($oldRecordRel, 'registro de fechamento'), @('nota-v2.pdf', 'precisa vir inteiro'))) {
+          Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', $old, '-PreviousPath', $bad[0])) $bad[1] "par inválido ($($bad[0]))"
+        }
+        Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-PreviousPath', 'nota-v1.pdf')) 'exige os dois' 'par sem o texto anterior'
+      } else {
+        Assert-True ($p.path -eq 'nota-v3.pdf') "extração inesperada: $($p.path)"
+      }
+      $previous = if ($p.path -eq 'nota-v2.pdf') { 'nota-v3.pdf' } else { 'nota-v2.pdf' }
+      $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', $old, '-PreviousPath', $previous)
+      if ($p.path -eq 'nota-v3.pdf') {
+        Assert-Refused $r 'precisa vir inteiro' 'par em ciclo'
+        $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', $old, '-PreviousPath', 'nota-v1.pdf')
+      }
+    } else {
+      $texts[$p.path] = "$($texts[$p.path])$current"
+      $common = @('-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','))
+      if ($p.part -ne $p.parts) { $r = Invoke-Pass $r5 'Record' (@('-Kind', 'notes', '-Text', "nota curta 'com aspas' $($p.part)") + $common) }
+      else {
+        $input5 = if ($p.path -eq 'copia.sql') { New-Study $r5 'interno' '["Next M002 trecho único","Estudos M001 e M002"]' } else { $external = New-Study $r5; $external }
+        $r = Invoke-Pass $r5 'Record' (@('-Kind', 'study', '-InputPath', $input5) + $common)
+        Assert-True (($null -ne $r.json.PSObject.Properties['warning']) -eq ($p.path -eq 'copia.sql')) "aviso de consulta só em código sem consulta externa ($($p.path)): $($r.stdout.Split("`n")[0])"
+      }
+    }
+    Assert-True ($r.exit -eq 0 -and $r.stdout.Length -lt 16000) "gravação de $($p.path) falhou: $($r.stdout)"
+    if ($r.stdout -notmatch 'mudança M\d+ de') { $current = $r.stdout; break }
+    $current = $r.stdout.Substring($r.stdout.IndexOf('==='))
+    if ($guard -lt 4) { Assert-True ($current.Trim() -eq (Invoke-Pass $r5 'Next').stdout.Trim()) 'o trecho devolvido pelo Record deveria ser o do Next.' }
+  }
+  Assert-True ($current -match 'todas as mudanças têm estudo') "percurso pelo Record deveria chegar ao fim: $current"
+  $all5 = $texts.Values -join "`n"
+  Assert-True ($texts['v2/igual.xsd'] -match 'mesmo conteúdo de v1/igual\.xsd' -and $all5 -notmatch 'IGUAL linha') 'cópia deveria trazer só o nome do par, inclusive dentro do ZIP.'
+  Assert-True ($texts['v2/muda.xsd'] -match 'parecido com v1/muda\.xsd' -and $texts['v2/muda.xsd'] -match 'MUDA linha ANTES' -and $texts['v2/muda.xsd'] -match 'MUDA linha DEPOIS' -and $texts['v2/muda.xsd'] -notmatch 'MUDA linha 100 ') 'versão nova deveria trazer só a diferença.'
+  Assert-True ($texts['pacote.zip'] -match 'igual\.xsd: mesmo conteúdo de v2/igual\.xsd' -and $texts['pacote.zip'] -match 'SO-NO-ZIP') 'ZIP deveria citar o igual e mostrar o diferente.'
+  Assert-True ($texts['copia.sql'] -match 'CODIGO linha 100 ' -and $texts['ObjetoNovo.xml'] -match 'OBJETO linha 100 ') 'código e XML novos deveriam vir inteiros.'
+  Assert-True ($texts['Parecido.md'] -match 'SEGREDO linha 100 ' -and $texts['Parecido.md'] -notmatch 'Revisao-Fechamento') 'registro de fechamento não pode servir de par.'
+  Assert-True ($texts['nota-v2.pdf'] -match 'VALOR-VELHO' -and $texts['nota-v2.pdf'] -match 'VALOR-nota-v2' -and $texts['nota-v2.pdf'] -notmatch 'NOTA linha 100 ') 'binário novo com par deveria trazer só a diferença do texto.'
+  [void](Invoke-Pass $r5 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r5 'parte.md' 'x')))
+  $v5 = (Invoke-Pass $r5 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($v5 -match "$($idOf['v2/muda.xsd']) v2/muda\.xsd: diferença em relação a v1/muda\.xsd" -and $v5 -match 'pacote\.zip: ZIP com 1' -and $v5 -match 'nota-v2\.pdf: diferença em relação a nota-v3\.pdf') "os pares deveriam sair no parecer: $v5"
+  Assert-True ($v5 -match "sem consulta externa:[\s\S]*$($idOf['copia.sql']) copia\.sql" -and $v5 -notmatch 'sem consulta externa:[\s\S]*ObjetoNovo') 'consulta só ao caderno não conta como externa.'
 
   'XPZ_KB_CLOSURE_PASS_SELFTEST_OK'
 }

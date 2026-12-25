@@ -20,12 +20,17 @@
             reabre uma mudança já estudada; -View mostra estudos, notas, parecer ou
             suspeitas confrontadas já gravados.
     Record  Grava estudo, notas, texto extraído, parte do parecer, confirmação do
-            confronto ou encerramento.
+            confronto ou encerramento. Durante o estudo, já devolve o trecho seguinte.
 
   Mudança: em XML de objeto, cada Sub, Event ou corpo de Source alterado é uma mudança e
   aparece por inteiro; o restante do arquivo é outra, mostrada em diff. Arquivo novo,
   removido e texto extraído aparecem por inteiro. Toda linha alterada pertence a
   exatamente uma mudança.
+
+  Conteúdo repetido não é entregue duas vezes, fora de XML de objeto e de código: arquivo
+  novo igual a outro, ou versão nova de outro que o Git reconheça, traz o nome do par e só
+  a diferença; ZIP novo traz só o que não for igual a arquivo do próprio delta. Os pares
+  saem no parecer.
 
   Registros de fechamento, e arquivo novo que o Git aponte como renome de um deles,
   aparecem só pelo nome; o conteúdo deles nunca é lido.
@@ -34,7 +39,8 @@
   saída cortada; não provam leitura. O script garante que nenhuma mudança foi esquecida
   e que há registro do estudo; não garante a qualidade do julgamento.
 
-  Saída: JSON em Status, Open e Record; texto em Next. Recusa sai em JSON com
+  Saída: JSON em Status, Open e Record; texto em Next. Quando o Record devolve o trecho
+  seguinte, o JSON vem numa linha só e o texto do trecho logo abaixo. Recusa sai em JSON com
   status=refused. EXIT: 0 ok, 1 recusa ou erro.
 
 .PARAMETER RepoRoot
@@ -79,13 +85,19 @@
   consultado) e, opcional, doubts (lista).
 
 .PARAMETER OldInputPath
-  Record -Kind extraction: texto da versão anterior de binário modificado.
+  Record -Kind extraction: texto da versão anterior. Obrigatório em binário modificado;
+  em binário novo, vai junto com -PreviousPath. O trecho mostra só a diferença.
+
+.PARAMETER PreviousPath
+  Record -Kind extraction: caminho, no repositório, do arquivo de que o binário novo é
+  uma versão mais nova.
 
 .PARAMETER SameAs
   Record -Kind study: mudança já estudada cujo estudo vale também para esta.
 
 .PARAMETER Text
-  Record: texto curto (motivo, título da parte ou assunto da suspeita).
+  Record: texto curto (motivo, título da parte ou assunto da suspeita). Em notes, a
+  própria nota, no lugar de -InputPath.
 
 .EXAMPLE
   Invoke-XpzKbClosurePass.ps1 Status -RepoRoot C:\KBs\Gx_Exemplo
@@ -113,6 +125,7 @@ param(
   [string]$Codes,
   [string]$InputPath,
   [string]$OldInputPath,
+  [string]$PreviousPath,
   [string]$SameAs,
   [string]$Text
 )
@@ -402,6 +415,81 @@ function ConvertTo-RowsMaterial {
   return [pscustomobject]@{ lines = $display.ToArray(); hash = (Get-Sha256 $identity.ToString()) }
 }
 
+function ConvertTo-PairMaterial {
+  # Texto novo mostrado como diferença em relação a outro. Se a diferença não for menor
+  # que o texto inteiro, vale o texto inteiro ($null).
+  param([AllowEmptyString()][string]$OldText, [AllowEmptyString()][string]$NewText, [string]$Note)
+  $rows = Get-FullDiff $OldText.Replace("`r`n", "`n") $NewText.Replace("`r`n", "`n")
+  if ($rows.Count -eq 0) { return [pscustomobject]@{ lines = @($Note, '[texto igual; a diferença é só de codificação ou quebra de linha]') } }
+  $w = ConvertTo-RowsMaterial -Rows $rows.ToArray() -Note $Note
+  $size = 0
+  foreach ($l in $w.lines) { $size += $l.Length }
+  if ($size -ge $NewText.Length) { return $null }
+  return $w
+}
+
+function Get-ContentKey {
+  # Identidade do conteúdo; em texto, sem contar a quebra de linha.
+  param([byte[]]$Bytes)
+  $value = ConvertFrom-Blob $Bytes
+  if ($null -ne $value) { return 't' + (Get-Sha256 $value.Replace("`r`n", "`n")) }
+  return 'b' + [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($Bytes))
+}
+
+function ConvertTo-ZipMaterial {
+  # ZIP novo: entrada igual a arquivo do delta só é citada; texto diferente vem inteiro.
+  # $null se houver entrada que o script não saiba ler (a extração fica com o agente).
+  param([byte[]]$Bytes, [hashtable]$KnownContent)
+  $display = [System.Collections.Generic.List[string]]::new()
+  $equal = 0; $shown = 0; $total = 0
+  try {
+    $zip = [System.IO.Compression.ZipArchive]::new([System.IO.MemoryStream]::new($Bytes))
+    foreach ($entry in $zip.Entries) {
+      if ($entry.FullName.EndsWith('/')) { continue }
+      $total += $entry.Length
+      if ($total -gt 200MB) { return $null }
+      $buffer = [System.IO.MemoryStream]::new()
+      $stream = $entry.Open()
+      try { $stream.CopyTo($buffer) } finally { $stream.Dispose() }
+      $content = $buffer.ToArray()
+      $same = $KnownContent[(Get-ContentKey $content)]
+      if ($same) { $equal++; $display.Add("[$($entry.FullName): mesmo conteúdo de $same, que é mudança própria nesta passada]"); continue }
+      $value = ConvertFrom-Blob $content
+      if ($null -eq $value) { return $null }
+      $shown++; $display.Add("--- $($entry.FullName)")
+      foreach ($l in (ConvertTo-WholeMaterial '+' $value).lines) { $display.Add($l) }
+    }
+  } catch { return $null }
+  if ($equal + $shown -eq 0) { return $null }
+  $display.Insert(0, "[ZIP aberto pelo script: $equal arquivo(s) igual(is) a arquivo do delta, comparado(s) pelo conteúdo; $shown mostrado(s) por inteiro]")
+  return [pscustomobject]@{ lines = $display.ToArray(); summary = "ZIP com $equal arquivo(s) igual(is) a arquivo do delta e $shown mostrado(s) por inteiro" }
+}
+
+function Get-DocumentPairs {
+  # Arquivo novo, fora de XML e de código, que é cópia ou versão nova de outro da base.
+  # Registro de fechamento nunca serve de par: o conteúdo dele apareceria na diferença.
+  param([object]$Delta, [string]$Base, [string]$Head, [string]$RecordPattern)
+  $pairs = @{}
+  $added = @($Delta.files | Where-Object { $_.status -eq 'A' -and (Get-DeliveryRank $_.path) -ge 2 })
+  if ($added.Count -eq 0) { return $pairs }
+  $hidden = @((Invoke-GitText -Arguments @('ls-tree', '-r', '-z', '--name-only', $Base)).Split([char]0) | Where-Object { $_ -and [regex]::IsMatch($_, $RecordPattern) })
+  $exclude = @(@($hidden + @($Delta.records)) | Sort-Object -Unique | ForEach-Object { ":(top,exclude,literal)$_" })
+  $t = @((Invoke-GitText -Arguments (@('diff', '--raw', '-z', '--no-abbrev', '-M', '-C', '--find-copies-harder', '-l0', '--diff-filter=CR', $Base, $Head, '--', ':(top)', ':(top,exclude,icase,glob)**/*.xml') + $exclude)).Split([char]0))
+  $paths = @($added | ForEach-Object { $_.path })
+  for ($i = 0; $i + 2 -lt $t.Count; $i += 3) {
+    if ($paths -cnotcontains $t[$i + 2] -or (Get-DeliveryRank $t[$i + 1]) -lt 2) { continue }
+    $f = $t[$i].TrimStart(':').Split(' ')
+    $pairs[$t[$i + 2]] = [pscustomobject]@{ path = $t[$i + 1]; blob = $f[2]; same = ($f[2] -eq $f[3]) }
+  }
+  # Cópia de outro arquivo novo do próprio delta.
+  $firstOf = @{}
+  foreach ($a in @($added | Sort-Object { Get-DeliveryRank $_.path }, path)) {
+    if ($pairs.ContainsKey($a.path) -and $pairs[$a.path].same) { continue }
+    if ($firstOf.ContainsKey($a.newBlob)) { $pairs[$a.path] = [pscustomobject]@{ path = $firstOf[$a.newBlob]; blob = $a.newBlob; same = $true } } else { $firstOf[$a.newBlob] = $a.path }
+  }
+  return $pairs
+}
+
 function Get-DeliveryRank {
   # Objetos e código, outros materiais, documentos e, no fim, pendências e planos.
   param([string]$Path)
@@ -416,8 +504,8 @@ function Get-DeliveryRank {
 }
 
 function New-FileChanges {
-  # Mudanças de um arquivo do delta: { unit, material (lines, hash), binary }.
-  param([object]$File)
+  # Mudanças de um arquivo do delta: { unit, material (lines, hash), binary, comparedWith }.
+  param([object]$File, [object]$Pair, [hashtable]$KnownContent = @{})
   if ($File.oldMode -eq '160000' -or $File.newMode -eq '160000') {
     $note = "[submódulo: $($File.oldBlob) -> $($File.newBlob)]"
     return [pscustomobject]@{ unit = 'arquivo'; lines = @($note); hash = (Get-Sha256 $note); binary = $false }
@@ -431,6 +519,21 @@ function New-FileChanges {
   }
   $oldText = ConvertFrom-Blob $oldBytes
   $newText = ConvertFrom-Blob $newBytes
+  # A identidade da mudança continua sendo o conteúdo inteiro, qualquer que seja o par.
+  if ($File.status -eq 'A' -and $null -ne $Pair -and $Pair.same) {
+    $note = "[mesmo conteúdo de $($Pair.path); não é repetido aqui. A mudança é a entrada desta cópia: por que entrou e quem passa a usá-la]"
+    $isText = $null -ne $newText
+    return [pscustomobject]@{ unit = $(if ($isText) { 'arquivo novo' } else { 'binário' }); lines = @($note); hash = $(if ($isText) { Get-Sha256 "+`n$newText" } else { "$($File.oldBlob)|$($File.newBlob)" }); binary = $false; comparedWith = "mesmo conteúdo de $($Pair.path)" }
+  }
+  if ($File.status -eq 'A' -and $null -eq $newText -and $File.path.EndsWith('.zip', [System.StringComparison]::OrdinalIgnoreCase)) {
+    $z = ConvertTo-ZipMaterial $newBytes $KnownContent
+    if ($null -ne $z) { return [pscustomobject]@{ unit = 'binário'; lines = $z.lines; hash = "$($File.oldBlob)|$($File.newBlob)"; binary = $false; comparedWith = $z.summary } }
+  }
+  if ($File.status -eq 'A' -and $null -ne $newText -and $null -ne $Pair) {
+    $pairText = ConvertFrom-Blob (Invoke-GitBytes -Arguments @('cat-file', 'blob', $Pair.blob))
+    $w = if ($null -ne $pairText) { ConvertTo-PairMaterial $pairText $newText "[arquivo novo, parecido com $($Pair.path): só a diferença entre os dois é mostrada. Se aquele não for a versão anterior deste, abrir este arquivo inteiro]" }
+    if ($null -ne $w) { return [pscustomobject]@{ unit = 'arquivo novo'; lines = $w.lines; hash = (Get-Sha256 "+`n$newText"); binary = $false; comparedWith = "diferença em relação a $($Pair.path)" } }
+  }
   if ($null -eq $oldText -or $null -eq $newText) {
     return [pscustomobject]@{ unit = 'binário'; lines = @(); hash = "$($File.oldBlob)|$($File.newBlob)"; binary = $true; oldBytes = $oldBytes; newBytes = $newBytes }
   }
@@ -575,8 +678,10 @@ function Format-Piece {
   "arquivo: $($Change.path) [$($Change.gitStatus)]"
   "unidade: $($Change.unit)"
   if ($Number -gt 1 -and $Change.status -ne 'studied') { "notas dos trechos anteriores: Next -View notes -Id $($Change.id)" }
-  if ($needsText) { "gravar: $how -Id $($Change.id) -InputPath <texto extraído>$(if ($Change.gitStatus -notin @('A', 'D')) { ' -OldInputPath <texto da versão anterior>' })" }
-  else { "gravar: $how -Id $($Change.id) -Part $Number -Codes `"<os três códigos, na ordem, separados por vírgula>`"" }
+  if ($needsText) { "gravar: $how -Id $($Change.id) -InputPath <texto extraído>$(if ($Change.gitStatus -notin @('A', 'D')) { ' -OldInputPath <texto da versão anterior>' })"
+    if ($Change.gitStatus -eq 'A') { 'se for versão nova de outro arquivo do repositório, juntar -PreviousPath <caminho dele> -OldInputPath <texto dele>: o trecho traz só a diferença' } }
+  else { "gravar: $how -Id $($Change.id) -Part $Number -Codes `"<os três códigos, na ordem, separados por vírgula>`"$(if ($how -like '*notes') { " -Text '<nota>' (ou -InputPath)" } elseif ($how -like '*study') { ' -InputPath <estudo.json>' })" }
+  if ($how -like '*study' -and -not $needsText) { 'campos do estudo: whatChanged, why, whoIsAffected, whatCouldBreak (textos); consulted, doubts (listas)' }
   "[CÓDIGO 1: $($codeSet[0])]"
   for ($i = 0; $i -lt $half; $i++) { $body[$i] }
   "[CÓDIGO 2: $($codeSet[1])]"
@@ -594,6 +699,11 @@ function Write-Pages {
   if ($n -lt $pieces.Count) { "=== continua: repetir com -Part $($n + 1) ===" } else { "=== fim: $Title ===" }
 }
 
+function Get-ExternalConsults {
+  # Trecho, nota ou estudo do próprio caderno não é consulta.
+  param($Study)
+  return @(@($Study.consulted) | Where-Object { -not [regex]::IsMatch($_, '^\s*(Next\b|M\d{3}\b|(Estudos?|Notas?|Trechos?|Mudanças?)\b.*\bM\d{3}\b)', 'IgnoreCase') })
+}
 function Get-StudyGroups {
   # Um grupo por estudo próprio, com as mudanças que o repetem.
   param($Nb)
@@ -614,11 +724,13 @@ function Get-CoverageLines {
   "- Registros de fechamento, só pelo nome: $(if (@($Nb.records).Count) { @($Nb.records) -join '; ' } else { 'nenhum' })"
   if (@($Nb.localChanges).Count) { "- Arquivos do delta com alteração local, que as Fases 1, 2a e 2b leem do disco: $(@($Nb.localChanges) -join '; ')" }
   if ($Nb.importedFrom) { "- Estudos importados da passada $($Nb.importedFrom) e reconferidos: $(@($Nb.changes | Where-Object { $_.imported -and $_.status -eq 'studied' }).Count)" }
+  $compared = @($Nb.changes | Where-Object { $_['comparedWith'] })
+  if ($compared.Count) { '- Arquivos novos sem o conteúdo repetido (conferir se o par é o certo):'; foreach ($c in $compared) { "  - $($c.id) $($c.path): $($c.comparedWith)" } }
   foreach ($c in @($Nb.continuations)) { "- Continuação em $($c.at): $($c.text)" }
   $doubts = @($groups | Where-Object { @($_.change.study.doubts).Count })
   "- Dúvidas: $(if ($doubts.Count) { '' } else { 'nenhuma registrada' })"
   foreach ($g in $doubts) { "  - $(& $label $g)"; foreach ($d in @($g.change.study.doubts)) { "    - $d" } }
-  $alone = @($groups | Where-Object { @($_.change.study.consulted).Count -eq 0 })
+  $alone = @($groups | Where-Object { @(Get-ExternalConsults $_.change.study).Count -eq 0 })
   "- Estudadas sem consulta externa: $(if ($alone.Count) { '' } else { 'nenhuma' })"
   foreach ($g in $alone) { "  - $(& $label $g)" }
 }
@@ -736,8 +848,17 @@ function Invoke-OpenCommand {
   [void][System.IO.Directory]::CreateDirectory((Join-Path $dir 'material'))
   $changes = [System.Collections.Generic.List[object]]::new()
   $chars = 0; $pieceTotal = 0
+  $pairs = Get-DocumentPairs $delta $p1.baseSha $p1.headSha $p1.closureReview.recordPattern
+  $knownContent = @{}
+  if (@($delta.files | Where-Object { $_.status -eq 'A' -and $_.path -like '*.zip' }).Count) {
+    foreach ($f in $delta.files) {
+      if ($f.status -eq 'D' -or $f.newMode -eq '160000' -or $f.path -like '*.zip') { continue }
+      $key = Get-ContentKey (Invoke-GitBytes -Arguments @('cat-file', 'blob', $f.newBlob))
+      if (-not $knownContent.ContainsKey($key)) { $knownContent[$key] = $f.path }
+    }
+  }
   foreach ($file in @($delta.files | Sort-Object { Get-DeliveryRank $_.path }, path)) {
-    foreach ($c in @(New-FileChanges $file)) {
+    foreach ($c in @(New-FileChanges $file $pairs[$file.path] $knownContent)) {
       $changeId = 'M{0:d3}' -f ($changes.Count + 1)
       $blobFiles = @()
       if ($c.binary) {
@@ -753,6 +874,7 @@ function Invoke-OpenCommand {
       $changes.Add([ordered]@{
           id = $changeId; path = $file.path; gitStatus = $file.status; unit = $c.unit; hash = $c.hash
           binary = $c.binary; extracted = $false; blobFiles = $blobFiles
+          comparedWith = $(if ($c.PSObject.Properties['comparedWith']) { $c.comparedWith } else { $null })
           status = 'pending'; imported = $false; reason = $null; notes = @(); study = $null
         })
     }
@@ -768,7 +890,7 @@ function Invoke-OpenCommand {
       if ($null -eq $s -or $s.hash -ne $c.hash) { continue }
       if ($c.binary -and $s.extracted) {
         [System.IO.File]::Copy((Join-Path (Get-PassDir $source.passId) "material/$($s.id).txt"), (Join-Path $dir "material/$($c.id).txt"))
-        $c.extracted = $true
+        $c.extracted = $true; $c.comparedWith = $s['comparedWith']
       }
       if ($null -ne $s.study) { $newIdOf[$s.id] = $c.id; $c.imported = $true }
     }
@@ -810,6 +932,17 @@ function Invoke-OpenCommand {
     recordsByNameOnly = @($delta.records); warnings = $warnings.ToArray()
     nextStep = 'informar o tamanho ao responsável (só aviso de esforço; binário sem texto não entra na conta e o contexto é adicional) e seguir com Next'
   }
+}
+
+function Write-CurrentPiece {
+  # Trecho em curso da mudança dada ou, sem ela, da primeira pendente.
+  param($Nb, $Change, [int]$Number = 0)
+  if ($null -eq $Change) { $Change = @($Nb.changes | Where-Object { $_.status -eq 'pending' }) | Select-Object -First 1 }
+  if ($null -eq $Change) { '=== todas as mudanças têm estudo ==='; Get-NextStep $Nb 'same' $false; return }
+  if (Test-ImportedPending $Change) { $pieces = Get-StudyPieces $Nb $Change; $mode = 's' } else { $pieces = Get-MaterialPieces $Nb $Change; $mode = 'm' }
+  if ($Number -lt 1) { $Number = if ($mode -eq 'm') { @($Change.notes).Count + 1 } else { 1 } }
+  if ($Number -gt $pieces.Count) { Deny "$($Change.id) tem $($pieces.Count) trecho(s)" }
+  Format-Piece $Nb $Change $pieces $mode $Number
 }
 
 function Invoke-NextCommand {
@@ -856,11 +989,7 @@ function Invoke-NextCommand {
     if ($number -gt $pieces.Count) { Deny "$Id tem $($pieces.Count) trecho(s)" }
     Format-Piece $nb $change $pieces 'm' $number; return
   }
-  if ($null -eq $first) { "=== todas as mudanças têm estudo ==="; Get-NextStep $nb 'same' $false; return }
-  if (Test-ImportedPending $first) { $pieces = Get-StudyPieces $nb $first; $mode = 's' } else { $pieces = Get-MaterialPieces $nb $first; $mode = 'm' }
-  $number = [Math]::Max(1, $(if ($Part -gt 0) { $Part } elseif ($mode -eq 'm') { @($first.notes).Count + 1 } else { 1 }))
-  if ($number -gt $pieces.Count) { Deny "$($first.id) tem $($pieces.Count) trecho(s)" }
-  Format-Piece $nb $first $pieces $mode $number
+  Write-CurrentPiece $nb $null $Part
 }
 
 function Assert-Codes {
@@ -871,6 +1000,21 @@ function Assert-Codes {
     if ($given -eq ((Get-PieceCodes $Nb $Change $mode $Part) -join ',')) { return $mode }
   }
   Deny "códigos não conferem com o trecho $Part de $($Change.id): informar os três, na ordem. Se algum não apareceu, a saída foi cortada; repetir Next"
+}
+
+function Assert-PreviousPath {
+  # O par existe no intervalo, não é registro de fechamento e não fecha um ciclo.
+  param($Nb, $Change, [string]$Path)
+  if ([regex]::IsMatch($Path, $Nb.recordPattern) -or @($Nb.records) -contains $Path) { Deny 'registro de fechamento não serve de versão anterior' }
+  $known = @(@($Nb.headSha, $Nb.baseSha) | Where-Object { (Invoke-GitText -Arguments @('ls-tree', '-z', '--name-only', $_, '--', ":(top,literal)$Path") -OkExit @(0, 128)).Trim([char]0) -ceq $Path })
+  if ($known.Count -eq 0) { Deny "arquivo não encontrado no intervalo: $Path (caminho a partir da raiz, com a caixa exata)" }
+  $at = $Path
+  for ($i = 0; $i -le @($Nb.changes).Count; $i++) {
+    if ($at -eq $Change.path) { Deny "$Path já é mostrado como diferença em relação a este arquivo; um dos dois precisa vir inteiro" }
+    $next = @($Nb.changes | Where-Object { $_.path -eq $at -and "$($_['comparedWith'])" -like 'diferença em relação a *' })
+    if ($next.Count -eq 0) { return }
+    $at = $next[0].comparedWith.Substring('diferença em relação a '.Length)
+  }
 }
 
 function Invoke-RecordCommand {
@@ -898,7 +1042,9 @@ function Invoke-RecordCommand {
     'notes' {
       if (-not $sequential) { Deny "notas só cabem em mudança ainda não estudada" }
       if ($Part -eq $count) { Deny "este é o último trecho de ${Id}: gravar o estudo (-Kind study)" }
-      $change.notes = @($change.notes) + @(Read-InputText $InputPath 'a nota')
+      $note = if ($InputPath) { Read-InputText $InputPath 'a nota' } else { $Text }
+      if ([string]::IsNullOrWhiteSpace($note)) { Deny 'notes exige -Text ou -InputPath com a nota' }
+      $change.notes = @($change.notes) + @($note)
     }
     'confirm-study' {
       if (-not (Test-ImportedPending $change) -or $mode -ne 's') { Deny "$Id não tem estudo importado a confirmar" }
@@ -924,10 +1070,23 @@ function Invoke-RecordCommand {
       $texts = [ordered]@{}
       $label = if ($change.gitStatus -eq 'D') { 'VERSÃO REMOVIDA' } else { 'VERSÃO NOVA' }
       $texts[$label] = Read-InputText $InputPath 'a extração'
+      $pairName = ''
       if ($change.gitStatus -notin @('A', 'D')) {
         if (-not $OldInputPath) { Deny 'binário modificado: informar também -OldInputPath, com o texto da versão anterior' }
-        $texts['VERSÃO ANTERIOR'] = Read-InputText $OldInputPath 'a extração'
+        $pairName = 'versão anterior deste arquivo'
+      } elseif ($PreviousPath -or $OldInputPath) {
+        if ($change.gitStatus -ne 'A') { Deny 'arquivo removido não tem versão anterior a comparar' }
+        if (-not $PreviousPath -or -not $OldInputPath) { Deny 'comparar com outro arquivo exige os dois: -PreviousPath (caminho dele no repositório) e -OldInputPath (texto extraído dele)' }
+        $pairName = $PreviousPath.Trim().Replace('\', '/')
+        Assert-PreviousPath $nb $change $pairName
       }
+      $w = $null
+      if ($pairName) {
+        $texts['VERSÃO ANTERIOR'] = Read-InputText $OldInputPath 'a extração'
+        $w = ConvertTo-PairMaterial $texts['VERSÃO ANTERIOR'] $texts[$label] "[texto extraído: só a diferença em relação a: $pairName]"
+      }
+      $change['comparedWith'] = $(if ($null -ne $w -and $change.gitStatus -eq 'A') { "diferença em relação a $pairName" } else { $null })
+      if ($null -ne $w) { $display.AddRange([string[]]$w.lines); $texts.Clear() }
       foreach ($t in $texts.Keys) { $display.Add("--- $t (texto extraído)"); $n = 0; foreach ($l in (Split-Lines $texts[$t])) { $n++; Add-DisplayLine $display ' ' "$n" $l } }
       Write-PassFile $nb.passId "material/$Id.txt" (($display -join "`n") + "`n")
       Move-SharedStudy $nb $change
@@ -975,8 +1134,18 @@ function Invoke-RecordCommand {
   }
   $nb.statusCount = 0; $nb.lastRecordAt = Get-Now
   Save-Notebook $nb
-  $step = if ($nb.closedAt) { 'passada encerrada' } else { Get-NextStep $nb 'same' $false }
-  return [ordered]@{ status = 'ok'; passId = $nb.passId; recorded = $Kind; id = $(if ($Id) { $Id } else { $null }); changes = (Get-Summary $nb); nextStep = $step }
+  $summary = Get-Summary $nb
+  # Depois de nota, o trecho seguinte é o da mesma mudança; depois de estudo, o da próxima.
+  $follow = $null -ne $change -and ($Kind -eq 'notes' -or $summary.pending -gt 0)
+  $version = if ($null -ne $change) { Get-VersionState $nb } else { 'same' }
+  if ($version -eq 'codeChanged') { $follow = $false }
+  $step = if ($nb.closedAt) { 'passada encerrada' } elseif ($follow) { 'estudar o trecho abaixo' } else { Get-NextStep $nb $version $false }
+  $result = [ordered]@{ status = 'ok'; passId = $nb.passId; recorded = $Kind; id = $(if ($Id) { $Id } else { $null }); changes = $summary; nextStep = $step }
+  if ($Kind -eq 'study' -and -not $SameAs -and (Get-DeliveryRank $change.path) -le 1 -and @(Get-ExternalConsults $change.study).Count -eq 0) {
+    $result.warning = "$Id é código e o estudo não registra consulta fora do caderno (chamadores, regras, definições); se faltou, consultar e regravar. Sem isso, sai no parecer como estudada sem consulta externa"
+  }
+  $result | ConvertTo-Json -Depth 6 -Compress:$follow
+  if ($follow) { ''; Write-CurrentPiece $nb $(if ($Kind -eq 'notes') { $change } else { $null }) }
 }
 
 try {
@@ -987,7 +1156,7 @@ try {
     'Status' { Invoke-StatusCommand | ConvertTo-Json -Depth 6 }
     'Open' { Invoke-OpenCommand | ConvertTo-Json -Depth 6 }
     'Next' { Invoke-NextCommand }
-    'Record' { Invoke-RecordCommand | ConvertTo-Json -Depth 6 }
+    'Record' { Invoke-RecordCommand }
   }
 } catch {
   $isRefusal = $_.Exception -is [ClosureRefusal]
