@@ -108,4 +108,4 @@ Do NOT use esta skill para:
 - NUNCA aplicar correções nem fazer push entre o relatório e a autorização explícita do usuário, independentemente do tamanho ou obviedade do gap.
 - NUNCA rodar esta rotina numa pasta paralela ainda não montada/validada; usar `xpz-kb-parallel-setup` antes.
 - NUNCA delegar o veredito de gate a subagente/LLM secundário.
-- NUNCA, no fechamento, abrir conteúdo de registro de fechamento (de qualquer versão) antes de entregar o parecer da primeira passada, nem para conferir aceite de G4; nem percorrer o delta fora do `Next` do caderno; nem encerrar esse parecer com pergunta diferente da pergunta literal do roteiro.
+- NUNCA, no fechamento, abrir conteúdo de registro de fechamento (de qualquer versão) antes de entregar o parecer da primeira passada, nem para conferir aceite de G4; nem percorrer o delta fora do caderno (`Next` e `Record`); nem encerrar esse parecer com pergunta diferente da pergunta literal do roteiro.
