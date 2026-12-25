@@ -620,7 +620,8 @@ def _test_front_transaction_decisions() -> None:
         _assert(code == 0 and result["decisionResults"][0]["status"] == "out-of-scope",
                 f"a decision approved before the Transaction entered the front stays out of scope: {error}")
 
-    for stem, expected in (("trnCustomer", "applied"), ("Customer Delta", None)):
+    # One file name sorts after the corpus proofs and the other before them; both must apply.
+    for stem in ("trnCustomer", "Customer Delta"):
         with tempfile.TemporaryDirectory(prefix="gx-writability-flat-decision-selftest-") as temp:
             root = Path(temp)
             corpus, delta = root / "corpus", root / "front"
@@ -632,13 +633,9 @@ def _test_front_transaction_decisions() -> None:
             decision = _approve(root, _transaction_args(corpus, delta, transaction))
             with _writes_forbidden():
                 code, result, error = _run_cli(_front_args(corpus, delta, "--decision-path", str(decision)))
-            _assert(code == 0, f"flat Transaction decision run failed: {error}")
-            if expected:
-                _assert(result["decisionResults"][0]["status"] == expected,
-                        f"a flat front Transaction must be found in the decision context: {result['decisionResults']}")
-            else:
-                _assert("sorted by rootKind/path" in str(result["decisionManifestError"]),
-                        "proof ordering is unchanged by the overlay rewrite")
+            _assert(code == 0 and result["decisionManifestError"] is None
+                    and result["decisionResults"][0]["status"] == "applied",
+                    f"a flat front Transaction decision must apply: {error} {result.get('decisionManifestError')}")
 
 
 def _test_invalidated_front_decision_replay() -> None:
@@ -701,7 +698,144 @@ def _test_stable_decision_digest_with_model_error() -> None:
                 f"{result.get('decisionResults')}")
 
 
+def _attribute(path: Path, name: str, guid: str) -> Path:
+    _write_xml(path, ET.Element("Attribute", {"guid": guid, "name": name}))
+    return path
+
+
+def _attribute_entries(overlay) -> dict[str, str]:
+    return {logical: overlay.origins[logical] for logical, _path in overlay.files["Attribute"]}
+
+
+def _test_front_replacements_use_the_original_corpus() -> None:
+    new_guid = "30000000-0000-4000-8000-0000000000aa"
+    for renamed in ("Arenamed.xml", "Zrenamed.xml"):
+        with tempfile.TemporaryDirectory(prefix="gx-writability-rename-selftest-") as temp:
+            root = Path(temp)
+            corpus, delta = root / "corpus", root / "front"
+            _create_corpus(corpus)
+            _attribute(delta / "Attribute" / "CustomerName.xml", "CustomerExtra", new_guid)
+            _copy_to(corpus / "Attribute" / "CustomerName.xml", delta / "Attribute" / renamed)
+            entries = _attribute_entries(operational._compose_model_overlay(corpus, delta))
+            _assert(entries.get("Attribute/CustomerName.xml") == "delta" and entries.get(f"Attribute/{renamed}") == "delta",
+                    f"a new object must survive the rename of the one that held its path ({renamed}): {entries}")
+
+    with tempfile.TemporaryDirectory(prefix="gx-writability-swap-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        _create_corpus(corpus)
+        _copy_to(corpus / "Attribute" / "CustomerName.xml", delta / "Attribute" / "CustomerId.xml")
+        _copy_to(corpus / "Attribute" / "CustomerId.xml", delta / "Attribute" / "CustomerName.xml")
+        entries = _attribute_entries(operational._compose_model_overlay(corpus, delta))
+        _assert(len(entries) == 3 and entries["Attribute/CustomerId.xml"] == "delta"
+                and entries["Attribute/CustomerName.xml"] == "delta",
+                f"two objects may swap file names: {entries}")
+
+    for build, expected in (
+            (lambda corpus, delta: _copy_to(corpus / "Attribute" / "CustomerName.xml",
+                                            delta / "Attribute" / "CustomerId.xml"), "collides"),
+            (lambda corpus, delta: (_copy_to(corpus / "Attribute" / "CustomerName.xml",
+                                             corpus / "Attribute" / "Copy.xml"),
+                                    _copy_to(corpus / "Attribute" / "CustomerName.xml",
+                                             delta / "Attribute" / "CustomerName.xml")), "duplicate base GUID")):
+        with tempfile.TemporaryDirectory(prefix="gx-writability-conflict-selftest-") as temp:
+            root = Path(temp)
+            corpus, delta = root / "corpus", root / "front"
+            _create_corpus(corpus)
+            build(corpus, delta)
+            try:
+                operational._compose_model_overlay(corpus, delta)
+            except operational.OperationalError as exc:
+                _assert(expected in str(exc), f"unexpected overlay error: {exc}")
+            else:
+                raise AssertionError(f"the overlay must still reject: {expected}")
+
+    with tempfile.TemporaryDirectory(prefix="gx-writability-same-path-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        _create_corpus(corpus)
+        _attribute(delta / "Extra.xml", "Extra", new_guid)
+        _attribute(delta / "Attribute" / "extra.xml", "Other", "30000000-0000-4000-8000-0000000000ab")
+        _write_named_procedure(delta, guid="70000000-0000-4000-8000-000000000008", object_name="NoNew",
+                               variable_name="id", source="&id = 1\n", file_stem="NoNew")
+        code, _, error = _run_cli(_front_args(corpus, delta))
+        _assert(code == 2 and "two files for the same object path" in error,
+                f"two front files at one path must block even without New: {code} {error}")
+
+
+def _test_transaction_proof_order_with_front_model() -> None:
+    with tempfile.TemporaryDirectory(prefix="gx-writability-proof-order-selftest-") as temp:
+        root = Path(temp)
+        corpus, delta = root / "corpus", root / "front"
+        _create_corpus(corpus)
+        _make_unresolved(corpus / "Transaction" / "Customer.xml")
+        _copy_to(corpus / "Attribute" / "CustomerName.xml", delta / "Attribute" / "CustomerName.xml")
+        arguments = _transaction_args(corpus, delta, corpus / "Transaction" / "Customer.xml")
+        decision = _approve(root, arguments)
+        code, result, error = _run_cli([*arguments, "--decision-path", str(decision)])
+        _assert(code == 0 and result["decisionResults"][0]["status"] == "applied",
+                f"a generated decision must be accepted when the front holds a model file: {error} {result}")
+
+
+def _test_input_transaction_resolution() -> None:
+    def transaction(path: Path, name: str, guid: str | None) -> Path:
+        node = ET.fromstring(template)
+        node.set("name", name)
+        if guid is None:
+            node.attrib.pop("guid")
+        else:
+            node.set("guid", guid)
+        _write_xml(path, node)
+        return path
+
+    other_guid = "10000000-0000-4000-8000-0000000000cc"
+    with tempfile.TemporaryDirectory(prefix="gx-writability-input-selftest-") as temp:
+        root = Path(temp).resolve()
+        corpus, delta = root / "corpus", root / "front"
+        _create_corpus(corpus)
+        original = corpus / "Transaction" / "Customer.xml"
+        template = original.read_bytes()
+
+        def resolve(entry: Path) -> tuple[str, Path]:
+            overlay = operational._compose_model_overlay(corpus, delta)
+            logical = operational._overlay_transaction(overlay, entry.resolve(), delta, corpus)
+            return logical, overlay.physical(logical)
+
+        delta.mkdir()
+        _assert(resolve(original)[1] == original, "an untouched corpus Transaction is itself")
+
+        # A new object takes the path and the original one is renamed.
+        new_at_old = transaction(delta / "Transaction" / "Customer.xml", "New", other_guid)
+        renamed = transaction(delta / "Transaction" / "Renamed.xml", "Customer", TRANSACTION_GUID)
+        _assert(resolve(original)[1] == renamed, "the input object must be followed by GUID, not by path")
+        _assert(resolve(new_at_old)[1] == new_at_old, "a front file is itself")
+
+        # Replacement by path with another GUID.
+        renamed.unlink()
+        _assert(resolve(original)[1] == new_at_old, "a replacement by path is found when the GUID is gone")
+
+        # Outside both roots: by GUID, and never by an absent GUID.
+        new_at_old.unlink()
+        outside = transaction(root / "outside" / "Elsewhere.xml", "Customer", TRANSACTION_GUID)
+        _assert(resolve(outside)[1] == original, "an external copy is found by GUID")
+        transaction(corpus / "Transaction" / "NoGuid.xml", "NoGuid", None)
+        without_guid = transaction(root / "outside" / "Anonymous.xml", "Anonymous", None)
+        for entry, label in ((without_guid, "an external file without GUID"),
+                             (outside, "a GUID shared by two composed Transactions")):
+            if entry == outside:
+                transaction(corpus / "Transaction" / "Twin.xml", "Twin", TRANSACTION_GUID)
+            try:
+                resolve(entry)
+            except operational.OperationalError as exc:
+                _assert("resolved uniquely" in str(exc), f"unexpected resolution error: {exc}")
+            else:
+                raise AssertionError(f"{label} must not be resolved")
+
+
 def main() -> int:
+    _test_front_replacements_use_the_original_corpus()
+    _test_transaction_proof_order_with_front_model()
+    _test_input_transaction_resolution()
     _test_shared_model_without_copy()
     _test_front_without_new()
     _test_front_transaction_decisions()

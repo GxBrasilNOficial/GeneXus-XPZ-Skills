@@ -4175,3 +4175,12 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
   - O que pode valer avaliar aqui no futuro é apenas a parte genérica (auditoria agnóstica de coluna em PG/MSSQL e/ou nota operacional sanitizada sobre extração segura sem truncamento).
 - **Decisões em aberto antes de qualquer implementação.** Onde documentar/hospedar (doc vs script novo), gestão segura de credenciais (sem senha em repositório ou CLI) e validação em PostgreSQL e MSSQL.
 - **Prioridade.** Nenhuma urgência; discutir viabilidade em algum momento.
+
+## Pasta de tipo ausente no acervo: resultado difere com e sem frente — 2026-12-25
+
+- **Importância** — baixa (nenhum caso real conhecido; só aparece quando o acervo não tem a pasta de um dos tipos do modelo).
+- **Maturidade** — ideia (comportamento medido em cenário sintético; falta decidir qual dos dois resultados está certo).
+
+Em `scripts/GeneXusWritabilityOperational.py`, um acervo sem a pasta `Attribute`, `Table`, `Transaction` ou `SubTypeGroup` gera `inventory-folder-missing:<Tipo>` e o bloco `New` falha quando a chamada é sem frente. Com frente, a mesma ausência não é acusada e o bloco pode passar. O comportamento vem da sobreposição que criava as quatro pastas e foi mantido de propósito quando a cópia do acervo deixou de existir (2026-12-25).
+
+A decidir: se uma KB sem nenhum `SubTypeGroup` pode legitimamente não ter a pasta, o erro sem frente é rigor demais; se a ausência indica acervo incompleto, o silêncio com frente é falha.

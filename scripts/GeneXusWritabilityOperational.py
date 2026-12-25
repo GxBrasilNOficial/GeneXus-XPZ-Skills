@@ -224,6 +224,7 @@ def _front_model_sources(delta_root: Path) -> dict[str, list[tuple[Path, Path, s
                          for source in delta_folder.rglob("*.xml")] if delta_folder.is_dir() else []
         delta_sources.extend(flat_delta_sources[folder])
         validated: list[tuple[Path, Path, str | None]] = []
+        seen_delta_paths: dict[str, Path] = {}
         for source, relative_in_folder in sorted(
                 delta_sources, key=lambda item: item[0].relative_to(delta_root).as_posix()):
             try:
@@ -239,6 +240,11 @@ def _front_model_sources(delta_root: Path) -> dict[str, list[tuple[Path, Path, s
                 raise OperationalError(f"delta model repeats object GUID {guid}: {folder}")
             if guid:
                 seen_delta_guids.add(guid)
+            path_key = relative_in_folder.as_posix().casefold()
+            if path_key in seen_delta_paths:
+                raise OperationalError(f"delta model has two files for the same object path {folder}/"
+                                       f"{relative_in_folder.as_posix()}: {seen_delta_paths[path_key]} and {source}")
+            seen_delta_paths[path_key] = source
             validated.append((source, relative_in_folder, guid))
         result[folder] = validated
     return result
@@ -253,7 +259,6 @@ def _compose_model_overlay(corpus_root: Path, delta_root: Path) -> _ModelOverlay
     for folder in MODELED_FOLDERS:
         source_folder = corpus_root / folder
         current: dict[str, tuple[str, Path]] = {}
-        # Built from the corpus alone and left as it is while the front is applied.
         existing_by_guid: dict[str, list[str]] = {}
         if source_folder.is_dir():
             for source in sorted(source_folder.rglob("*.xml"), key=lambda item: item.relative_to(source_folder).as_posix()):
@@ -271,18 +276,24 @@ def _compose_model_overlay(corpus_root: Path, delta_root: Path) -> _ModelOverlay
                 guid = _xml_guid(next((value for key, value in node.attrib.items() if key.casefold() == "guid"), ""))
                 if guid:
                     existing_by_guid.setdefault(guid, []).append(logical)
-        for source, relative_in_folder, guid in front[folder]:
-            logical = (Path(folder) / relative_in_folder).as_posix()
-            key = logical.casefold()
+        incoming = [((Path(folder) / relative_in_folder).as_posix(), source, guid)
+                    for source, relative_in_folder, guid in front[folder]]
+        # Every replacement is chosen against the corpus alone and only then applied,
+        # so that one front file never takes the place of another.
+        replaced: list[str] = []
+        for logical, _source, guid in incoming:
             guid_matches = existing_by_guid.get(guid, []) if guid else []
             if len(guid_matches) > 1:
                 raise OperationalError(f"overlay cannot resolve duplicate base GUID {guid}: {folder}")
-            path_match = current[key][0] if key in current else None
-            replaced = guid_matches[0] if guid_matches else path_match
-            if replaced is not None:
-                current.pop(replaced.casefold(), None)
-                origins.pop(replaced, None)
-                origins.source_paths_by_overlay_path.pop(replaced, None)
+            if guid_matches:
+                replaced.append(guid_matches[0])
+            elif logical.casefold() in current:
+                replaced.append(current[logical.casefold()][0])
+        for logical in replaced:
+            current.pop(logical.casefold(), None)
+            origins.pop(logical, None)
+        for logical, source, _guid in incoming:
+            key = logical.casefold()
             if key in current:
                 raise OperationalError(f"delta path collides with a different base object: {current[key][1]}")
             current[key] = (logical, source)
@@ -290,6 +301,37 @@ def _compose_model_overlay(corpus_root: Path, delta_root: Path) -> _ModelOverlay
             origins.source_paths_by_overlay_path[logical] = source.relative_to(delta_root).as_posix()
         files[folder] = sorted(current.values(), key=lambda item: item[0])
     return _ModelOverlay(files, origins)
+
+
+def _overlay_transaction(overlay: _ModelOverlay, input_transaction: Path,
+                         delta_root: Path, corpus_root: Path) -> str:
+    """Logical path of the composed Transaction that stands for the input file.
+
+    The file itself first, then the object GUID, and only then the path, so a new
+    front object that took over a path is not analyzed in place of the input one.
+    """
+    entries = overlay.files["Transaction"]
+    for logical, path in entries:
+        if path.resolve() == input_transaction:
+            return logical
+    unresolved = "Transaction cannot be resolved uniquely in corpus/delta overlay"
+    input_guid = _xml_guid(_strict_xml(input_transaction).attrib.get("guid", ""))
+    if input_guid:
+        matches = [logical for logical, path in entries
+                   if _xml_guid(_strict_xml(path).attrib.get("guid", "")) == input_guid]
+        if len(matches) > 1:
+            raise OperationalError(unresolved)
+        if matches:
+            return matches[0]
+    for source_root in (delta_root, corpus_root):
+        try:
+            relative = input_transaction.relative_to(source_root).as_posix()
+        except ValueError:
+            continue
+        for logical, _path in entries:
+            if logical.casefold() == relative.casefold():
+                return logical
+    raise OperationalError(unresolved)
 
 
 def _apply_overlay_source_paths(model: Any, origins: dict[str, str] | None) -> dict[str, str]:
@@ -1215,7 +1257,7 @@ def _transaction_proof_files(model: Any, level: Any) -> list[dict[str, str]]:
         root_kind, absolute = _model_source_path(model, relative)
         proof_files.append({"rootKind": root_kind, "path": relative,
                             "sha256": hashlib.sha256(absolute.read_bytes()).hexdigest()})
-    return proof_files
+    return sorted(proof_files, key=lambda item: (item["rootKind"], item["path"]))
 
 
 def _transaction_inventory_digest(front_id: str, rule_version: str, decision: dict[str, Any],
@@ -2740,23 +2782,7 @@ def main() -> int:
                                              display_path=input_transaction)
             else:
                 overlay = _compose_model_overlay(corpus_root, delta_root)
-                relative: str | None = None
-                for source_root in (delta_root, corpus_root):
-                    try:
-                        possible = input_transaction.relative_to(source_root).as_posix()
-                    except ValueError:
-                        continue
-                    if overlay.physical(possible) is not None:
-                        relative = possible
-                        break
-                if relative is None:
-                    input_xml = _strict_xml(input_transaction)
-                    input_guid = _xml_guid(input_xml.attrib.get("guid", ""))
-                    matches = [logical for logical, path in overlay.files["Transaction"]
-                               if _xml_guid(_strict_xml(path).attrib.get("guid", "")) == input_guid]
-                    if len(matches) != 1:
-                        raise OperationalError("Transaction cannot be resolved uniquely in corpus/delta overlay")
-                    relative = matches[0]
+                relative = _overlay_transaction(overlay, input_transaction, delta_root, corpus_root)
                 root_kind = overlay.origins.get(relative, "corpus")
                 display_root = delta_root if root_kind == "delta" else corpus_root
                 source_relative = overlay.origins.source_paths_by_overlay_path.get(relative, relative)
