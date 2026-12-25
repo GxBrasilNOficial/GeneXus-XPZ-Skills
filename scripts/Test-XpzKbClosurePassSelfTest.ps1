@@ -278,14 +278,15 @@ try {
   $v2 = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
   Assert-True ($v2 -match 'sem consulta externa:' -and $v2 -match '(?m)^  - M\d+ Guia\.md') 'mudança sem consulta externa deveria constar no parecer.'
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 's1', '-InputPath', $study)) 'não foi confirmado' 'suspeita antes da confirmação'
-  [void](Invoke-Pass $root 'Record' @('-Kind', 'confront', '-Text', 'sim'))
+  $cf = (Invoke-Pass $root 'Record' @('-Kind', 'confront', '-Text', 'sim')).json
+  Assert-True ($cf.nextStep -match '^reler agora, antes de abrir o registro' -and $cf.nextStep -match '» de (.+?fechamento-de-versao\.md);' -and (Test-Path -LiteralPath $Matches[1])) "a confirmação deveria mandar reler a seção do confronto: $($cf.nextStep)"
   [void](Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 'rodada 1: assunto', '-InputPath', (Write-Input $root 'sus.md' 'respondida')))
   # Regravar com o mesmo -Text substitui: é assim que a resposta do responsável entra na dúvida.
   [void](Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 'rodada 1: assunto', '-InputPath', (Write-Input $root 'sus.md' 'RESPOSTA DO RESPONSÁVEL')))
   $sv = (Invoke-Pass $root 'Next' @('-View', 'suspicions')).stdout
   Assert-True ($sv -match 'RESPOSTA DO RESPONSÁVEL' -and $sv -notmatch 'respondida') 'a dúvida regravada deveria substituir a anterior.'
   $s8 = (Invoke-Pass $root 'Status').json
-  Assert-True ($s8.confrontConfirmed -and $s8.suspicionsRecorded -eq 1 -and $s8.nextStep -match '^seguir o confronto' -and $s8.nextStep -match 'uma pergunta por vez') 'confirmação e suspeita deveriam ficar no caderno.'
+  Assert-True ($s8.confrontConfirmed -and $s8.suspicionsRecorded -eq 1 -and $s8.nextStep -match 'seguir o confronto' -and $s8.nextStep -match 'uma pergunta por vez') 'confirmação e suspeita deveriam ficar no caderno.'
   Assert-True ((Invoke-Pass $root 'Record' @('-Kind', 'close', '-Text', 'confronto concluído')).exit -eq 0) 'encerramento deveria ser aceito.'
   Assert-True (-not (Invoke-Pass $root 'Status').json.openPass) 'depois do encerramento, nenhuma passada aberta.'
 

@@ -799,7 +799,12 @@ function Get-NextStep {
   if ($Stop) { return "parar: $($Nb.statusCount) Status seguidos sem gravação nova. Informar a cobertura ao responsável e perguntar se continua; se ele mandar continuar, Record -Kind continue -Text <resposta dele>" }
   $note = if ($Version -eq 'recordsOnly') { ' (só registros de fechamento mudaram: conferir o delta documental, como no roteiro)' } else { '' }
   if ($s.pending -gt 0) { return "estudar o próximo trecho: Next$note" }
-  if ($Nb.confrontedAt -and $Nb.verdict.completedAt) { return "seguir o confronto na ordem do roteiro (fechamento-de-versao.md, «Confrontar com o registro anterior»), a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note" }
+  if ($Nb.confrontedAt -and $Nb.verdict.completedAt) {
+    # O roteiro foi lido muito antes desta fase: a seção do confronto é relida na hora em que vai ser usada.
+    $guide = Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-pre-push' 'fechamento-de-versao.md'
+    $reread = if (@($Nb.suspicions).Count -eq 0) { 'reler agora, antes de abrir o registro, a seção' } else { 'se houve resumo de contexto, reler antes a seção' }
+    return "$reread «Confrontar com o registro anterior» de $guide; seguir o confronto na ordem dela, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note"
+  }
   if ($Nb.verdict.completedAt) { return "reapresentar o parecer gravado (Next -View verdict), terminando com a pergunta literal, e aguardar; com a confirmação, Record -Kind confront antes de abrir o registro$note" }
   return "todas as mudanças têm estudo. Percorrer os estudos (Next -View studies), reabrir o que liga uma mudança a outra (Next -Id) e gravar o parecer por partes (Record -Kind verdict-part), continuando da última gravada: $(@($Nb.verdict.parts).Count). Por fim, repetir as Fases 1, 2a e 2b, gravar o resultado como parte e Record -Kind verdict-final$note"
 }
