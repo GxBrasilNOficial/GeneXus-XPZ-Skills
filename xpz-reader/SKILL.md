@@ -190,7 +190,7 @@ Reference files and when to load them:
    - `Transaction structure` for `Level`, key, `DescriptionAttribute`, structural shape, and transactional composition
    - `Attributes and attribute properties` for attributes, `AttributeProperties`, subtype linkage, and data-contract questions
    - `Rules` for declarative rules, obligation, and normative transaction behavior
-   - `Events` for interface-driven behavior and flow via web editing
+   - `Events` for interface-driven behavior and flow via web editing and, via BC, for `Start` and `After Trn`
    - `Execution context` when the main ambiguity is the distinction between web editing and BC usage
    - `Identity and container` for `fullyQualifiedName`, `parent`, `parentGuid`, `parentType`, and `moduleGuid`
 21. For `Transaction`, open adjacent blocks only when there is explicit functional dependency with the primary block, name that transition in the analysis, and state whether the conclusion applies via web editing, via BC, or remains unresolved across contexts

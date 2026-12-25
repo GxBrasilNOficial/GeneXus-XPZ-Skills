@@ -286,9 +286,9 @@ Os exemplos abaixo usam nomes genéricos de objetos GeneXus, sem referencia a KB
 
 Este exemplo registra a terminologia correta para descrever as duas formas de interacao com uma `Transaction` GeneXus.
 
-**Via edicao web:** fluxo pelo formulario da transacao na IDE ou no runtime web. As `Rules` e `Events` com tag `[web]` se aplicam. O usuário (ou um WebPanel de entrada) salva, cancela ou edita o registro pela interface da própria transacao.
+**Via edicao web:** fluxo pelo formulario da transacao na IDE ou no runtime web. As `Rules` e `Events` com tag `[web]` ou sem tag se aplicam. O usuário salva, cancela ou edita o registro pela interface da própria transacao.
 
-**Via BC (Business Component):** a `Transaction` e instanciada como Business Component por uma procedure ou outro objeto GeneXus. As chamadas `.Load(...)`, `.Save()`, `.Delete()`, `.Check()`, `.Insert()` e `.Update()` são feitas programaticamente. As `Rules` com tag `[bc]` se aplicam.
+**Via BC (Business Component):** a `Transaction` e instanciada como Business Component por uma procedure ou outro objeto GeneXus. As chamadas `.Load(...)`, `.Save()`, `.Delete()`, `.Check()`, `.Insert()` e `.Update()` são feitas programaticamente. As `Rules` com tag `[bc]` ou sem tag se aplicam, exceto as de interface; dos `Events`, só rodam `Start` e `After Trn`, com tag `[bc]` ou sem tag. Um WebPanel que grava a `Transaction` por variável BC está neste caso.
 
 **Quando usar cada termo na resposta:**
 

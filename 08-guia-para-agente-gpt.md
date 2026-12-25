@@ -797,7 +797,7 @@ Omitir a `Part` `Events` no XML submetido **não a apaga**: o objeto mantém a `
 - usar `Transaction structure` como bloco inicial para `Level`, chave, `DescriptionAttribute`, shape estrutural e composicao transacional
 - usar `Attributes and attribute properties` como bloco inicial para atributos, `AttributeProperties`, subtipo e contrato de dados
 - usar `Rules` como bloco inicial para regra declarativa, obrigatoriedade e efeito normativo da transacao
-- usar `Events` como bloco inicial para comportamento via interface, ação do usuário e fluxo via edicao web
+- usar `Events` como bloco inicial para comportamento via interface, ação do usuário e fluxo via edicao web e, via BC, para `Start` e `After Trn`
 - antes de gerar ou editar `Rules` ou `Events` em `Transaction` no XPZ, consultar o catálogo em `xpz-builder/responsibilities-by-type/transaction.md` (seção **Catalog: `on <event>` clauses…**); com `src0056` em `Rules`, `src0239` em `Rules`, `spc0150` em `Events`, ou `Find-CsAttributeAssignments.ps1` indicando sombra por cascata, ver anti-padroes `transaction-rule-on-event-with-attribute-parameter`, `transaction-default-rule-with-conditional`, `transaction-event-attribute-assignment-rejected` e `transaction-attribute-rule-shadowed-by-default-in-cascade` em `02-regras-operacionais-e-runtime.md` — escopo motor XPZ; uso correto de linguagem GeneXus: **nexa**
 - ao revisar `Rules` com `Old()`/`GetOldValue()` em `on AfterComplete`, ler a **Regra de revisão: Old e GetOldValue em on AfterComplete** em `02-regras-operacionais-e-runtime.md`; a regra não autoriza gerar o gatilho nem trata o valor anterior como prova de commit ou de persistência
 - usar `Execution context` como bloco inicial quando a duvida central for a diferenca entre via edicao web e via BC
