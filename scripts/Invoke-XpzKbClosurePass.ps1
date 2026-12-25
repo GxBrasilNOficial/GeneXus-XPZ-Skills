@@ -42,7 +42,8 @@
   Saída: JSON em Status, Open e Record; texto em Next. Quando o Record devolve o trecho
   seguinte, o JSON vem numa linha só e o texto do trecho logo abaixo. Do mesmo modo, a
   confirmação do confronto, e o Status com o confronto em andamento, trazem abaixo do JSON
-  a seção «Confrontar com o registro anterior» do roteiro. Recusa sai em JSON com
+  as seções «Confrontar com o registro anterior» e «Registrar as decisões» do roteiro.
+  Recusa sai em JSON com
   status=refused. EXIT: 0 ok, 1 recusa ou erro.
 
 .PARAMETER RepoRoot
@@ -144,7 +145,7 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 $pieceChars = 8000
 $segmentChars = 1500
 $stopAfterStatus = 3
-$guideFirst = 'antes de abrir o registro, ler a seção do roteiro reproduzida abaixo; '
+$guideFirst = 'antes de abrir o registro, ler as seções do roteiro reproduzidas abaixo; '
 $literalQuestion = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
 
 $RepoRoot = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($RepoRoot))
@@ -801,9 +802,13 @@ function Get-ConfrontGuide {
   # O roteiro é lido muito antes desta fase, e pedir a releitura não basta: o texto sai aqui,
   # copiado do próprio roteiro, para não haver duas versões.
   $path = Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-pre-push' 'fechamento-de-versao.md'
-  $m = if (Test-Path -LiteralPath $path) { [regex]::Match([System.IO.File]::ReadAllText($path), '(?ms)^## Confrontar com o registro anterior\r?$.*?(?=^## |\z)') }
-  if (-not $m -or -not $m.Success) { Deny "não encontrei a seção «Confrontar com o registro anterior» em $path" }
-  return $m.Value.TrimEnd()
+  $text = if (Test-Path -LiteralPath $path) { [System.IO.File]::ReadAllText($path) } else { '' }
+  $sections = foreach ($title in 'Confrontar com o registro anterior', 'Registrar as decisões') {
+    $m = [regex]::Match($text, "(?ms)^## $title\r?$.*?(?=^## |\z)")
+    if (-not $m.Success) { Deny "não encontrei a seção «$title» em $path" }
+    $m.Value.TrimEnd()
+  }
+  return $sections -join "`n`n"
 }
 function Get-NextStep {
   param($Nb, [string]$Version, [bool]$Stop)
