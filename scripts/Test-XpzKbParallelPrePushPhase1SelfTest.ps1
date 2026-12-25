@@ -337,6 +337,7 @@ try {
   Assert-True ($o19.json.closureReview.detected -eq $true) "19: closureReview.detected true esperado; obtido $($o19.json.closureReview.detected)"
   Assert-True (@($o19.json.closureReview.recordsInRange) -contains 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md') '19: registro deveria aparecer em recordsInRange.'
   Assert-True ([string]$o19.json.closureReview.nextStep -match 'fechamento-de-versao\.md') '19: nextStep deveria apontar o roteiro de fechamento.'
+  Assert-True ([string]$o19.json.closureReview.nextStep -match 'Invoke-XpzKbClosurePass\.ps1 Status' -and [string]$o19.json.closureReview.nextStep -notmatch 'delta inteiro|por inteiro') '19: nextStep deveria mandar usar o caderno, sem exigir leitura do delta inteiro.'
   Assert-True ($o19.stdout -notmatch 'CONCLUSAO-SECRETA-FIXTURE') '19: conteudo do registro de fechamento nao pode vazar no JSON (G4 detail).'
   $o19Text = Invoke-Orch -Root $r19.Root -BaseRef $r19.Base -AsText
   Assert-True ($o19Text.stdout -notmatch 'CONCLUSAO-SECRETA-FIXTURE') '19: conteudo do registro de fechamento nao pode vazar no -AsText.'

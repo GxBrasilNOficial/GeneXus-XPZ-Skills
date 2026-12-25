@@ -1,0 +1,363 @@
+#requires -Version 7.4
+
+<#
+.SYNOPSIS
+  Self-test de Invoke-XpzKbClosurePass.ps1 (caderno da primeira passada do fechamento
+  de versão de pasta paralela de KB). Sentinela: XPZ_KB_CLOSURE_PASS_SELFTEST_OK.
+
+.DESCRIPTION
+  Monta repositórios Git de fixture e cobre:
+    1. Ordem e barreira - código antes de documentos, pendências e planos no fim;
+       registro de fechamento e renome dele nunca exibidos.
+    2. Cobertura - toda linha alterada aparece em algum trecho, inclusive em Sub, arquivo
+       novo, linha única e texto extraído maiores que um trecho; Sub, Event e corpo vêm inteiros.
+    3. Record - recusa código faltante, estudo incompleto, estudo antes do último trecho e
+       parecer com mudança aberta; Next repete até gravar; binário só extraído segue pendente.
+    4. Três Status sem gravação param; a contagem zera com continue e com gravação.
+    5. Parecer - gravado por partes, reapresentado só com o código igual; só registro
+       alterado não o invalida; confronto e suspeitas ficam no caderno.
+    6. Importação - só do trecho idêntico, com confirmação; após o parecer, só com autorização.
+    7. Alteração local em arquivo do delta e registro removido sem destino são avisados.
+    8. Mudança dada como impossível só vira estudada percorrendo todos os trechos; estudo
+       compartilhado não se perde quando a dona dele vira impossível ou é extraída de novo.
+#>
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'XpzKbPrePushSelfTestSupport.ps1')
+
+$engine = Join-Path $PSScriptRoot 'Invoke-XpzKbClosurePass.ps1'
+$repos = [System.Collections.Generic.List[string]]::new()
+$recordPattern = '(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.md$'
+$recordRel = 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md'
+$oldRecordRel = 'Revisoes/Revisao-Fechamento-9998-Perguntas-e-Respostas.md'
+$question = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
+
+function Assert-True {
+  param([bool]$Cond, [string]$Message)
+  if (-not $Cond) { throw "FALHA: $Message" }
+}
+function Invoke-Pass {
+  param([string]$Root, [string]$Command, [string[]]$Rest = @())
+  return Invoke-XpzSelfTestScript -ScriptPath $engine -ScriptArgs (@($Command, '-RepoRoot', $Root) + $Rest)
+}
+function Assert-Refused {
+  param($Result, [string]$Pattern, [string]$Message)
+  Assert-True ($Result.exit -eq 1 -and $null -ne $Result.json -and $Result.json.status -eq 'refused' -and $Result.json.reason -match $Pattern) "$Message; obtido exit=$($Result.exit) $($Result.stdout)"
+}
+function Write-Input {
+  # Entradas do Record ficam em Temp/, ignorada pelo Git na fixture.
+  param([string]$Root, [string]$Name, [string]$Content)
+  Set-XpzPrePushSelfTestFile -Root $Root -RelPath "Temp/$Name" -Content $Content
+  return (Join-Path $Root "Temp/$Name")
+}
+function Write-Phase1 {
+  param([string]$Root, [string]$BaseRef)
+  $j = [ordered]@{
+    baseRef = $BaseRef
+    baseSha = ([string](& git -C $Root rev-parse $BaseRef)).Trim()
+    headSha = ([string](& git -C $Root rev-parse HEAD)).Trim()
+    gates = @(@{ id = 'G4'; detail = 'DETALHE-DE-GATE' })
+    closureReview = @{ recordPattern = $recordPattern; recordsInRange = @() }
+  }
+  return Write-Input $Root 'fase1.json' ($j | ConvertTo-Json -Depth 5)
+}
+function Read-Piece {
+  param([string]$Stdout)
+  $h = [regex]::Match($Stdout, 'mudança (M\d+) de (\d+) \| trecho (\d+) de (\d+)')
+  Assert-True $h.Success "cabeçalho de trecho esperado; obtido: $Stdout"
+  $codes = @([regex]::Matches($Stdout, '(?m)^\[CÓDIGO \d: ([0-9a-f]{4})\]') | ForEach-Object { $_.Groups[1].Value })
+  Assert-True ($codes.Count -eq 3) 'três códigos esperados no trecho.'
+  return [pscustomobject]@{
+    id = $h.Groups[1].Value; part = $h.Groups[3].Value; parts = $h.Groups[4].Value; codes = $codes
+    path = [regex]::Match($Stdout, '(?m)^arquivo: (.+?) \[').Groups[1].Value
+    unit = [regex]::Match($Stdout, '(?m)^unidade: (.+?)\r?$').Groups[1].Value
+    text = $Stdout
+  }
+}
+function New-Study {
+  param([string]$Root, [string]$What = 'mudou', [string]$Consulted = '["busca por chamadores: nada encontrado"]')
+  return Write-Input $Root 'estudo.json' "{`"whatChanged`":`"$What`",`"why`":`"motivo`",`"whoIsAffected`":`"ninguém`",`"whatCouldBreak`":`"nada`",`"consulted`":$Consulted}"
+}
+function Complete-Piece {
+  # Grava o trecho corrente: notas, ou estudo no último.
+  param([string]$Root, $Piece, [string]$StudyPath)
+  $common = @('-Id', $Piece.id, '-Part', $Piece.part, '-Codes', ($Piece.codes -join ','))
+  if ($Piece.part -ne $Piece.parts) { $r = Invoke-Pass $Root 'Record' (@('-Kind', 'notes', '-InputPath', (Write-Input $Root 'nota.md' "nota do trecho $($Piece.part)")) + $common) }
+  else { $r = Invoke-Pass $Root 'Record' (@('-Kind', 'study', '-InputPath', $StudyPath) + $common) }
+  Assert-True ($r.exit -eq 0) "gravação de $($Piece.id)/$($Piece.part) falhou: $($r.stdout)"
+  return $r
+}
+function Join-Segments {
+  # Tira a moldura dos trechos e reúne as linhas divididas (marca '>>').
+  param([string]$Value)
+  $plain = [regex]::Replace($Value, '(?m)^(=== |arquivo: |unidade: |notas dos trechos|gravar: |\[CÓDIGO ).*\r?\n?', '')
+  return [regex]::Replace($plain, '(\r?\n)+.{5}>> ', '')
+}
+
+try {
+  # ---------- Fixture principal ----------
+  $root = New-XpzPrePushSelfTestRepo -Slug 'closure'; $repos.Add($root)
+  $code = 'c44bd5ff-f918-415b-98e6-aca44fed84fa'
+  $longSub = (1..500 | ForEach-Object { "    // linha estavel $_ da rotina longa" }) -join "`r`n"
+  $longSubNew = (1..500 | ForEach-Object { if ($_ % 100 -eq 0) { "    // LINHA-NOVA-$_ da rotina longa" } else { "    // linha estavel $_ da rotina longa" } }) -join "`r`n"
+  $template = "<Object lastUpdate=`"{0}`" name=`"Painel`">`r`n  <Part type=`"d24a58ad`">`r`n    <Source><![CDATA[<GxMultiForm {1}/>]]></Source>`r`n  </Part>`r`n  <Part type=`"$code`">`r`n    <Source><![CDATA[Event Start`r`n    &A = {2}`r`n    // fim do Start`r`nEndEvent`r`n`r`nSub 'Intocada'`r`n    &I = 1`r`nEndsub`r`n`r`nSub 'Longa'`r`n{3}`r`nEndSub`r`n]]></Source>`r`n  </Part>`r`n  <Part type=`"528d1c06`">`r`n    <Source><![CDATA[for each`r`n    // corpo distante`r`n    {4}`r`nendfor`r`n]]></Source>`r`n  </Part>`r`n</Object>`r`n"
+  $layoutOld = 'x' * 14000
+  $layoutNew = ('x' * 9000) + 'LAYOUT-NOVO' + ('x' * 5000)
+  Set-XpzPrePushSelfTestFile $root '.gitignore' "Temp/`n"
+  Set-XpzPrePushSelfTestFile $root 'ObjetosDaKbEmXml/WebPanel/Painel Ação.xml' ($template -f '2026-01-01', $layoutOld, '1', $longSub, 'CORPO-VELHO')
+  Set-XpzPrePushSelfTestFile $root 'ObjetosDaKbEmXml/Procedure/Removida.xml' "<Object>`nREMOVIDA-1`n</Object>`n"
+  Set-XpzPrePushSelfTestFile $root 'APENDENCIAS.md' "base`n"
+  Set-XpzPrePushSelfTestFile $root $oldRecordRel (((1..20 | ForEach-Object { "SEGREDO-ANTIGO $_" }) -join "`n") + "`n")
+  [System.IO.File]::WriteAllBytes((Join-Path $root 'planilha.xlsx'), [byte[]](1, 0, 2))
+  $base = New-XpzPrePushSelfTestCommit -Root $root -Message 'base'
+  & git -C $root branch base-ref $base
+
+  Set-XpzPrePushSelfTestFile $root 'ObjetosDaKbEmXml/WebPanel/Painel Ação.xml' ($template -f '2026-02-02', $layoutNew, '22222', $longSubNew, 'CORPO-NOVO')
+  Remove-XpzPrePushSelfTestPath $root 'ObjetosDaKbEmXml/Procedure/Removida.xml'
+  Set-XpzPrePushSelfTestFile $root 'ObjetosDaKbEmXml/Procedure/Nova.xml' (((1..500 | ForEach-Object { "<Linha>NOVA-$_-</Linha>" }) -join "`n") + "`n")
+  Set-XpzPrePushSelfTestFile $root 'APENDENCIAS.md' "base`nPENDENCIA-1`n"
+  Set-XpzPrePushSelfTestFile $root 'Guia.md' "GUIA-1`n"
+  [System.IO.File]::WriteAllBytes((Join-Path $root 'planilha.xlsx'), [byte[]](1, 0, 3))
+  Set-XpzPrePushSelfTestFile $root $recordRel "SEGREDO-NOVO`n"
+  Remove-XpzPrePushSelfTestPath $root $oldRecordRel
+  Set-XpzPrePushSelfTestFile $root 'Notas/Anotacoes.md' (((1..21 | ForEach-Object { "SEGREDO-ANTIGO $_" }) -join "`n") + "`n")
+  $head = New-XpzPrePushSelfTestCommit -Root $root -Message 'delta'
+
+  # ---------- Sem passada, Open e aviso de alteração local ----------
+  $s0 = Invoke-Pass $root 'Status'
+  Assert-True ($s0.json.openPass -eq $false -and $s0.json.nextStep -match 'Fase 1') 'Status sem passada deveria mandar rodar a Fase 1.'
+  Assert-Refused (Invoke-Pass $root 'Next') 'nenhuma passada aberta' 'Next sem passada'
+  Add-Content -LiteralPath (Join-Path $root 'Guia.md') -Value 'local'
+  $o = Invoke-Pass $root 'Open' @('-Phase1JsonPath', (Write-Phase1 $root 'base-ref'))
+  Assert-True ($o.exit -eq 0) "Open deveria funcionar: $($o.stdout)"
+  Assert-True (($o.json.warnings -join ' ') -match 'alteração local: Guia\.md') 'Open deveria avisar alteração local em arquivo do delta.'
+  Assert-True (@($o.json.recordsByNameOnly) -contains 'Notas/Anotacoes.md' -and @($o.json.recordsByNameOnly) -contains $recordRel) 'renome do registro deveria entrar só pelo nome.'
+  Assert-True ($o.json.binariesWithoutText -eq 1) 'um binário sem texto esperado.'
+  & git -C $root checkout -q -- Guia.md
+  Assert-Refused (Invoke-Pass $root 'Open' @('-Phase1JsonPath', (Write-Phase1 $root 'base-ref'))) 'já existe passada aberta' 'segunda passada sem -Replace'
+  $passDir = Join-Path $root "Temp/xpz-pre-push/fechamento/$($o.json.passId)"
+  Assert-True ([System.IO.File]::ReadAllText((Join-Path $passDir 'caderno.json')) -notmatch 'DETALHE-DE-GATE') 'detalhe de gate não pode entrar no caderno.'
+
+  # ---------- Next repete; Record recusa ----------
+  $n1 = Invoke-Pass $root 'Next'
+  $n1b = Invoke-Pass $root 'Next'
+  Assert-True ($n1.stdout -eq $n1b.stdout) 'Next sem gravação deveria devolver o mesmo trecho.'
+  $p = Read-Piece $n1.stdout
+  $study = New-Study $root
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-part', '-InputPath', $study)) 'sem estudo' 'parecer com mudança aberta'
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final')) 'sem estudo' 'conclusão do parecer com mudança aberta'
+
+  # ---------- Percurso completo ----------
+  $seen = [System.Collections.Generic.List[object]]::new()
+  $testedLong = $false; $testedIncomplete = $false; $testedBinary = $false; $subText = ''
+  for ($guard = 0; $guard -lt 200; $guard++) {
+    $n = Invoke-Pass $root 'Next'
+    if ($n.stdout -match 'todas as mudanças têm estudo') { break }
+    $p = Read-Piece $n.stdout
+    Assert-True ($n.stdout.Length -lt 16000) "trecho grande demais: $($n.stdout.Length)"
+    if ($p.path -eq 'planilha.xlsx' -and -not $testedBinary) {
+      $testedBinary = $true
+      Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'study', '-Id', $p.id, '-Part', '1', '-Codes', ($p.codes -join ','), '-InputPath', $study)) 'sem texto extraído' 'estudo de binário sem extração'
+      $new = Write-Input $root 'novo.txt' ((1..500 | ForEach-Object { "EXTRAIDA-$_- celula" }) -join "`n")
+      Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new)) 'OldInputPath' 'binário modificado sem versão anterior'
+      $x = Invoke-Pass $root 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', (Write-Input $root 'velho.txt' 'ANTERIOR-1'))
+      Assert-True ($x.exit -eq 0 -and $x.json.changes.pending -gt 0) 'extração deveria ser aceita.'
+      $again = Read-Piece (Invoke-Pass $root 'Next').stdout
+      Assert-True ($again.id -eq $p.id -and [int]$again.parts -gt 1) 'binário só extraído deveria continuar pendente, agora em trechos.'
+      continue
+    }
+    $seen.Add($p)
+    $ok = @('-Id', $p.id, '-Part', $p.part, '-InputPath', $study)
+    if ($seen.Count -eq 1) {
+      foreach ($bad in @("$($p.codes[0]),$($p.codes[1])", "$($p.codes[0]),$($p.codes[2])", "$($p.codes[1]),$($p.codes[2])", 'zzzz,zzzz,zzzz')) {
+        Assert-Refused (Invoke-Pass $root 'Record' (@('-Kind', $(if ($p.part -eq $p.parts) { 'study' } else { 'notes' }), '-Codes', $bad) + $ok)) 'códigos não conferem' "código faltante ($bad)"
+      }
+    }
+    if (-not $testedLong -and $p.parts -ne '1') {
+      $testedLong = $true
+      Assert-Refused (Invoke-Pass $root 'Record' (@('-Kind', 'study', '-Codes', ($p.codes -join ',')) + $ok)) 'gravar notas neste' 'estudo antes do último trecho'
+    }
+    if (-not $testedIncomplete -and $p.part -eq $p.parts) {
+      $testedIncomplete = $true
+      $half = Write-Input $root 'meio.json' '{"whatChanged":"x","why":" ","whoIsAffected":"y","whatCouldBreak":"z"}'
+      Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'study', '-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','), '-InputPath', $half)) 'falta: why, consulted' 'estudo incompleto'
+    }
+    if ($p.unit -match "Sub 'Longa'") { $subText += $n.stdout }
+    [void](Complete-Piece $root $p $study)
+  }
+  $all = Join-Segments (@($seen | ForEach-Object { $_.text }) -join "`n")
+  Assert-True ($all -notmatch 'SEGREDO') 'conteúdo de registro de fechamento, ou de renome dele, não pode aparecer.'
+  $units = @($seen | Where-Object { $_.path -like '*Painel*' } | ForEach-Object { $_.unit } | Select-Object -Unique)
+  Assert-True (@($units | Where-Object { $_ -match '^Event Start ' }).Count -eq 1 -and @($units | Where-Object { $_ -match "^Sub 'Longa' " }).Count -eq 1 -and @($units | Where-Object { $_ -match '^corpo ' }).Count -eq 1 -and $units -contains 'restante do arquivo') "unidades inesperadas: $($units -join ' / ')"
+  Assert-True (@($units | Where-Object { $_ -match 'Intocada' }).Count -eq 0) 'Sub não alterada não é mudança.'
+  foreach ($k in 1..500) { Assert-True ($subText -match "(estavel|NOVA-)\s?$k da rotina") "Sub maior que um trecho deveria vir inteira; faltou a linha $k." }
+  Assert-True ($all -match 'corpo distante' -and $all -match 'fim do Start') 'corpo e Event deveriam vir inteiros, com as linhas não alteradas.'
+  foreach ($token in @('&A = 1', '&A = 22222', 'CORPO-VELHO', 'CORPO-NOVO', 'lastUpdate="2026-01-01"', 'lastUpdate="2026-02-02"', 'REMOVIDA-1', 'PENDENCIA-1', 'GUIA-1', 'ANTERIOR-1', "<GxMultiForm $layoutOld/>", "<GxMultiForm $layoutNew/>")) {
+    Assert-True ($all.Contains($token)) "linha alterada ausente dos trechos: $($token.Substring(0, [Math]::Min(40, $token.Length)))"
+  }
+  foreach ($k in 1..5) { Assert-True ($all.Contains("LINHA-NOVA-$($k * 100) ")) "linha nova $k da Sub ausente." }
+  foreach ($k in 1..500) { Assert-True ($all.Contains("NOVA-$k-<")) "linha $k do arquivo novo ausente." }
+  foreach ($k in 1..500) { Assert-True ($all.Contains("EXTRAIDA-$k-")) "linha $k do texto extraído ausente." }
+  $order = @($seen | ForEach-Object { $_.path } | Select-Object -Unique)
+  Assert-True (($order[-3..-1] -join '|') -eq 'planilha.xlsx|Guia.md|APENDENCIAS.md') "código antes de documentos e pendências no fim; obtido $($order -join '|')"
+  Assert-True ($testedLong -and $testedIncomplete -and $testedBinary) 'a fixture deveria exercitar trecho longo, estudo incompleto e binário.'
+
+  # ---------- Mesmo estudo ----------
+  $re = Read-Piece (Invoke-Pass $root 'Next' @('-Id', 'M001')).stdout
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'study', '-Id', 'M001', '-Part', '1', '-Codes', ($re.codes -join ','), '-SameAs', 'M001')) 'outra mudança' '-SameAs da própria mudança'
+  $same = Invoke-Pass $root 'Record' @('-Kind', 'study', '-Id', 'M001', '-Part', '1', '-Codes', ($re.codes -join ','), '-SameAs', 'M002')
+  Assert-True ($same.exit -eq 0) "-SameAs deveria ser aceito: $($same.stdout)"
+  Assert-True ((Invoke-Pass $root 'Next' @('-View', 'studies')).stdout -match 'mesmo estudo: M001') 'a visão de estudos deveria agrupar o mesmo estudo.'
+
+  # ---------- Três Status sem gravação ----------
+  Assert-True (-not (Invoke-Pass $root 'Status').json.stop) 'primeiro Status não para.'
+  Assert-True (-not (Invoke-Pass $root 'Status').json.stop) 'segundo Status não para.'
+  $s3 = Invoke-Pass $root 'Status'
+  Assert-True ($s3.json.stop -and $s3.json.nextStep -match '^parar') 'terceiro Status sem gravação deveria parar.'
+  Assert-True ((Invoke-Pass $root 'Status').json.stop) 'sem resposta do responsável, continua parado.'
+  [void](Invoke-Pass $root 'Record' @('-Kind', 'continue', '-Text', 'pode continuar'))
+  Assert-True (-not (Invoke-Pass $root 'Status').json.stop) 'continue deveria zerar a contagem.'
+  [void](Invoke-Pass $root 'Status')
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final')) 'nenhuma parte' 'parecer sem partes'
+  $v1 = Invoke-Pass $root 'Record' @('-Kind', 'verdict-part', '-Text', 'Cruzamentos', '-InputPath', (Write-Input $root 'parte.md' 'PARTE-UM do parecer'))
+  Assert-True ($v1.exit -eq 0) "parte do parecer deveria ser aceita: $($v1.stdout)"
+  $s4 = (Invoke-Pass $root 'Status').json
+  Assert-True (-not $s4.stop -and $s4.statusWithoutRecord -eq 1 -and $s4.verdictParts -eq 1) 'gravação nova deveria zerar a contagem e a parte constar no Status.'
+
+  # ---------- Parecer, reapresentação e confronto ----------
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'confront')) 'não foi concluído' 'confronto antes do parecer'
+  Assert-True ((Invoke-Pass $root 'Record' @('-Kind', 'verdict-final')).exit -eq 0) 'parecer deveria ser concluído.'
+  $s5 = Invoke-Pass $root 'Status'
+  Assert-True ($s5.json.verdictComplete -and $s5.json.nextStep -match '^reapresentar') 'com parecer pronto, Status manda reapresentar.'
+  $v = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($v.Contains('PARTE-UM') -and $v.Contains($question) -and $v -match 'pode continuar') 'parecer reapresentado com partes, continuação e pergunta literal.'
+
+  Set-XpzPrePushSelfTestFile $root $recordRel "SEGREDO-NOVO`nmais`n"
+  $headRecord = New-XpzPrePushSelfTestCommit -Root $root -Message 'só registro'
+  $s6 = (Invoke-Pass $root 'Status').json
+  Assert-True ($s6.version -eq 'recordsOnly' -and $s6.nextStep -match '^reapresentar') "só registro alterado não invalida o parecer; obtido $($s6.version)"
+
+  Set-XpzPrePushSelfTestFile $root 'Guia.md' "GUIA-1`nGUIA-2`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $root -Message 'código mudou')
+  $s7 = (Invoke-Pass $root 'Status').json
+  Assert-True ($s7.version -eq 'codeChanged' -and $s7.nextStep -notmatch 'reapresentar o parecer gravado' -and $s7.nextStep -match 'ImportAuthorized') 'código mudado não reapresenta o parecer e pede autorização para importar.'
+  Assert-Refused (Invoke-Pass $root 'Next' @('-View', 'verdict')) 'código mudou' 'parecer com código mudado'
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'confront')) 'código mudou' 'confronto com código mudado'
+
+  # ---------- Importação só do trecho idêntico ----------
+  $p1b = Write-Phase1 $root 'base-ref'
+  Assert-Refused (Invoke-Pass $root 'Open' @('-Phase1JsonPath', $p1b, '-Replace', '-ImportFrom', $o.json.passId)) 'autorização' 'importação após o parecer sem autorização'
+  $o2 = Invoke-Pass $root 'Open' @('-Phase1JsonPath', $p1b, '-Replace', '-ImportFrom', $o.json.passId, '-ImportAuthorized')
+  Assert-True ($o2.exit -eq 0 -and $o2.json.importedToConfirm -eq $o2.json.changes - 1) "só a mudança de Guia.md deveria ficar sem estudo: $($o2.stdout)"
+  Assert-True ($o2.json.binariesWithoutText -eq 0) 'extração de binário idêntico deveria ser aproveitada.'
+  $studiedNew = @()
+  for ($guard = 0; $guard -lt 50; $guard++) {
+    $n = Invoke-Pass $root 'Next'
+    if ($n.stdout -match 'todas as mudanças têm estudo') { break }
+    $p = Read-Piece $n.stdout
+    if ($n.stdout -match 'estudo importado') {
+      $r = Invoke-Pass $root 'Record' @('-Kind', 'confirm-study', '-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','))
+      Assert-True ($r.exit -eq 0) "confirmação deveria ser aceita: $($r.stdout)"
+    } else { $studiedNew += $p.path; [void](Complete-Piece $root $p (New-Study $root 'guia' '[]')) }
+  }
+  Assert-True (($studiedNew -join '|') -eq 'Guia.md') "só Guia.md deveria exigir estudo novo; obtido $($studiedNew -join '|')"
+
+  [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $root 'parte.md' 'SEGUNDO PARECER')))
+  [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-final'))
+  $v2 = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($v2 -match 'sem consulta externa:' -and $v2 -match '(?m)^  - M\d+ Guia\.md') 'mudança sem consulta externa deveria constar no parecer.'
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 's1', '-InputPath', $study)) 'não foi confirmado' 'suspeita antes da confirmação'
+  [void](Invoke-Pass $root 'Record' @('-Kind', 'confront', '-Text', 'sim'))
+  [void](Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 'rodada 1: assunto', '-InputPath', (Write-Input $root 'sus.md' 'respondida')))
+  $s8 = (Invoke-Pass $root 'Status').json
+  Assert-True ($s8.confrontConfirmed -and $s8.suspicionsRecorded -eq 1 -and $s8.nextStep -match '^seguir o confronto') 'confirmação e suspeita deveriam ficar no caderno.'
+  Assert-True ((Invoke-Pass $root 'Record' @('-Kind', 'close', '-Text', 'confronto concluído')).exit -eq 0) 'encerramento deveria ser aceito.'
+  Assert-True (-not (Invoke-Pass $root 'Status').json.openPass) 'depois do encerramento, nenhuma passada aberta.'
+
+  # ---------- Registro removido sem destino identificado ----------
+  $r2 = New-XpzPrePushSelfTestRepo -Slug 'closure2'; $repos.Add($r2)
+  Set-XpzPrePushSelfTestFile $r2 '.gitignore' "Temp/`n"
+  Set-XpzPrePushSelfTestFile $r2 $recordRel "SEGREDO`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r2 -Message 'base')
+  & git -C $r2 branch base-ref
+  Remove-XpzPrePushSelfTestPath $r2 $recordRel
+  Set-XpzPrePushSelfTestFile $r2 'Outro.md' "texto SEGREDO bem diferente`ne maior`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r2 -Message 'removido')
+  $p2 = Write-Phase1 $r2 'base-ref'
+  $o3 = Invoke-Pass $r2 'Open' @('-Phase1JsonPath', $p2)
+  Assert-True (($o3.json.warnings -join ' ') -match 'só pelo nome.*Outro\.md') "destino duvidoso deveria ser perguntado pelo nome: $($o3.stdout)"
+  $o4 = Invoke-Pass $r2 'Open' @('-Phase1JsonPath', $p2, '-Replace', '-RecordName', 'Outro.md')
+  Assert-True ($o4.json.changes -eq 0 -and @($o4.json.recordsByNameOnly) -contains 'Outro.md') 'registro apontado pelo responsável deveria entrar só pelo nome.'
+
+  # ---------- Impossibilidade torna o parecer parcial ----------
+  $r3 = New-XpzPrePushSelfTestRepo -Slug 'closure3'; $repos.Add($r3)
+  Set-XpzPrePushSelfTestFile $r3 '.gitignore' "Temp/`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r3 -Message 'base')
+  & git -C $r3 branch base-ref
+  [System.IO.File]::WriteAllBytes((Join-Path $r3 'dados.bin'), [byte[]](0, 1, 2))
+  [void](New-XpzPrePushSelfTestCommit -Root $r3 -Message 'binário')
+  [void](Invoke-Pass $r3 'Open' @('-Phase1JsonPath', (Write-Phase1 $r3 'base-ref')))
+  Assert-Refused (Invoke-Pass $r3 'Record' @('-Kind', 'impossible', '-Id', 'M001')) 'motivo concreto' 'impossibilidade sem motivo'
+  [void](Invoke-Pass $r3 'Record' @('-Kind', 'impossible', '-Id', 'M001', '-Text', 'nenhuma ferramenta abre o formato'))
+  [void](Invoke-Pass $r3 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r3 'parte.md' 'x')))
+  [void](Invoke-Pass $r3 'Record' @('-Kind', 'verdict-final'))
+  Assert-True ((Invoke-Pass $r3 'Next' @('-View', 'verdict')).stdout -match 'PARCIAL[\s\S]*nenhuma ferramenta abre') 'impossibilidade deveria tornar o parecer parcial, com o motivo.'
+
+  # ---------- Retomada de impossível e estudo compartilhado ----------
+  $r4 = New-XpzPrePushSelfTestRepo -Slug 'closure4'; $repos.Add($r4)
+  Set-XpzPrePushSelfTestFile $r4 '.gitignore' "Temp/`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r4 -Message 'base')
+  & git -C $r4 branch base-ref
+  Set-XpzPrePushSelfTestFile $r4 'a.sql' (((1..500 | ForEach-Object { "select $_ as coluna_longa_da_fixture;" }) -join "`n") + "`n")
+  foreach ($f in @('b.sql', 'c.sql')) { Set-XpzPrePushSelfTestFile $r4 $f "$f`n" }
+  [System.IO.File]::WriteAllBytes((Join-Path $r4 'z.bin'), [byte[]](0, 1, 2))
+  [void](New-XpzPrePushSelfTestCommit -Root $r4 -Message 'delta')
+  $p4 = Write-Phase1 $r4 'base-ref'
+  $o5 = Invoke-Pass $r4 'Open' @('-Phase1JsonPath', $p4)
+  [void](Invoke-Pass $r4 'Record' @('-Kind', 'impossible', '-Id', 'M001', '-Text', 'arquivo inacessível'))
+  $st4 = New-Study $r4 'ESTUDO-A'
+  $p = Read-Piece (Invoke-Pass $r4 'Next' @('-Id', 'M001')).stdout
+  Assert-True ([int]$p.parts -gt 1) 'a fixture deveria ter mudança de vários trechos.'
+  Assert-Refused (Invoke-Pass $r4 'Record' @('-Kind', 'study', '-Id', 'M001', '-Part', '1', '-Codes', ($p.codes -join ','), '-InputPath', $st4)) 'gravar notas neste' 'estudo de impossível só com o primeiro trecho'
+  foreach ($k in 1..[int]$p.parts) {
+    $p = Read-Piece (Invoke-Pass $r4 'Next' @('-Id', 'M001')).stdout
+    Assert-True ([int]$p.part -eq $k) "retomada de impossível deveria entregar o trecho $k; obtido $($p.part)"
+    $done = Complete-Piece $r4 $p $st4
+  }
+  Assert-True ($done.json.changes.studied -eq 1 -and $done.json.changes.impossible -eq 0) 'impossível percorrida por inteiro deveria virar estudada.'
+
+  # M004 (binário) é a dona do estudo que M002 e M003 repetem.
+  $shared = New-Study $r4 'ESTUDO-COMPARTILHADO'
+  foreach ($k in 1..2) { [void](Complete-Piece $r4 (Read-Piece (Invoke-Pass $r4 'Next').stdout) $shared) }
+  [void](Invoke-Pass $r4 'Record' @('-Kind', 'extraction', '-Id', 'M004', '-InputPath', (Write-Input $r4 'z.txt' 'texto')))
+  [void](Complete-Piece $r4 (Read-Piece (Invoke-Pass $r4 'Next').stdout) $shared)
+  foreach ($i in @('M002', 'M003')) {
+    $p = Read-Piece (Invoke-Pass $r4 'Next' @('-Id', $i)).stdout
+    Assert-True ((Invoke-Pass $r4 'Record' @('-Kind', 'study', '-Id', $i, '-Part', '1', '-Codes', ($p.codes -join ','), '-SameAs', 'M004')).exit -eq 0) "$i deveria repetir o estudo de M004."
+  }
+  foreach ($case in @('impossible', 'extraction')) {
+    [void](Invoke-Pass $r4 'Open' @('-Phase1JsonPath', $p4, '-Replace', '-ImportFrom', $o5.json.passId))
+    $rest = if ($case -eq 'impossible') { @('-Text', 'formato ilegível') } else { @('-InputPath', (Write-Input $r4 'z.txt' 'texto refeito')) }
+    Assert-True ((Invoke-Pass $r4 'Record' (@('-Kind', $case, '-Id', 'M004') + $rest)).exit -eq 0) "$case da dona do estudo deveria ser aceito."
+    for ($guard = 0; $guard -lt 10; $guard++) {
+      $n = Invoke-Pass $r4 'Next'
+      Assert-True ($n.exit -eq 0) "Next não deveria falhar após $case da dona do estudo: $($n.stdout)"
+      if ($n.stdout -match 'todas as mudanças têm estudo') { break }
+      $p = Read-Piece $n.stdout
+      if ($n.stdout -match 'estudo importado') { [void](Invoke-Pass $r4 'Record' @('-Kind', 'confirm-study', '-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','))) }
+      else { [void](Complete-Piece $r4 $p (New-Study $r4 'ESTUDO-REFEITO')) }
+    }
+    $v4 = (Invoke-Pass $r4 'Next' @('-View', 'studies')).stdout
+    Assert-True ($v4 -match '--- M002 ' -and $v4 -match 'mesmo estudo: M003' -and $v4 -match 'ESTUDO-COMPARTILHADO') "estudo compartilhado deveria continuar visível após ${case}: $v4"
+    Assert-True ($v4 -match 'e reconferidos: 3') "só os estudos importados e confirmados contam (${case}): $v4"
+  }
+
+  'XPZ_KB_CLOSURE_PASS_SELFTEST_OK'
+}
+finally {
+  foreach ($r in $repos) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+exit 0

@@ -49,6 +49,8 @@
 
 ## Fase 2c — caça a regressão óbvia (triagem de agente, não prova)
 
+> No fechamento de versão, o estudo de cada mudança cumpre este papel: preencher só a linha **triagem**.
+
 - objetos elegíveis (não-SAME com Source relevante): `<n>`  ·  lidos: `<n>`  ·  cobertura: `<total | parcial | N/A | indisponível — F1 unknown>`
 - não lidos (cobertura parcial — listar nominalmente): `<lista ou n/a>`
 - classificação por objeto: `<aditivo | reescreveu ramo | ruído/lastUpdate | NEW-contrato | DELETED-N/A | NO_CHECKSUM — inspecionar artefato | regime-2b-N/A | estrutural-visual (GxMultiForm/layout)>`
@@ -69,9 +71,12 @@
 
 ## Fechamento de versão (só quando houver gatilho de fechamento)
 
-- Cobertura conferida arquivo a arquivo contra `git diff --name-only`: `<n lidos por inteiro>` + `<n registros só por nome>` + `<n com impossibilidade concreta>` = `<n total do delta>`. Se a soma não fechar, a leitura não terminou: continuar lendo, sem entregar este parecer.
-- Delta lido nesta sessão (cada diff por inteiro; o orçamento da Fase 2c não se aplica): `<objetos e arquivos lidos>`  ·  fora da leitura ou lidos só em parte, com a impossibilidade concreta (saída truncada, tamanho e tempo não valem): `<lista ou nenhum>`
-- Registros de fechamento no delta, só por nome (conteúdo reservado ao confronto; não conta como leitura parcial): `<lista ou nenhum>`
+- Cobertura conferida pelo caderno (passada `<id>`): `<n mudanças estudadas>` + `<n com impossibilidade concreta>` = `<n total de mudanças do delta>`. Se a soma não fechar, a passada não terminou: continuar com `Next`, sem entregar este parecer.
+- Continuação de passada aberta em outra conversa: `<sim, com a resposta do responsável | não>`  ·  estudos importados de outra passada e reconferidos: `<n ou nenhum>`
+- Mudanças sem estudo, com a impossibilidade concreta (tamanho, custo e tempo não valem): `<lista ou nenhuma>`
+- Mudanças estudadas sem consulta externa: `<lista ou nenhuma>`  ·  arquivos do delta com alteração local no disco: `<lista ou nenhum>`
+- Dúvidas não resolvidas dos estudos: `<lista ou nenhuma>`
+- Registros de fechamento no delta, só por nome (conteúdo reservado ao confronto; não torna a revisão parcial): `<lista ou nenhum>`
 - G4: `<warn reportado com evidência de origem desta sessão; aceite anterior será conferido no confronto>`
 - Suspeitas da primeira passada: `<lista ou nenhuma>`
 
