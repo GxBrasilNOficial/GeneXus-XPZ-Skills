@@ -85,6 +85,28 @@ function Read-Piece {
     text = $Stdout
   }
 }
+function Write-Workbook {
+  # Planilha mínima: linhas de texto; um valor que começa com ~ sai riscado.
+  param([string]$Path, [string]$Sheet, [object[]]$Rows)
+  $main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'; $rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  $n = 0
+  $data = -join @(foreach ($row in $Rows) {
+      $n++; $c = 0
+      "<row r=`"$n`">"
+      foreach ($v in $row) { $letter = [char](65 + $c); $c++; "<c r=`"$letter$n`" t=`"inlineStr`"><is>$(if ($v.StartsWith('~')) { "<r><rPr><strike/></rPr><t>$($v.Substring(1))</t></r>" } else { "<t>$v</t>" })</is></c>" }
+      '</row>'
+    })
+  $zip = [System.IO.Compression.ZipFile]::Open($Path, 'Create')
+  try {
+    foreach ($part in @(
+        @('xl/workbook.xml', "<workbook xmlns=`"$main`" xmlns:r=`"$rel`"><sheets><sheet name=`"$Sheet`" sheetId=`"1`" r:id=`"rId1`"/></sheets></workbook>"),
+        @('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+        @('xl/worksheets/sheet1.xml', "<worksheet xmlns=`"$main`"><sheetData>$data</sheetData></worksheet>"))) {
+      $writer = [System.IO.StreamWriter]::new($zip.CreateEntry($part[0]).Open())
+      try { $writer.Write($part[1]) } finally { $writer.Dispose() }
+    }
+  } finally { $zip.Dispose() }
+}
 function New-Study {
   param([string]$Root, [string]$What = 'mudou', [string]$Consulted = '["busca por chamadores: nada encontrado"]')
   return Write-Input $Root 'estudo.json' "{`"whatChanged`":`"$What`",`"why`":`"motivo`",`"whoIsAffected`":`"ninguém`",`"whatCouldBreak`":`"nada`",`"consulted`":$Consulted}"
@@ -171,7 +193,9 @@ try {
       Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'study', '-Id', $p.id, '-Part', '1', '-Codes', ($p.codes -join ','), '-InputPath', $study)) 'sem texto extraído' 'estudo de binário sem extração'
       $new = Write-Input $root 'novo.txt' ((1..500 | ForEach-Object { "EXTRAIDA-$_- celula" }) -join "`n")
       Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new)) 'OldInputPath' 'binário modificado sem versão anterior'
-      $x = Invoke-Pass $root 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', (Write-Input $root 'velho.txt' 'ANTERIOR-1'))
+      $pairArgs = @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', (Write-Input $root 'velho.txt' 'ANTERIOR-1'))
+      Assert-Refused (Invoke-Pass $root 'Record' $pairArgs) 'não reduz o texto' 'comparação sem proveito deveria ser recusada, não entregue inteira'
+      $x = Invoke-Pass $root 'Record' ($pairArgs + @('-Text', 'documentos muito diferentes'))
       Assert-True ($x.exit -eq 0 -and $x.json.changes.pending -gt 0) 'extração deveria ser aceita.'
       $again = Read-Piece (Invoke-Pass $root 'Next').stdout
       Assert-True ($again.id -eq $p.id -and [int]$again.parts -gt 1) 'binário só extraído deveria continuar pendente, agora em trechos.'
@@ -394,8 +418,14 @@ try {
   Set-XpzPrePushSelfTestFile $r5 'Objeto.xml' (& $body 'OBJETO' 'x')
   Set-XpzPrePushSelfTestFile $r5 $oldRecordRel (& $body 'SEGREDO' 'x')
   [System.IO.File]::WriteAllBytes((Join-Path $r5 'nota-v1.pdf'), [byte[]](0, 1, 1))
+  $sheetRows = @(, @('Codigo', 'Nome', 'Uso')) + @(1..60 | ForEach-Object { , @("C$_", "NOME-$_ do codigo", 'sim') })
+  Write-Workbook (Join-Path $r5 'tabela-v1.xlsx') 'Aba v1' $sheetRows
   [void](New-XpzPrePushSelfTestCommit -Root $r5 -Message 'base')
   & git -C $r5 branch base-ref
+  # Linha inserida no meio, um valor mudado e um riscado.
+  $newRows = @($sheetRows[0..30]) + @(, @('NOVO', 'LINHA-INSERIDA', '~nao')) + @($sheetRows[31..60])
+  $newRows[50] = @($newRows[50][0], $newRows[50][1], 'MUDOU')
+  Write-Workbook (Join-Path $r5 'tabela-v2.xlsx') 'Aba v2' $newRows
   Set-XpzPrePushSelfTestFile $r5 'v2/igual.xsd' (& $body 'IGUAL' 'x')
   Set-XpzPrePushSelfTestFile $r5 'v2/muda.xsd' (& $body 'MUDA' 'DEPOIS')
   Set-XpzPrePushSelfTestFile $r5 'copia.sql' (& $body 'CODIGO' 'y')
@@ -408,7 +438,7 @@ try {
   [System.IO.Compression.ZipFile]::CreateFromDirectory($zipDir, (Join-Path $r5 'pacote.zip'))
   [void](New-XpzPrePushSelfTestCommit -Root $r5 -Message 'delta')
   $o6 = Invoke-Pass $r5 'Open' @('-Phase1JsonPath', (Write-Phase1 $r5 'base-ref'))
-  Assert-True ($o6.exit -eq 0 -and $o6.json.binariesWithoutText -eq 2) "ZIP lido pelo script não deveria pedir extração: $($o6.stdout)"
+  Assert-True ($o6.exit -eq 0 -and $o6.json.binariesWithoutText -eq 3) "ZIP lido pelo script não deveria pedir extração: $($o6.stdout)"
   $idOf = @{}
   foreach ($c in (([System.IO.File]::ReadAllText((Join-Path $r5 "Temp/xpz-pre-push/fechamento/$($o6.json.passId)/caderno.json"))) | ConvertFrom-Json).changes) { $idOf[$c.path] = $c.id }
   $texts = @{}
@@ -416,7 +446,13 @@ try {
   $external = New-Study $r5
   for ($guard = 0; $guard -lt 40 -and $current -match 'mudança M\d+ de'; $guard++) {
     $p = Read-Piece $current
-    if ($current -match 'arquivo a extrair') {
+    if ($current -match 'próprio caderno lê') {
+      Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', (Write-Input $r5 'n.txt' 'x'))) 'sem -InputPath' 'planilha com texto trazido de fora'
+      Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-PreviousPath', 'nota-v1.pdf')) 'não é planilha' 'par que não é planilha'
+      $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id)
+      Assert-True ($r.stdout -match 'C40 \| NOME-40 do codigo \| sim') "planilha sem par deveria vir inteira, uma linha por linha: $($r.stdout)"
+      $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-PreviousPath', 'tabela-v1.xlsx')
+    } elseif ($current -match 'arquivo a extrair') {
       $new = Write-Input $r5 'n.txt' (& $body 'NOTA' "VALOR-$($p.path)")
       $old = Write-Input $r5 'o.txt' (& $body 'NOTA' 'VALOR-VELHO')
       if ($p.path -eq 'nota-v2.pdf') {
@@ -456,6 +492,8 @@ try {
   Assert-True ($texts['copia.sql'] -match 'CODIGO linha 100 ' -and $texts['ObjetoNovo.xml'] -match 'OBJETO linha 100 ') 'código e XML novos deveriam vir inteiros.'
   Assert-True ($texts['Parecido.md'] -match 'SEGREDO linha 100 ' -and $texts['Parecido.md'] -notmatch 'Revisao-Fechamento') 'registro de fechamento não pode servir de par.'
   Assert-True ($texts['nota-v2.pdf'] -match 'VALOR-VELHO' -and $texts['nota-v2.pdf'] -match 'VALOR-nota-v2' -and $texts['nota-v2.pdf'] -notmatch 'NOTA linha 100 ') 'binário novo com par deveria trazer só a diferença do texto.'
+  $sheet = $texts['tabela-v2.xlsx']
+  Assert-True ($sheet -match 'C49 \| Uso: MUDOU' -and $sheet -match 'NOVO \| Nome: LINHA-INSERIDA' -and $sheet -match '\[riscado: nao\]' -and $sheet -notmatch 'NOME-10 do' -and $sheet -notmatch 'NOME-60 do') "planilha com par deveria trazer só as células mudadas, com riscado marcado: $sheet"
   [void](Invoke-Pass $r5 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r5 'parte.md' 'x')))
   $v5 = (Invoke-Pass $r5 'Next' @('-View', 'verdict')).stdout
   Assert-True ($v5 -match "$($idOf['v2/muda.xsd']) v2/muda\.xsd: diferença em relação a v1/muda\.xsd" -and $v5 -match 'pacote\.zip: ZIP com 1' -and $v5 -match 'nota-v2\.pdf: diferença em relação a nota-v3\.pdf') "os pares deveriam sair no parecer: $v5"

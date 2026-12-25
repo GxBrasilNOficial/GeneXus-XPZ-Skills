@@ -94,13 +94,16 @@
 .PARAMETER PreviousPath
   Record -Kind extraction: caminho, no repositório, do arquivo de que o binário novo é
   uma versão mais nova.
+  Planilha .xlsx/.xlsm: o próprio script lê as duas versões; não informar -InputPath
+  nem -OldInputPath.
 
 .PARAMETER SameAs
   Record -Kind study: mudança já estudada cujo estudo vale também para esta.
 
 .PARAMETER Text
   Record: texto curto (motivo, título da parte ou assunto da suspeita). Em notes, a
-  própria nota, no lugar de -InputPath.
+  própria nota, no lugar de -InputPath. Em extraction, motivo para receber o texto novo
+  inteiro quando a comparação com a versão anterior não o reduz.
 
 .EXAMPLE
   Invoke-XpzKbClosurePass.ps1 Status -RepoRoot C:\KBs\Gx_Exemplo
@@ -470,6 +473,146 @@ function ConvertTo-ZipMaterial {
   return [pscustomobject]@{ lines = $display.ToArray(); summary = "ZIP com $equal arquivo(s) igual(is) a arquivo do delta e $shown mostrado(s) por inteiro" }
 }
 
+function Get-XmlKids {
+  # Descendentes pelo caminho de nomes, um nível por nome; vazio se faltar algum.
+  param($Element, [string]$Ns, [string[]]$Names)
+  $level = @($Element)
+  foreach ($local in $Names) {
+    $xname = [System.Xml.Linq.XName]::Get($local, $Ns)
+    $level = @(foreach ($e in $level) { $e.Elements($xname) })
+  }
+  return $level
+}
+function Get-SheetText {
+  # Texto de célula ou de sharedString; trecho riscado sai marcado.
+  param($Element, [string]$Ns)
+  $runs = @(Get-XmlKids $Element $Ns 'r')
+  if ($runs.Count -eq 0) { $runs = @($Element) }
+  $out = foreach ($run in $runs) {
+    $value = -join @(Get-XmlKids $run $Ns 't' | ForEach-Object { $_.Value })
+    $strike = Get-XmlKids $run $Ns 'rPr', 'strike' | Select-Object -First 1
+    if ($value.Trim() -and (Test-SheetFlag $strike)) { "[riscado: $value]" } else { $value }
+  }
+  return [regex]::Replace((-join @($out)), '\s*[\r\n]+\s*', ' ').Trim()
+}
+function Test-SheetFlag {
+  param($Element)
+  if ($null -eq $Element) { return $false }
+  $a = $Element.Attribute('val')
+  return ($null -eq $a -or $a.Value -notin @('0', 'false'))
+}
+function ConvertFrom-Workbook {
+  # Planilha .xlsx/.xlsm: abas com linhas { índice da coluna -> texto }. $null se não der para ler.
+  param([byte[]]$Bytes)
+  try {
+    $zip = [System.IO.Compression.ZipArchive]::new([System.IO.MemoryStream]::new($Bytes))
+    if (($zip.Entries | Measure-Object -Property Length -Sum).Sum -gt 200MB) { return $null }
+    $load = {
+      param([string]$Name)
+      $entry = $zip.GetEntry($Name)
+      if ($null -eq $entry) { return $null }
+      $stream = $entry.Open()
+      try { return [System.Xml.Linq.XDocument]::Load($stream) } finally { $stream.Dispose() }
+    }
+    $book = & $load 'xl/workbook.xml'
+    if ($null -eq $book) { return $null }
+    $ns = $book.Root.Name.NamespaceName
+    $name = { param([string]$Local) [System.Xml.Linq.XName]::Get($Local, $ns) }
+    $attr = { param($Element, [string]$Local) $a = $Element.Attribute($Local); if ($null -ne $a) { $a.Value } else { '' } }
+    $shared = @()
+    $doc = & $load 'xl/sharedStrings.xml'
+    if ($null -ne $doc) { $shared = @(Get-XmlKids $doc.Root $ns 'si' | ForEach-Object { Get-SheetText $_ $ns }) }
+    $strikeStyle = @(); $dateStyle = @()
+    $doc = & $load 'xl/styles.xml'
+    if ($null -ne $doc) {
+      $fonts = @(Get-XmlKids $doc.Root $ns 'fonts', 'font' | ForEach-Object { Test-SheetFlag ($_.Element((& $name 'strike'))) })
+      $formats = @{}
+      foreach ($f in (Get-XmlKids $doc.Root $ns 'numFmts', 'numFmt')) { $formats[(& $attr $f 'numFmtId')] = [regex]::Replace((& $attr $f 'formatCode'), '"[^"]*"|\[[^\]]*\]|\\.', '') }
+      foreach ($x in (Get-XmlKids $doc.Root $ns 'cellXfs', 'xf')) {
+        $font = [int]('0' + (& $attr $x 'fontId')); $format = & $attr $x 'numFmtId'
+        $strikeStyle += ($font -lt $fonts.Count -and $fonts[$font])
+        $dateStyle += ($format -in @('14', '15', '16', '17', '22') -or ($formats.ContainsKey($format) -and [regex]::IsMatch($formats[$format], '[dy]', 'IgnoreCase')))
+      }
+    }
+    $date1904 = @(Get-XmlKids $book.Root $ns 'workbookPr' | Where-Object { (& $attr $_ 'date1904') -in @('1', 'true') }).Count -gt 0
+    $targets = @{}
+    foreach ($r in (& $load 'xl/_rels/workbook.xml.rels').Root.Elements()) { $targets[(& $attr $r 'Id')] = & $attr $r 'Target' }
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    $sheets = [System.Collections.Generic.List[object]]::new()
+    foreach ($s in (Get-XmlKids $book.Root $ns 'sheets', 'sheet')) {
+      $rid = ($s.Attributes() | Where-Object { $_.Name.LocalName -eq 'id' } | Select-Object -First 1).Value
+      $target = $targets[$rid]
+      $path = if ($target.StartsWith('/')) { $target.Substring(1) } else { "xl/$target" }
+      $doc = & $load $path
+      if ($null -eq $doc) { return $null }
+      $rows = [System.Collections.Generic.List[object]]::new()
+      foreach ($r in (Get-XmlKids $doc.Root $ns 'sheetData', 'row')) {
+        $cells = [System.Collections.Generic.SortedDictionary[int, string]]::new()
+        $column = 0
+        foreach ($c in $r.Elements((& $name 'c'))) {
+          $letters = [regex]::Match((& $attr $c 'r'), '^[A-Z]+').Value
+          if ($letters) { $column = 0; foreach ($ch in $letters.ToCharArray()) { $column = $column * 26 + ([int]$ch - 64) } } else { $column++ }
+          $type = & $attr $c 't'
+          $v = $c.Element((& $name 'v'))
+          $style = [int]('0' + (& $attr $c 's'))
+          $value = if ($type -eq 'inlineStr') { $is = $c.Element((& $name 'is')); if ($null -ne $is) { Get-SheetText $is $ns } else { '' } }
+          elseif ($null -eq $v) { '' } elseif ($type -eq 's') { $shared[[int]$v.Value] } else { $v.Value }
+          $number = 0.0
+          if ($type -in @('', 'n') -and -not $date1904 -and $style -lt $dateStyle.Count -and $dateStyle[$style] -and [double]::TryParse($value, [System.Globalization.NumberStyles]::Float, $invariant, [ref]$number) -and $number -ge 61 -and $number -lt 2958466) {
+            $when = [DateTime]::FromOADate($number)
+            $value = $when.ToString($(if ($when.TimeOfDay.Ticks) { 'yyyy-MM-dd HH:mm:ss' } else { 'yyyy-MM-dd' }), $invariant)
+          }
+          if ($value -and $style -lt $strikeStyle.Count -and $strikeStyle[$style]) { $value = "[riscado: $value]" }
+          $formula = $c.Element((& $name 'f'))
+          if ($null -ne $formula -and $formula.Value) { $value = "$value [=$($formula.Value)]" }
+          if ("$value".Trim()) { $cells[$column] = [regex]::Replace($value, '\s*[\r\n]+\s*', ' ').Trim() }
+        }
+        if ($cells.Count) { $rows.Add($cells) }
+      }
+      $hidden = (& $attr $s 'state') -in @('hidden', 'veryHidden')
+      $sheets.Add([pscustomobject]@{ title = "=== aba: $(& $attr $s 'name')$(if ($hidden) { ' (oculta)' })"; rows = $rows })
+    }
+    $unread = @($zip.Entries | ForEach-Object { [regex]::Match($_.FullName, '^xl/(comments|threadedComments|drawings|charts|media|pivotTables|vbaProject)').Groups[1].Value } | Where-Object { $_ } | Sort-Object -Unique)
+    return [pscustomobject]@{ sheets = $sheets.ToArray(); unread = $unread }
+  } catch { return $null }
+}
+function Format-WorkbookRows {
+  # Para ler inteira: uma linha por linha da planilha.
+  param($Book)
+  $out = foreach ($s in $Book.sheets) {
+    $s.title
+    foreach ($r in $s.rows) { $last = @($r.Keys)[-1]; @(1..$last | ForEach-Object { if ($r.ContainsKey($_)) { $r[$_] } else { '' } }) -join ' | ' }
+  }
+  return @($out) -join "`n"
+}
+function Format-WorkbookCells {
+  # Para comparar: uma célula por linha, com a chave da linha e o nome da coluna, sem
+  # endereço. Linha inserida no meio não faz as de baixo parecerem alteradas.
+  param($Book)
+  $short = { param([string]$Value) if ($Value.Length -gt 60) { $Value.Substring(0, 60) + '…' } else { $Value } }
+  $out = foreach ($s in $Book.sheets) {
+    $s.title
+    $head = -1; $most = 0
+    for ($i = 0; $i -lt $s.rows.Count; $i++) { if ($s.rows[$i].Count -gt $most) { $most = $s.rows[$i].Count; $head = $i } }
+    if ($head -lt 0) { continue }
+    $header = $s.rows[$head]
+    $data = @(for ($i = $head + 1; $i -lt $s.rows.Count; $i++) { $s.rows[$i] })
+    # Chave: a primeira coluna que não se repete e quase nunca falta.
+    $key = 0
+    foreach ($column in $header.Keys) {
+      $values = @($data | Where-Object { $_.ContainsKey($column) } | ForEach-Object { $_[$column] })
+      if ($values.Count -and $values.Count -ge 0.8 * $data.Count -and [System.Collections.Generic.HashSet[string]]::new([string[]]$values).Count -eq $values.Count) { $key = $column; break }
+    }
+    for ($i = 0; $i -lt $head; $i++) { foreach ($v in $s.rows[$i].Values) { "texto: $v" } }
+    foreach ($v in $header.Values) { "coluna: $v" }
+    foreach ($r in $data) {
+      $id = if ($key -and $r.ContainsKey($key)) { $r[$key] } else { @($r.Values)[0] }
+      foreach ($column in $r.Keys) { "$(& $short $id) | $(if ($header.ContainsKey($column)) { & $short $header[$column] } else { "coluna $column" }): $($r[$column])" }
+    }
+  }
+  return @($out) -join "`n"
+}
+
 function Get-DocumentPairs {
   # Arquivo novo, fora de XML e de código, que é cópia ou versão nova de outro da base.
   # Registro de fechamento nunca serve de par: o conteúdo dele apareceria na diferença.
@@ -650,6 +793,7 @@ function Test-ImportedPending { param($Change) return ($Change.status -eq 'pendi
 function Get-MaterialPieces {
   param($Nb, $Change)
   if ($Change.binary -and -not $Change.extracted) {
+    if ($Change['workbook']) { return , (Split-Pieces @('[planilha: o próprio caderno lê o conteúdo; gravar Record -Kind extraction como indicado acima, e o texto vem em seguida]')) }
     return , (Split-Pieces @(
         '[binário: extrair o texto uma vez e gravar com Record -Kind extraction; depois o Next entrega o texto]'
         '[extrair não é ler: nome, número de páginas, hash ou nova extração não contam como estudo]'
@@ -683,7 +827,9 @@ function Format-Piece {
   "arquivo: $($Change.path) [$($Change.gitStatus)]"
   "unidade: $($Change.unit)"
   if ($Number -gt 1 -and $Change.status -ne 'studied') { "notas dos trechos anteriores: Next -View notes -Id $($Change.id)" }
-  if ($needsText) { "gravar: $how -Id $($Change.id) -InputPath <texto extraído>$(if ($Change.gitStatus -notin @('A', 'D')) { ' -OldInputPath <texto da versão anterior>' })"
+  if ($needsText -and $Change['workbook']) { "gravar: $how -Id $($Change.id)"
+    if ($Change.gitStatus -eq 'A') { 'se for versão nova de outra planilha do repositório, juntar -PreviousPath <caminho dela>: o trecho traz só a diferença' } }
+  elseif ($needsText) { "gravar: $how -Id $($Change.id) -InputPath <texto extraído>$(if ($Change.gitStatus -notin @('A', 'D')) { ' -OldInputPath <texto da versão anterior>' })"
     if ($Change.gitStatus -eq 'A') { 'se for versão nova de outro arquivo do repositório, juntar -PreviousPath <caminho dele> -OldInputPath <texto dele>: o trecho traz só a diferença' } }
   else { "gravar: $how -Id $($Change.id) -Part $Number -Codes `"<os três códigos, na ordem, separados por vírgula>`"$(if ($how -like '*notes') { " -Text '<nota>' (ou -InputPath)" } elseif ($how -like '*study') { ' -InputPath <estudo.json>' })" }
   if ($how -like '*study' -and -not $needsText) { 'campos do estudo: whatChanged, why, whoIsAffected, whatCouldBreak (textos); consulted, doubts (listas)' }
@@ -885,12 +1031,13 @@ function Invoke-OpenCommand {
   foreach ($file in @($delta.files | Sort-Object { Get-DeliveryRank $_.path }, path)) {
     foreach ($c in @(New-FileChanges $file $pairs[$file.path] $knownContent)) {
       $changeId = 'M{0:d3}' -f ($changes.Count + 1)
-      $blobFiles = @()
+      $blobFiles = @(); $isWorkbook = $false
       if ($c.binary) {
         [void][System.IO.Directory]::CreateDirectory((Join-Path $dir 'binarios'))
         $ext = [System.IO.Path]::GetExtension($file.path)
         if ($file.status -ne 'D') { $blobFiles += "binarios/$changeId-novo$ext"; [System.IO.File]::WriteAllBytes((Join-Path $dir $blobFiles[-1]), $c.newBytes) }
         if ($file.status -ne 'A') { $blobFiles += "binarios/$changeId-anterior$ext"; [System.IO.File]::WriteAllBytes((Join-Path $dir $blobFiles[-1]), $c.oldBytes) }
+        $isWorkbook = $ext -in @('.xlsx', '.xlsm') -and $null -ne (ConvertFrom-Workbook $(if ($file.status -eq 'D') { $c.oldBytes } else { $c.newBytes }))
       } else {
         [System.IO.File]::WriteAllText((Join-Path $dir "material/$changeId.txt"), ($c.lines -join "`n") + "`n", $utf8)
         foreach ($l in $c.lines) { $chars += $l.Length + 1 }
@@ -898,7 +1045,7 @@ function Invoke-OpenCommand {
       }
       $changes.Add([ordered]@{
           id = $changeId; path = $file.path; gitStatus = $file.status; unit = $c.unit; hash = $c.hash
-          binary = $c.binary; extracted = $false; blobFiles = $blobFiles
+          binary = $c.binary; extracted = $false; blobFiles = $blobFiles; workbook = $isWorkbook
           comparedWith = $(if ($c.PSObject.Properties['comparedWith']) { $c.comparedWith } else { $null })
           status = 'pending'; imported = $false; reason = $null; notes = @(); study = $null
         })
@@ -1037,7 +1184,7 @@ function Assert-PreviousPath {
   for ($i = 0; $i -le @($Nb.changes).Count; $i++) {
     if ($at -eq $Change.path) { Deny "$Path já é mostrado como diferença em relação a este arquivo; um dos dois precisa vir inteiro" }
     $next = @($Nb.changes | Where-Object { $_.path -eq $at -and "$($_['comparedWith'])" -like 'diferença em relação a *' })
-    if ($next.Count -eq 0) { return }
+    if ($next.Count -eq 0) { return $known[0] }
     $at = $next[0].comparedWith.Substring('diferença em relação a '.Length)
   }
 }
@@ -1094,21 +1241,49 @@ function Invoke-RecordCommand {
       $display = [System.Collections.Generic.List[string]]::new()
       $texts = [ordered]@{}
       $label = if ($change.gitStatus -eq 'D') { 'VERSÃO REMOVIDA' } else { 'VERSÃO NOVA' }
-      $texts[$label] = Read-InputText $InputPath 'a extração'
-      $pairName = ''
-      if ($change.gitStatus -notin @('A', 'D')) {
-        if (-not $OldInputPath) { Deny 'binário modificado: informar também -OldInputPath, com o texto da versão anterior' }
-        $pairName = 'versão anterior deste arquivo'
-      } elseif ($PreviousPath -or $OldInputPath) {
-        if ($change.gitStatus -ne 'A') { Deny 'arquivo removido não tem versão anterior a comparar' }
-        if (-not $PreviousPath -or -not $OldInputPath) { Deny 'comparar com outro arquivo exige os dois: -PreviousPath (caminho dele no repositório) e -OldInputPath (texto extraído dele)' }
-        $pairName = $PreviousPath.Trim().Replace('\', '/')
-        Assert-PreviousPath $nb $change $pairName
+      $isModified = $change.gitStatus -notin @('A', 'D')
+      $pairName = if ($isModified) { 'versão anterior deste arquivo' } elseif ($PreviousPath) { $PreviousPath.Trim().Replace('\', '/') } else { '' }
+      if ($change.gitStatus -eq 'D' -and ($PreviousPath -or $OldInputPath)) { Deny 'arquivo removido não tem versão anterior a comparar' }
+      $book = $null; $oldBook = $null; $w = $null; $discarded = ''
+      if ($change['workbook']) {
+        if ($InputPath -or $OldInputPath) { Deny "$Id é planilha, e o próprio caderno a lê: repetir sem -InputPath e -OldInputPath$(if ($change.gitStatus -eq 'A') { '; se for versão nova de outra planilha, só com -PreviousPath' })" }
+        $blobAt = { param([int]$Index) [System.IO.File]::ReadAllBytes((Join-Path (Get-PassDir $nb.passId) $change.blobFiles[$Index])) }
+        $book = ConvertFrom-Workbook (& $blobAt 0)
+        if ($null -eq $book) { Deny "não consegui ler a planilha de $Id" }
+        if ($isModified) { $oldBook = ConvertFrom-Workbook (& $blobAt 1) }
+        elseif ($pairName) {
+          $commit = Assert-PreviousPath $nb $change $pairName
+          $oldBook = ConvertFrom-Workbook (Invoke-GitBytes -Arguments @('cat-file', 'blob', "${commit}:$pairName"))
+          if ($null -eq $oldBook) { Deny "$pairName não é planilha que o caderno leia: conferir o caminho ou repetir sem -PreviousPath" }
+        }
+        if ($book.unread.Count) { $display.Add("[não lido nesta planilha: $($book.unread -join ', '); abrir o arquivo se for preciso]") }
+        if ($null -ne $oldBook) { $w = ConvertTo-PairMaterial (Format-WorkbookCells $oldBook) (Format-WorkbookCells $book) "[planilha: só a diferença em relação a: $pairName. Cada linha é uma célula: chave da linha | coluna: valor]" }
+        if ($null -eq $w) {
+          $texts[$label] = Format-WorkbookRows $book
+          if ($isModified -and $null -ne $oldBook) { $texts['VERSÃO ANTERIOR'] = Format-WorkbookRows $oldBook }
+          elseif ($isModified) { $display.Add('[não consegui ler a versão anterior; só a nova é mostrada]') }
+        }
+      } else {
+        $texts[$label] = Read-InputText $InputPath 'a extração'
+        if ($isModified) {
+          if (-not $OldInputPath) { Deny 'binário modificado: informar também -OldInputPath, com o texto da versão anterior' }
+        } elseif ($PreviousPath -or $OldInputPath) {
+          if (-not $PreviousPath -or -not $OldInputPath) { Deny 'comparar com outro arquivo exige os dois: -PreviousPath (caminho dele no repositório) e -OldInputPath (texto extraído dele)' }
+          [void](Assert-PreviousPath $nb $change $pairName)
+        }
+        if ($pairName) {
+          $texts['VERSÃO ANTERIOR'] = Read-InputText $OldInputPath 'a extração'
+          $w = ConvertTo-PairMaterial $texts['VERSÃO ANTERIOR'] $texts[$label] "[texto extraído: só a diferença em relação a: $pairName]"
+          if ($null -eq $w -and $texts[$label].Length -gt $pieceChars) {
+            # Entregar tudo sem avisar já custou uma revisão: quem extraiu decide.
+            if ([string]::IsNullOrWhiteSpace($Text)) { Deny "a comparação não reduz o texto: quase toda linha saiu diferente. Conferir se o par é o certo e se a extração não põe em cada linha algo que muda sozinho (endereço, número de linha ou de página), e refazer os dois textos do mesmo modo. Se os documentos forem mesmo muito diferentes, repetir com -Text '<motivo>': o texto novo vem inteiro" }
+            $discarded = $Text
+          }
+        }
       }
-      $w = $null
-      if ($pairName) {
-        $texts['VERSÃO ANTERIOR'] = Read-InputText $OldInputPath 'a extração'
-        $w = ConvertTo-PairMaterial $texts['VERSÃO ANTERIOR'] $texts[$label] "[texto extraído: só a diferença em relação a: $pairName]"
+      if ($null -eq $w -and $change.gitStatus -eq 'A') {
+        if ($texts.Contains('VERSÃO ANTERIOR')) { $texts.Remove('VERSÃO ANTERIOR') }
+        if ($pairName) { $display.Add("[texto inteiro: a comparação com $pairName não o reduz$(if ($discarded) { ": $discarded" })]") }
       }
       $change['comparedWith'] = $(if ($null -ne $w -and $change.gitStatus -eq 'A') { "diferença em relação a $pairName" } else { $null })
       if ($null -ne $w) { $display.AddRange([string[]]$w.lines); $texts.Clear() }
