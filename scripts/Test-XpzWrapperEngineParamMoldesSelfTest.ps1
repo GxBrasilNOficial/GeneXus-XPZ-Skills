@@ -12,7 +12,8 @@
   cobertura por molde (prova as formas reais: var intermediaria, Join-Path aninhado, splat com
   chaves condicionais, redirecionamento 2>&1, forma -Param:$v). Aplica tambem
   Get-XpzHelpSurfaceFinding sobre os moldes (recorrencia): ajuda visivel e 0 orfao no .EXAMPLE,
-  com PISO de cobertura (medido: 20) contra vacuidade.
+  com PISO de cobertura (medido: 20) contra vacuidade. Por fim, confere a paridade do molde
+  Start-KbBuildAll com o motor BuildAll: superficie, repasse, codigo de saida e ajuda.
   Sentinela final: XPZ_WRAPPER_ENGINE_PARAM_MOLDES_OK.
 #>
 
@@ -41,8 +42,9 @@ $ExpectedAuditedByMolde = [ordered]@{
     'Test-KbIndexGate.example.ps1'  = 1  # Join-Path aninhado + splat por indice condicional
     'Test-KbSetupAudit.example.ps1' = 1  # explicitos com continuacao + -AsJson:$AsJson
     'Test-KbSourceSanity.example.ps1' = 1  # & $enginePath -InputPath $file
+    'Start-KbBuildAll.example.ps1' = 1  # splat com chaves literais dentro de try
 }
-$MinExpectedAuditedSites = (@($ExpectedAuditedByMolde.Values) | Measure-Object -Sum).Sum  # = 6
+$MinExpectedAuditedSites = (@($ExpectedAuditedByMolde.Values) | Measure-Object -Sum).Sum  # = 7
 
 $totalAudited = 0
 $totalSignals = [System.Collections.Generic.List[string]]::new()
@@ -114,5 +116,157 @@ if ($helpFindings.Count -gt 0) {
 if ($moldesWithExampleSelf.Count -lt 20) {
     throw "ASSERT_FAILED: cobertura de .EXAMPLE com invocacao do proprio nome=$($moldesWithExampleSelf.Count) abaixo do piso 20 (recorrencia de help seria vacua)"
 }
+
+# 5. Start-KbBuildAll: paridade com o motor. O molde expoe todo parametro publico do motor (menos o
+# DontShow de self-test) mais SharedSkillsRoot, e repassa cada um por chave literal com origem propria.
+function Get-ParamFacts {
+    param([Parameter(Mandatory = $true)]$Parameter)
+
+    $typeName = 'object'
+    $mandatory = $false
+    $dontShow = $false
+    $validators = [System.Collections.Generic.List[string]]::new()
+    foreach ($attribute in $Parameter.Attributes) {
+        if ($attribute -is [System.Management.Automation.Language.TypeConstraintAst]) {
+            $typeName = $attribute.TypeName.FullName
+            continue
+        }
+        if ($attribute.TypeName.FullName -eq 'Parameter') {
+            foreach ($named in $attribute.NamedArguments) {
+                switch ($named.ArgumentName) {
+                    'Mandatory' { $mandatory = $true }
+                    'DontShow' { $dontShow = $true }
+                    default { $validators.Add(('Parameter.{0}' -f $named.Extent.Text)) }
+                }
+            }
+            continue
+        }
+        $validators.Add(($attribute.Extent.Text -replace '\s', ''))
+    }
+    return [pscustomobject]@{
+        Name       = $Parameter.Name.VariablePath.UserPath
+        Type       = $typeName
+        Default    = $(if ($null -ne $Parameter.DefaultValue) { $Parameter.DefaultValue.Extent.Text } else { '' })
+        Mandatory  = $mandatory
+        DontShow   = $dontShow
+        Validators = (@($validators | Sort-Object) -join ';')
+    }
+}
+
+function Get-ScriptAst {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$errors)
+    if (@($errors).Count -gt 0) { throw "ASSERT_FAILED: erro de parse em $Path" }
+    return $ast
+}
+
+$startMoldePath = Join-Path $examplesDir 'Start-KbBuildAll.example.ps1'
+$startAst = Get-ScriptAst -Path $startMoldePath
+$engineAst = Get-ScriptAst -Path (Join-Path $scriptDir 'Invoke-GeneXusKbBuildAll.ps1')
+$startParams = @($startAst.ParamBlock.Parameters | ForEach-Object { Get-ParamFacts -Parameter $_ })
+$publicEngineParams = @($engineAst.ParamBlock.Parameters | ForEach-Object { Get-ParamFacts -Parameter $_ } | Where-Object { -not $_.DontShow })
+$startNames = @($startParams | ForEach-Object { $_.Name })
+
+# 5a. Superficie: mesmos nomes, e os 7 parametros originais nas mesmas posicoes.
+$expectedNames = @(@($publicEngineParams | ForEach-Object { $_.Name }) + 'SharedSkillsRoot' | Sort-Object)
+$surfaceDiff = @(Compare-Object -ReferenceObject $expectedNames -DifferenceObject @($startNames | Sort-Object))
+if ($surfaceDiff.Count -gt 0) {
+    throw "ASSERT_FAILED: superficie do Start-KbBuildAll difere do motor: $(($surfaceDiff | ForEach-Object { "$($_.SideIndicator)$($_.InputObject)" }) -join ', ')"
+}
+$originalOrder = 'KbPath,ParallelKbRoot,WorkingDirectory,LogPath,EnvironmentName,KbMetadataPath,SharedSkillsRoot'
+if ((@($startNames | Select-Object -First 7) -join ',') -cne $originalOrder) {
+    throw "ASSERT_FAILED: os 7 parametros originais do Start-KbBuildAll mudaram de ordem: $(@($startNames | Select-Object -First 7) -join ',')"
+}
+
+# 5b. Tipo, default, validadores e obrigatoriedade iguais aos do motor. Excecoes de obrigatoriedade:
+# ParallelKbRoot e obrigatorio so no molde; WorkingDirectory e LogPath, so no motor.
+$mandatoryExceptions = @{ ParallelKbRoot = $true; WorkingDirectory = $false; LogPath = $false }
+foreach ($engineParam in $publicEngineParams) {
+    $startParam = @($startParams | Where-Object { $_.Name -ceq $engineParam.Name })[0]
+    foreach ($field in @('Type', 'Default', 'Validators')) {
+        if ($startParam.$field -cne $engineParam.$field) {
+            throw "ASSERT_FAILED: Start-KbBuildAll -$($engineParam.Name): $field '$($startParam.$field)' difere do motor '$($engineParam.$field)'"
+        }
+    }
+    $expectedMandatory = if ($mandatoryExceptions.ContainsKey($engineParam.Name)) { $mandatoryExceptions[$engineParam.Name] } else { $engineParam.Mandatory }
+    if ($startParam.Mandatory -ne $expectedMandatory) {
+        throw "ASSERT_FAILED: Start-KbBuildAll -$($engineParam.Name): Mandatory=$($startParam.Mandatory), esperado $expectedMandatory"
+    }
+}
+
+# 5c. Repasse: chave literal com origem propria. Texto opcional sem default so entra quando preenchido;
+# switch, so com IsPresent; os demais entram sempre.
+$forwardForms = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+foreach ($assignment in $startAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+    $left = $assignment.Left.Extent.Text
+    if ($left -ceq '$engineArgs') {
+        foreach ($pair in $assignment.Right.Expression.KeyValuePairs) {
+            $forwardForms.Add($pair.Item1.Extent.Text, ('sempre:{0}' -f $pair.Item2.Extent.Text))
+        }
+    }
+    elseif ($left -cmatch "^\`$engineArgs\['(\w+)'\]$") {
+        $key = $Matches[1]
+        $ifAst = $assignment.Parent.Parent
+        if ($ifAst -isnot [System.Management.Automation.Language.IfStatementAst] -or $ifAst.Clauses.Count -ne 1) {
+            throw "ASSERT_FAILED: repasse condicional de -$key fora de um if simples no Start-KbBuildAll"
+        }
+        $forwardForms.Add($key, ('{0}:{1}' -f $ifAst.Clauses[0].Item1.Extent.Text, $assignment.Right.Extent.Text))
+    }
+    elseif ($left -clike '$engineArgs*') {
+        throw "ASSERT_FAILED: escrita nao prevista em engineArgs no Start-KbBuildAll: $left"
+    }
+}
+$alwaysResolved = @('KbPath', 'WorkingDirectory', 'LogPath', 'ParallelKbRoot')
+foreach ($engineParam in $publicEngineParams) {
+    $name = $engineParam.Name
+    $expectedForm = "sempre:`$$name"
+    if ($engineParam.Type -eq 'switch') {
+        $expectedForm = "`$$name.IsPresent:`$true"
+    }
+    elseif ($engineParam.Type -eq 'string' -and $engineParam.Default -eq '' -and $name -notin $alwaysResolved) {
+        $expectedForm = "-not [string]::IsNullOrWhiteSpace(`$$name):`$$name"
+    }
+    $actualForm = if ($forwardForms.ContainsKey($name)) { $forwardForms[$name] } else { '<ausente>' }
+    if ($actualForm -cne $expectedForm) {
+        throw "ASSERT_FAILED: Start-KbBuildAll repassa -$name como '$actualForm'; esperado '$expectedForm'"
+    }
+}
+if ($forwardForms.Count -ne $publicEngineParams.Count) {
+    throw "ASSERT_FAILED: Start-KbBuildAll repassa $($forwardForms.Count) chaves; o motor tem $($publicEngineParams.Count) parametros publicos"
+}
+
+# 5d. Codigo de saida: so valor global [int] e propagado, e o catch nao consulta LASTEXITCODE.
+$propagation = @($startAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item2.Extent.Text -cmatch 'exit \$lastExitCodeVariable\.Value' }, $true))
+if ($propagation.Count -ne 1 -or $propagation[0].Clauses[0].Item1.Extent.Text -cne '$null -ne $lastExitCodeVariable -and $lastExitCodeVariable.Value -is [int]') {
+    throw 'ASSERT_FAILED: Start-KbBuildAll deve propagar somente LASTEXITCODE global do tipo [int]'
+}
+$catches = @($startAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CatchClauseAst] }, $true))
+if ($catches.Count -ne 1 -or @($catches[0].Body.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] -and $n.VariablePath.UserPath -match 'LASTEXITCODE' }, $true)).Count -gt 0 -or
+    $catches[0].Body.Statements[-1].Extent.Text -cne 'exit 1') {
+    throw 'ASSERT_FAILED: o catch do Start-KbBuildAll deve terminar em exit 1 sem consultar LASTEXITCODE'
+}
+
+# 5e. Ajuda: um .PARAMETER por parametro, e .EXAMPLE so com flags declaradas e sem -Confirm*.
+# Get-XpzHelpExampleSelfFlag nao extrai flags da forma "pwsh -File", por isso a leitura e feita aqui.
+$startBody = Get-XpzHelpCommentBody -Text ([System.IO.File]::ReadAllText($startMoldePath))
+$helpNames = @([regex]::Matches($startBody, '(?m)^\s*\.PARAMETER\s+(\w+)\s*$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+if (($helpNames -join ',') -cne (@($startNames | Sort-Object) -join ',')) {
+    throw "ASSERT_FAILED: .PARAMETER do Start-KbBuildAll nao corresponde aos parametros: $($helpNames -join ',')"
+}
+$exampleFlagCount = 0
+foreach ($section in (Get-XpzHelpSections -Body $startBody -Keyword 'EXAMPLE')) {
+    $exampleText = Get-XpzHelpSectionRaw -Section $section
+    $selfIndex = $exampleText.IndexOf('Start-KbBuildAll.ps1', [System.StringComparison]::Ordinal)
+    if ($selfIndex -lt 0) { throw 'ASSERT_FAILED: .EXAMPLE do Start-KbBuildAll sem chamada do proprio wrapper' }
+    foreach ($flag in [regex]::Matches($exampleText.Substring($selfIndex), '(?<=\s)-([A-Za-z]\w*)')) {
+        $exampleFlagCount++
+        $flagName = $flag.Groups[1].Value
+        if ($flagName -cnotin $startNames) { throw "ASSERT_FAILED: .EXAMPLE do Start-KbBuildAll usa flag inexistente -$flagName" }
+        if ($flagName -like 'Confirm*') { throw "ASSERT_FAILED: .EXAMPLE do Start-KbBuildAll nao pode mostrar -$flagName" }
+    }
+}
+if ($exampleFlagCount -eq 0) { throw 'ASSERT_FAILED: nenhuma flag lida nos .EXAMPLE do Start-KbBuildAll' }
 
 Write-Output 'XPZ_WRAPPER_ENGINE_PARAM_MOLDES_OK'

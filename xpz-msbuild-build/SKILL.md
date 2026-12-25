@@ -926,6 +926,9 @@ $null = $buildProc.Handle    # mantém ExitCode acessível na mesma chamada
 } | ConvertTo-Json | Set-Content -LiteralPath $buildPid -Encoding utf8
 ```
 
+- `$scriptPath`: quando o `AGENTS.md` da pasta paralela adotar o wrapper local, apontar para
+  `scripts\Start-<NomeKb>KbBuildAll.ps1` daquela pasta. Os demais argumentos não mudam, e
+  `-ParallelKbRoot` passa a ser obrigatório.
 - O helper cita cada item (valores com espaço, barra final e aspas são tratados). Não monte a
   linha à mão e não passe um array cru a `-ArgumentList`.
 - `-NoNewWindow` com redirecionamento: o processo não abre janela; stdout e stderr vão para os
@@ -1160,7 +1163,10 @@ Lance o script por `pwsh -NoProfile -File <script>` ou pela chamada `& <script>`
 3. Confirmar que `C:\Program Files (x86)` será tratada como somente leitura
 4. Identificar o objetivo:
    - verificação pós-import cirúrgico → `Invoke-GeneXusKbSpecifyGenerate.ps1`
-   - validação completa incluindo compilação → `Invoke-GeneXusKbBuildAll.ps1`
+   - validação completa incluindo compilação → `Invoke-GeneXusKbBuildAll.ps1`, ou o wrapper local
+     `scripts\Start-<NomeKb>KbBuildAll.ps1` quando o `AGENTS.md` da pasta paralela o adotar como rota.
+     O wrapper exige `-ParallelKbRoot` e não dispensa o monitoramento legível nem os gates do motor;
+     o modo desacoplado continua com `Start-GeneXusKbBuildDetached.ps1`
 4a. Se o objetivo for `Invoke-GeneXusKbSpecifyGenerate.ps1`, avaliar sinais de alteração
     estrutural no contexto do import recente:
     - `importedItems` do log de import contém qualquer objeto `Attribute:` → sinal presente

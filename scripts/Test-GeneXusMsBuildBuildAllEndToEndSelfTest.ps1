@@ -208,6 +208,97 @@ function Invoke-BuildAllScenario {
     }
 }
 
+function Invoke-StartMolde {
+    # Molde Start-KbBuildAll como processo dedicado, a unica forma suportada: argv, stdout, stderr e exit separados.
+    param(
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [string]$SharedSkillsRoot = (Split-Path -Parent $PSScriptRoot)
+    )
+
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new('pwsh')
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $moldePath = Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-setup\examples\Start-KbBuildAll.example.ps1'
+    foreach ($argument in @('-NoProfile', '-NonInteractive', '-File', $moldePath, '-SharedSkillsRoot', $SharedSkillsRoot) + $Arguments) {
+        $startInfo.ArgumentList.Add($argument)
+    }
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    try {
+        $stdOutTask = $process.StandardOutput.ReadToEndAsync()
+        $stdErrTask = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(180000)) {
+            $process.Kill($true)
+            throw 'Molde Start-KbBuildAll nao terminou em 180 segundos.'
+        }
+        $process.WaitForExit()
+        return [pscustomobject]@{ ExitCode = $process.ExitCode; StdOut = $stdOutTask.Result; StdErr = $stdErrTask.Result }
+    }
+    finally {
+        $process.Dispose()
+    }
+}
+
+function New-FakeEngineRoot {
+    # Motor falso com o param() real do BuildAll; so o corpo muda.
+    param([string]$Root, [string]$Body)
+
+    $tokens = $null
+    $errors = $null
+    $engineAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Invoke-GeneXusKbBuildAll.ps1'), [ref]$tokens, [ref]$errors)
+    [System.IO.Directory]::CreateDirectory((Join-Path $Root 'scripts')) | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $Root 'scripts\Invoke-GeneXusKbBuildAll.ps1'), ($engineAst.ParamBlock.Extent.Text + "`n" + $Body), [System.Text.UTF8Encoding]::new($false))
+    return $Root
+}
+
+function New-StartMoldeFixture {
+    # KB, GeneXus, MSBuild falso e pasta paralela com metadata; devolve os argumentos comuns do molde.
+    param([string]$Root, [string]$WebDirectory = '', [string]$HostingKind = '')
+
+    foreach ($directory in @('GeneXus', 'Kb', 'parallel')) {
+        [System.IO.Directory]::CreateDirectory((Join-Path $Root $directory)) | Out-Null
+    }
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
+    [System.IO.File]::WriteAllText((Join-Path $Root 'GeneXus\Genexus.Tasks.targets'), '<Project />', $utf8)
+    $metadata = @('---', 'deployment_environment_name: TestEnvironment', 'kb_environment_count: 1', 'kb_environment_names: TestEnvironment')
+    if ($HostingKind) { $metadata += "deployment_hosting_kind: $HostingKind" }
+    if ($WebDirectory) { $metadata += "kb_environment_web_dirs: TestEnvironment=$WebDirectory" }
+    [System.IO.File]::WriteAllText((Join-Path $Root 'parallel\kb-source-metadata.md'), ((@($metadata) + @('---', '')) -join "`n"), $utf8)
+    # O sentinela ao lado do .cmd prova se o MSBuild chegou a rodar.
+    $cmdLines = @(
+        '@echo off'
+        'echo x> "%~dp0msbuild-rodou.txt"'
+        'echo __KB_OPEN__=true'
+        "echo The active environment is 'TestEnvironment'"
+        "echo The active environment is 'TestEnvironment'"
+        'echo ^> Build All Task Sucesso'
+        'echo ========== Build All Task terminado =========='
+        'echo __BUILDALL_DONE__=true'
+        'exit /b 0'
+    )
+    [System.IO.File]::WriteAllText((Join-Path $Root 'fake-msbuild.cmd'), ($cmdLines -join "`r`n") + "`r`n", [System.Text.Encoding]::ASCII)
+    return @(
+        '-KbPath', (Join-Path $Root 'Kb')
+        '-ParallelKbRoot', (Join-Path $Root 'parallel')
+        '-GeneXusDir', (Join-Path $Root 'GeneXus')
+        '-MsBuildPath', (Join-Path $Root 'fake-msbuild.cmd')
+    )
+}
+
+function Assert-StartMoldeResult {
+    # Codigo do processo igual ao do JSON gravado, e stdout com esse JSON e nada mais.
+    param([string]$Name, $Run, [string]$LogPath, [int]$ExitCode)
+
+    Assert-True -Condition (Test-Path -LiteralPath $LogPath -PathType Leaf) -Message ("{0}: log ausente; exit {1}, stderr '{2}'." -f $Name, $Run.ExitCode, $Run.StdErr)
+    $json = [System.IO.File]::ReadAllText($LogPath) | ConvertFrom-Json -Depth 16
+    Assert-True -Condition ($Run.ExitCode -eq $ExitCode -and $json.exitCode -eq $ExitCode) -Message ("{0}: esperado exit {1}; processo {2}, JSON {3}, status '{4}', motivos '{5}'." -f $Name, $ExitCode, $Run.ExitCode, $json.exitCode, $json.status, (@($json.blockingReasons) -join ' / '))
+    $stdOutJson = $null
+    try { $stdOutJson = $Run.StdOut | ConvertFrom-Json -Depth 16 } catch { $stdOutJson = $null }
+    Assert-True -Condition ($null -ne $stdOutJson -and $stdOutJson.exitCode -eq $ExitCode) -Message ("{0}: stdout deveria ter so o JSON do motor." -f $Name)
+    return $json
+}
+
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('gx-buildall-e2e-selftest-' + [System.Guid]::NewGuid().ToString('N'))
 $noise = "context [anonymous] 1:12 attribute component isn't defined"
@@ -669,6 +760,156 @@ try {
         Assert-True -Condition ($irRun.Diagnostic.causeId -eq 'parallel-kb-root-invalid') -Message ("[raiz {0}] causeId deveria ser parallel-kb-root-invalid; recebeu '{1}'." -f $irCase.Name, $irRun.Diagnostic.causeId)
     }
     Assert-True -Condition (-not (Test-Path -LiteralPath $irMissing)) -Message '[raiz inexistente] nao deve criar a raiz paralela.'
+
+    # --- Molde Start-KbBuildAll com motor falso: repasse, omissoes e codigo de saida (SB1-SB6) ---
+    $sbEchoRoot = New-FakeEngineRoot -Root (Join-Path $testRoot 'motor-eco') -Body @'
+$echo = [ordered]@{}
+foreach ($key in $PSBoundParameters.Keys) {
+    $value = $PSBoundParameters[$key]
+    $echo[$key] = if ($value -is [switch]) { 'switch:' + $value.IsPresent } else { $value }
+}
+$echo | ConvertTo-Json
+'@
+    $sbExitRoot = New-FakeEngineRoot -Root (Join-Path $testRoot 'motor-saida') -Body "'{}'`nexit `$TimeoutSeconds`n"
+    $sbThrowRoot = New-FakeEngineRoot -Root (Join-Path $testRoot 'motor-throw') -Body "`$global:LASTEXITCODE = 0`nthrow 'falha simulada do motor'`n"
+    $sbParallel = Join-Path $testRoot 'sb parallel'
+    $sbBase = @('-KbPath', 'C:\kb ficticia', '-ParallelKbRoot', $sbParallel)
+    $sbSwitches = @('AllowReorg', 'ConfirmReorg', 'AllowWideRebuild', 'ConfirmWideRebuild', 'AllowCostlyBuildOptions', 'ConfirmCostlyBuildOptions', 'StartWatcher', 'VerboseLog', 'PostImportDeployValidation', 'SkipDeployBinCheck', 'StrictDeployBinCheck')
+
+    function Assert-StartMoldeEcho {
+        param([string]$Name, [string[]]$Arguments, [System.Collections.IDictionary]$Expected)
+
+        $run = Invoke-StartMolde -Arguments $Arguments -SharedSkillsRoot $sbEchoRoot
+        Assert-True -Condition ($run.ExitCode -eq 0) -Message ("{0}: motor sem exit deveria sair 0; recebeu {1}, stderr '{2}'." -f $Name, $run.ExitCode, $run.StdErr)
+        $echo = $run.StdOut | ConvertFrom-Json -AsHashtable
+        $actualKeys = @($echo.Keys | Sort-Object) -join ','
+        $expectedKeys = @($Expected.Keys | Sort-Object) -join ','
+        Assert-True -Condition ($actualKeys -ceq $expectedKeys) -Message ("{0}: chaves repassadas '{1}'; esperado '{2}'." -f $Name, $actualKeys, $expectedKeys)
+        foreach ($key in $Expected.Keys) {
+            Assert-True -Condition ([string]$echo[$key] -clike [string]$Expected[$key]) -Message ("{0}: -{1} chegou como '{2}'; esperado '{3}'." -f $Name, $key, $echo[$key], $Expected[$key])
+        }
+        return $echo
+    }
+
+    # SB1: so o minimo -> defaults do motor e caminhos resolvidos; texto opcional e switches ausentes.
+    $sbDefaults = [ordered]@{
+        KbPath = 'C:\kb ficticia'; ParallelKbRoot = $sbParallel
+        WorkingDirectory = (Join-Path $sbParallel 'Temp\xpz-build-*'); LogPath = (Join-Path $sbParallel 'Temp\xpz-build-*\build-all.log')
+        ForceRebuild = 'false'; CompileMains = 'false'; DetailedNavigation = 'false'; FailIfReorg = 'true'; DoNotExecuteReorg = 'false'
+        TimeoutSeconds = 0; WatcherIntervalSeconds = 5; WatcherSilenceThresholdSeconds = 120
+    }
+    $sb1 = Assert-StartMoldeEcho -Name 'SB1' -Arguments $sbBase -Expected $sbDefaults
+    Assert-True -Condition ([string]$sb1['LogPath'] -ceq (Join-Path ([string]$sb1['WorkingDirectory']) 'build-all.log')) -Message 'SB1: LogPath deveria ficar dentro do WorkingDirectory da rodada.'
+
+    # SB2: -X:$false nao vira presenca no motor.
+    $null = Assert-StartMoldeEcho -Name 'SB2' -Arguments ($sbBase + @($sbSwitches | ForEach-Object { "-${_}:`$false" })) -Expected $sbDefaults
+
+    # SB3 e SB4: todos os parametros com valor proprio; os textos true/false aparecem trocados entre os dois casos.
+    $sbTexts = [ordered]@{
+        KbPath = 'C:\kb ficticia'; ParallelKbRoot = $sbParallel; WorkingDirectory = 'C:\sb\trabalho'; LogPath = 'C:\sb\resultado.json'
+        EnvironmentName = 'Env SB'; KbMetadataPath = 'C:\sb\meta.md'; GeneXusDir = 'C:\sb\gx'; MsBuildPath = 'C:\sb\msbuild.exe'
+        VersionName = 'Versao SB'; Configuration = 'Performance Test'; MonitorLogPath = 'C:\sb\monitor.log'
+        TimeoutSeconds = 77; WatcherIntervalSeconds = 9; WatcherSilenceThresholdSeconds = 45
+    }
+    $sbFlags = @('ForceRebuild', 'CompileMains', 'DetailedNavigation', 'FailIfReorg', 'DoNotExecuteReorg')
+    foreach ($sbCase in @(
+            @{ Name = 'SB3'; Values = @('true', 'true', 'false', 'false', 'true'); Parity = 0 }
+            @{ Name = 'SB4'; Values = @('false', 'false', 'true', 'true', 'false'); Parity = 1 })) {
+        $sbExpected = [ordered]@{}
+        $sbArguments = [System.Collections.Generic.List[string]]::new()
+        foreach ($key in $sbTexts.Keys) { $sbExpected[$key] = $sbTexts[$key]; $sbArguments.AddRange([string[]]@("-$key", [string]$sbTexts[$key])) }
+        for ($i = 0; $i -lt $sbFlags.Count; $i++) { $sbExpected[$sbFlags[$i]] = $sbCase.Values[$i]; $sbArguments.AddRange([string[]]@("-$($sbFlags[$i])", $sbCase.Values[$i])) }
+        # Switches alternados: cada um aparece ligado em um caso e ausente no outro.
+        for ($i = 0; $i -lt $sbSwitches.Count; $i++) {
+            if ($i % 2 -eq $sbCase.Parity) { $sbExpected[$sbSwitches[$i]] = 'switch:True'; $sbArguments.Add("-$($sbSwitches[$i])") }
+        }
+        $null = Assert-StartMoldeEcho -Name $sbCase.Name -Arguments $sbArguments.ToArray() -Expected $sbExpected
+    }
+
+    # SB5: qualquer codigo do motor chega intacto ao processo.
+    foreach ($code in @(0, 13, 45, 46, 47, 48, 49, 50, 90)) {
+        $sb5 = Invoke-StartMolde -Arguments ($sbBase + @('-TimeoutSeconds', [string]$code)) -SharedSkillsRoot $sbExitRoot
+        Assert-True -Condition ($sb5.ExitCode -eq $code -and $sb5.StdOut.Trim() -ceq '{}') -Message ("SB5: motor saiu {0}; molde devolveu {1}, stdout '{2}'." -f $code, $sb5.ExitCode, $sb5.StdOut)
+    }
+
+    # SB6: excecao com LASTEXITCODE 0 deixado antes nao vira sucesso.
+    $sb6 = Invoke-StartMolde -Arguments $sbBase -SharedSkillsRoot $sbThrowRoot
+    Assert-True -Condition ($sb6.ExitCode -eq 1 -and $sb6.StdOut -eq '' -and $sb6.StdErr -match 'falha simulada do motor') -Message ("SB6: esperado exit 1, stdout vazio e motivo no stderr; recebeu {0}, '{1}', '{2}'." -f $sb6.ExitCode, $sb6.StdOut, $sb6.StdErr)
+
+    # SB7: recusa na leitura dos parametros do molde, antes do motor: exit diferente de zero e sem JSON.
+    foreach ($sbInvalid in @(@('-WatcherIntervalSeconds', '0'), @('-SelfTestForceOuterRecovery'))) {
+        $sb7 = Invoke-StartMolde -Arguments ($sbBase + $sbInvalid) -SharedSkillsRoot $sbEchoRoot
+        Assert-True -Condition ($sb7.ExitCode -ne 0 -and $sb7.StdOut -notmatch '\{' -and $sb7.StdErr -match $sbInvalid[0].TrimStart('-')) -Message ("SB7 {0}: deveria ser recusado pelo molde citando o parametro; exit {1}, stdout '{2}', stderr '{3}'." -f $sbInvalid[0], $sb7.ExitCode, $sb7.StdOut, $sb7.StdErr)
+    }
+
+    # --- Molde Start-KbBuildAll com motor real e MSBuild falso (SC1-SC5) ---
+    # SC1: caminhos locais padrao, com espaco no caminho e -Configuration de duas palavras.
+    $sc1Root = Join-Path $testRoot 'sc1 com espaco'
+    $sc1Args = New-StartMoldeFixture -Root $sc1Root
+    foreach ($sc1Extra in @(@(), @('-Configuration', 'Performance Test'))) {
+        $sc1 = Invoke-StartMolde -Arguments ($sc1Args + $sc1Extra)
+        $sc1Runs = @(Get-ChildItem -LiteralPath (Join-Path $sc1Root 'parallel\Temp') -Directory -Filter 'xpz-build-*')
+        Assert-True -Condition ($sc1Runs.Count -eq 1) -Message ("SC1: esperada 1 pasta de rodada; ha {0}. stderr '{1}'." -f $sc1Runs.Count, $sc1.StdErr)
+        $sc1Json = Assert-StartMoldeResult -Name 'SC1' -Run $sc1 -LogPath (Join-Path $sc1Runs[0].FullName 'build-all.log') -ExitCode 0
+        Assert-True -Condition ($sc1Json.status -eq 'compilou limpo') -Message ("SC1: status '{0}'." -f $sc1Json.status)
+        $sc1Expected = if ($sc1Extra.Count -gt 0) { $sc1Extra[1] } else { '' }
+        Assert-True -Condition ([string]$sc1Json.requestedContext.Configuration -ceq $sc1Expected) -Message ("SC1: Configuration '{0}'; esperado '{1}'." -f $sc1Json.requestedContext.Configuration, $sc1Expected)
+        Remove-Item -LiteralPath $sc1Runs[0].FullName -Recurse -Force
+    }
+
+    # SC2: monitor ausente na base compartilhada -> aviso e build prossegue, sem abrir janela.
+    $sc2Shared = Join-Path $testRoot 'copia-sem-monitor'
+    [System.IO.Directory]::CreateDirectory((Join-Path $sc2Shared 'scripts')) | Out-Null
+    Get-ChildItem -LiteralPath $PSScriptRoot -File |
+        Where-Object { $_.Extension -in @('.ps1', '.psm1', '.json', '.py') -and $_.Name -notlike '*SelfTest.ps1' -and $_.Name -ne 'Watch-GeneXusMsBuildLog.ps1' } |
+        Copy-Item -Destination (Join-Path $sc2Shared 'scripts')
+    $sc2Root = Join-Path $testRoot 'sc2'
+    $sc2Log = Join-Path $sc2Root 'result.json'
+    $sc2 = Invoke-StartMolde -SharedSkillsRoot $sc2Shared -Arguments ((New-StartMoldeFixture -Root $sc2Root) + @('-LogPath', $sc2Log, '-StartWatcher', '-MonitorLogPath', (Join-Path $sc2Root 'monitor.log')))
+    $sc2Json = Assert-StartMoldeResult -Name 'SC2' -Run $sc2 -LogPath $sc2Log -ExitCode 0
+    Assert-True -Condition ($sc2Json.watcherContext.watcherLaunched -eq $false -and $sc2Json.watcherContext.watcherLaunchError -eq 'script nao localizado') -Message ("SC2: monitor deveria constar como nao localizado; recebeu '{0}'." -f $sc2Json.watcherContext.watcherLaunchError)
+    Assert-True -Condition (@($sc2Json.warnings | Where-Object { [string]$_ -match 'Watcher nao iniciado' }).Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $sc2Root 'msbuild-rodou.txt'))) -Message 'SC2: deveria avisar e ainda assim rodar o MSBuild.'
+
+    # SC3: reorg autorizada e confirmada por parametro prevalece sobre -DoNotExecuteReorg true.
+    $sc3Root = Join-Path $testRoot 'sc3'
+    $sc3Log = Join-Path $sc3Root 'result.json'
+    $sc3 = Invoke-StartMolde -Arguments ((New-StartMoldeFixture -Root $sc3Root) + @('-LogPath', $sc3Log, '-AllowReorg', '-ConfirmReorg', '-DoNotExecuteReorg', 'true'))
+    $sc3Json = Assert-StartMoldeResult -Name 'SC3' -Run $sc3 -LogPath $sc3Log -ExitCode 0
+    Assert-True -Condition ($sc3Json.requestedContext.EffectiveFailIfReorg -eq 'false' -and $sc3Json.requestedContext.EffectiveDoNotExecuteReorg -eq 'false') -Message 'SC3: FailIfReorg e DoNotExecuteReorg efetivos deveriam ser false.'
+
+    # SC4: reorg sem confirmacao em processo sem terminal -> exit 90 antes do MSBuild. O stdout traz o aviso
+    # do motor antes do JSON, por isso so o log e lido.
+    $sc4Root = Join-Path $testRoot 'sc4'
+    $sc4Log = Join-Path $sc4Root 'result.json'
+    $sc4 = Invoke-StartMolde -Arguments ((New-StartMoldeFixture -Root $sc4Root) + @('-LogPath', $sc4Log, '-AllowReorg'))
+    $sc4Json = [System.IO.File]::ReadAllText($sc4Log) | ConvertFrom-Json -Depth 16
+    Assert-True -Condition ($sc4.ExitCode -eq 90 -and $sc4Json.exitCode -eq 90 -and $sc4Json.requestedContext.ConfirmReorgMode -eq 'interactive' -and (@($sc4Json.blockingReasons) -join ' ') -match 'NonInteractive') -Message ("SC4: esperado exit 90 por falta de terminal; recebeu {0}, motivos '{1}'." -f $sc4.ExitCode, (@($sc4Json.blockingReasons) -join ' / '))
+    Assert-True -Condition (-not (Test-Path -LiteralPath (Join-Path $sc4Root 'msbuild-rodou.txt'))) -Message 'SC4: o MSBuild nao poderia ter rodado.'
+
+    # SC5: gate de publicacao com destino desatualizado, nao mapeado e pulado.
+    $sc5Root = Join-Path $testRoot 'sc5'
+    $sc5Web = Join-Path $sc5Root 'Kb\TestEnvironment\web'
+    [System.IO.Directory]::CreateDirectory((Join-Path $sc5Web 'bin')) | Out-Null
+    $sc5Dll = Join-Path $sc5Web 'bin\minhaapp.dll'
+    [System.IO.File]::WriteAllText($sc5Dll, 'x')
+    [System.IO.File]::SetLastWriteTime($sc5Dll, (Get-Date).AddDays(-1))
+    foreach ($sc5Case in @(
+            @{ Name = 'SC5 stale'; Web = $sc5Web; Flags = @('-PostImportDeployValidation'); Exit = 49; Freshness = 'stale'; Reason = 'deploy-bin-desatualizado' }
+            @{ Name = 'SC5 strict'; Web = $sc5Web; Flags = @('-StrictDeployBinCheck'); Exit = 49; Freshness = 'stale'; Reason = 'deploy-bin-desatualizado' }
+            @{ Name = 'SC5 unknown'; Web = ''; Flags = @('-PostImportDeployValidation'); Exit = 49; Freshness = 'unknown'; Reason = 'deploy-bin-cheque-inconclusivo' }
+            @{ Name = 'SC5 skip'; Web = $sc5Web; Flags = @('-PostImportDeployValidation', '-SkipDeployBinCheck'); Exit = 0; Freshness = 'skipped'; Reason = '' })) {
+        $sc5Log = Join-Path $sc5Root (($sc5Case.Name -replace ' ', '-') + '.json')
+        $sc5 = Invoke-StartMolde -Arguments ((New-StartMoldeFixture -Root $sc5Root -WebDirectory $sc5Case.Web -HostingKind 'dotnet-framework-iis') + @('-LogPath', $sc5Log) + $sc5Case.Flags)
+        $sc5Json = Assert-StartMoldeResult -Name $sc5Case.Name -Run $sc5 -LogPath $sc5Log -ExitCode $sc5Case.Exit
+        $sc5Gate = $sc5Case.Exit -eq 49
+        Assert-True -Condition ($sc5Json.deployBinFreshness -eq $sc5Case.Freshness -and $sc5Json.deployBinCheck.gateEnabled -eq $sc5Gate -and $sc5Json.deployBinCheck.shouldRun -eq $sc5Gate) -Message ("{0}: freshness '{1}', gateEnabled {2}, shouldRun {3}." -f $sc5Case.Name, $sc5Json.deployBinFreshness, $sc5Json.deployBinCheck.gateEnabled, $sc5Json.deployBinCheck.shouldRun)
+        if ($sc5Gate) {
+            Assert-True -Condition ((@($sc5Json.blockingReasons) -join ' ') -match $sc5Case.Reason) -Message ("{0}: motivo esperado {1}; recebeu '{2}'." -f $sc5Case.Name, $sc5Case.Reason, (@($sc5Json.blockingReasons) -join ' / '))
+        }
+        else {
+            Assert-True -Condition ($sc5Json.deployBinCheck.mode -eq 'skipped' -and $sc5Json.deployBinCheck.skipReason -eq 'SkipDeployBinCheck informado.') -Message ("{0}: mode '{1}', skipReason '{2}'." -f $sc5Case.Name, $sc5Json.deployBinCheck.mode, $sc5Json.deployBinCheck.skipReason)
+        }
+    }
 }
 finally {
     foreach ($msBuildFilePath in $artifactDirectories) {
