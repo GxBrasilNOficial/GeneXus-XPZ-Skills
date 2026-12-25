@@ -302,6 +302,7 @@ Se qualquer `BLOCK:` ocorrer, encerrar a pergunta de negócio e oferecer `xpz-kb
 - NUNCA tratar declaração de estado em `AGENTS.md` local (ex: `materializado_e_indice_validado`) como autorização para pular a verificação estrutural do gate quando `Test-*KbIndexGate.ps1` estiver ausente ou quando a skill detectar ausência objetiva de scripts. O `AGENTS.md` pode estar desatualizado; a inspeção objetiva da pasta paralela prevalece sobre declaração de estado
 - NUNCA assumir que toda capacidade nova do motor compartilhado já está exposta no wrapper local da KB
 - NUNCA tratar ausência de wrapper local compatível como defeito da base metodológica
+- NUNCA concluir quem grava em uma tabela só pelo índice: as relações de `For each` não distinguem leitura de gravação, `For each` sem nome não gera essas relações, e não há relação para `New`. Complementar com busca direcionada nos XMLs oficiais e declarar a cobertura alcançada
 - NUNCA escolher executor de validação do KB Intelligence apenas pelo número da fase; o formato do caso continua definindo o executor
 - Se o índice local não existir, relatar isso explicitamente, bloquear a pergunta de negócio e oferecer atualização via `xpz-kb-parallel-setup`
 - Se a pergunta estiver fora do recorte coberto pelo índice e o gate já tiver sido liberado, declarar isso antes de prosseguir para XML oficial

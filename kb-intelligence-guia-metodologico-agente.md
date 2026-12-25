@@ -292,7 +292,7 @@ Este exemplo registra a terminologia correta para descrever as duas formas de in
 
 **Quando usar cada termo na resposta:**
 
-- ao descrever ações do usuário (salvar formulario, cancelar registro, editar campo): usar "via edicao web"
+- ao descrever ações do usuário na tela da própria `Transaction` (salvar formulario, cancelar registro, editar campo): usar "via edicao web"
 - ao descrever chamadas feitas por procedures ou automacoes por variável BC: usar "via BC"
 - ao descrever procedure que grava com `New`, ou altera e exclui em `For each`: usar "gravação direta na tabela", que não passa pelas `Rules` nem pelos `Events` da `Transaction`
 - não misturar esses contextos na mesma afirmacao sem declarar explicitamente a qual contexto cada parte se refere
