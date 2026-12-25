@@ -183,6 +183,11 @@ def _strict_xml(path: Path) -> ElementTree.Element:
     return root
 
 
+def _object_guid(node: ElementTree.Element) -> str | None:
+    """GUID of a model object; composition and Transaction lookup must read it alike."""
+    return _xml_guid(next((value for key, value in node.attrib.items() if key.casefold() == "guid"), ""))
+
+
 def _front_model_sources(delta_root: Path) -> dict[str, list[tuple[Path, Path, str | None]]]:
     """Validate the front's model XML: per type, (file, path inside the type folder, GUID)."""
     catalog_types = automatic._catalog_types()
@@ -235,7 +240,7 @@ def _front_model_sources(delta_root: Path) -> dict[str, list[tuple[Path, Path, s
                 node = automatic._parse_xml_without_doctype(source.read_bytes())
             except (ElementTree.ParseError, xml.sax.SAXException, ValueError, OSError) as exc:
                 raise OperationalError(f"delta model XML is invalid: {source}: {exc}") from exc
-            guid = _xml_guid(next((value for key, value in node.attrib.items() if key.casefold() == "guid"), ""))
+            guid = _object_guid(node)
             if guid and guid in seen_delta_guids:
                 raise OperationalError(f"delta model repeats object GUID {guid}: {folder}")
             if guid:
@@ -276,7 +281,7 @@ def _compose_model_overlay(corpus_root: Path, delta_root: Path) -> _ModelOverlay
                                            f"{current[logical.casefold()][1]} and {source}")
                 current[logical.casefold()] = (logical, source)
                 origins[logical] = "corpus"
-                guid = _xml_guid(next((value for key, value in node.attrib.items() if key.casefold() == "guid"), ""))
+                guid = _object_guid(node)
                 if guid:
                     existing_by_guid.setdefault(guid, []).append(logical)
         incoming = [((Path(folder) / relative_in_folder).as_posix(), source, guid)
@@ -318,10 +323,10 @@ def _overlay_transaction(overlay: _ModelOverlay, input_transaction: Path,
         if path.resolve() == input_transaction:
             return logical
     unresolved = "Transaction cannot be resolved uniquely in corpus/delta overlay"
-    input_guid = _xml_guid(_strict_xml(input_transaction).attrib.get("guid", ""))
+    input_guid = _object_guid(_strict_xml(input_transaction))
     if input_guid:
         matches = [logical for logical, path in entries
-                   if _xml_guid(_strict_xml(path).attrib.get("guid", "")) == input_guid]
+                   if _object_guid(_strict_xml(path)) == input_guid]
         if len(matches) > 1:
             raise OperationalError(unresolved)
         if matches:

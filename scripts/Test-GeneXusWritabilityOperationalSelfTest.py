@@ -777,6 +777,12 @@ def _test_transaction_proof_order_with_front_model() -> None:
                 f"a generated decision must be accepted when the front holds a model file: {error} {result}")
 
 
+def _upper_guid_attribute(path: Path) -> None:
+    node = ET.fromstring(path.read_bytes())
+    node.set("GUID", node.attrib.pop("guid"))
+    _write_xml(path, node)
+
+
 def _test_input_transaction_resolution() -> None:
     def transaction(path: Path, name: str, guid: str | None) -> Path:
         node = ET.fromstring(template)
@@ -809,6 +815,8 @@ def _test_input_transaction_resolution() -> None:
         renamed = transaction(delta / "Transaction" / "Renamed.xml", "Customer", TRANSACTION_GUID)
         _assert(resolve(original)[1] == renamed, "the input object must be followed by GUID, not by path")
         _assert(resolve(new_at_old)[1] == new_at_old, "a front file is itself")
+        _upper_guid_attribute(renamed)
+        _assert(resolve(original)[1] == renamed, "the lookup reads the GUID as the composition does")
 
         # Replacement by path with another GUID.
         renamed.unlink()
@@ -818,6 +826,8 @@ def _test_input_transaction_resolution() -> None:
         new_at_old.unlink()
         outside = transaction(root / "outside" / "Elsewhere.xml", "Customer", TRANSACTION_GUID)
         _assert(resolve(outside)[1] == original, "an external copy is found by GUID")
+        _upper_guid_attribute(outside)
+        _assert(resolve(outside)[1] == original, "the input GUID is read in any letter case")
         transaction(corpus / "Transaction" / "NoGuid.xml", "NoGuid", None)
         without_guid = transaction(root / "outside" / "Anonymous.xml", "Anonymous", None)
         for entry, label in ((without_guid, "an external file without GUID"),
