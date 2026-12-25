@@ -80,7 +80,7 @@ Do **not** generate from this list without **confirmado-import**, **confirmado-b
 
 Runtime note (2026-11-03, delegated, web editing): `on AfterComplete` fired and `GetOldValue()` returned the previous value in one measured UPDATE. The generated `.cs` places the call after `CommitDataStores` **without** re-checking `AnyError`, so the code does not prove a post-commit guard, and the measurement does not authorise generation. `on AfterComplete` stays `padrao-gx-nao-verificado`. Review rule, limits and open questions: `02-regras-operacionais-e-runtime.md`, section **Regra de revisão: Old e GetOldValue em on AfterComplete**, and `999-ideias-pendentes.md`, entry **Old e GetOldValue em on AfterComplete — medição web 2026-11-03**.
 
-### Catalog 2 — `Events` in `Transaction` (web scope unless noted)
+### Catalog 2 — `Events` in `Transaction` (via BC, only `Start` and `After Trn` run)
 
 | Construct / action | Status | Specifier / motor evidence | Notes |
 |--------------------|--------|---------------------------|--------|
@@ -149,7 +149,7 @@ Cross-reference: this map answers **where** a rule assignment lives in generated
 - [ ] For `Transaction`, every nominal name selected by `DescriptionAttribute` exists among the direct attributes of the same `Level` and also in `<Attributes>`; absent, empty/whitespace and `(None)` (case-insensitive, after trimming) mean no selection and do not require an attribute match
 - [ ] For `Transaction`, no required `Attribute` was serialized as `Domain` or other object type under `<Objects>`
 - [ ] For `Transaction`, the primary edit block was declared before editing, any block transition was justified explicitly, and intended scope via web editing vs BC was stated when relevant
-- [ ] When a rule is relied on as protection, the write paths it does not reach (page, BC, direct write by `Procedure`) were checked and reported to the user (see `02`, "Revisao por blocos em `Transaction`")
+- [ ] When a rule or event is relied on as protection, the write paths it does not reach (page, BC, direct write by `Procedure`) were checked and reported to the user (see `02`, "Revisao por blocos em `Transaction`")
 - [ ] When the delta involves `Rules` or `Events` with attribute assignments, 9-TXW completed for each affected Transaction with usable Python 3.x on `PATH` (the `WindowsApps` stub does not count). `PREREQUISITO AUSENTE` means the gate did not complete and packaging remains blocked. Every generated assignment maps to its exact occurrence with `effectiveWritable=true`; when a decision was required, its `decisionState=applied` and current proof/dependency receipt were verified. KbIntelligence parity may corroborate automatic rows but does not replace the operational façade; `GATE_OK` and `transaction-writable-attributes` are not authorization. No `writable=false`, unresolved `writable=null`, partial/invalid coverage, or technical cause was overridden before packaging
 - [ ] If the phase introduced a new FK sustained by `SubTypeGroup`, the corresponding `Table` was reviewed and the `Transaction + SubTypeGroup + Table` minimum review set was honored
 - [ ] When `Find-CsAttributeAssignments.ps1` drove a `Rules` reordering fix, the resolved `.cs` path source (`Resolve-GeneXusGeneratedCsPath.ps1` or local wrapper), report path, attribute, `tripletPattern.cascadeOrder`, surgical edit anchor and post-build `.cs` recheck were recorded; no conclusion was extended from web editing to BC without separate evidence
