@@ -40,6 +40,7 @@ This file consolidates type-specific RESPONSIBILITIES and QUALITY CHECKLIST entr
 ## Quality Checklist
 
 - [ ] For `WebPanel`, the primary edit block was declared before editing and any block transition was justified explicitly
+- [ ] When the object writes data owned by a `Transaction`, the rules that do not run on the chosen write path (BC or direct write) were checked and reported to the user (see `02`, "Revisao por blocos em `Transaction`")
 - [ ] When the primary edit block was `events`, `02` descarte mechanisms (a)/(b) were considered before editing source; when nested Tab + SDT data attributes apply, `04` observed pattern and `02` Tab/re-bind subsection were consulted
 - [ ] When editing or counting `WebPanel` buttons, the two forms (`<action>` vs `<ucw>` Button) were distinguished from `<actions>` pattern actions and from `.Visible`/`.Icon` property references; button count was not inferred from raw name occurrences
 - [ ] When adding a button, `scripts/Add-GeneXusButton.ps1` was used (or the equivalent surgical flow); insertion into a populated Responsive table was not forced past the `RESPONSIVE_UNSAFE` gate

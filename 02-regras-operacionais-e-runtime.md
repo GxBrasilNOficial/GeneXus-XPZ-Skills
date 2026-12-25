@@ -1099,6 +1099,7 @@ Vocabulario canonico dos parâmetros dos wrappers e motores compartilhados XPZ. 
 - `Regra operacional`: abrir bloco adjacente apenas por dependencia funcional explicita; transicao sem motivo declarado reintroduz leitura difusa da `Transaction`.
 - `Regra operacional`: em `Transaction`, as transicoes mais comuns e justificadas são `Transaction structure -> Attributes and attribute properties`, `Rules -> Execution context`, `Rules -> Attributes and attribute properties`, `Events -> Execution context` e `Transaction structure -> Rules`.
 - `Regra operacional`: quando a duvida for de comportamento, declarar explicitamente se a conclusao vale via edicao web, via BC, ou se a evidencia atual ainda não separa os dois contextos.
+- `Regra operacional`: rule de `Transaction` só atua em quem grava pela própria `Transaction`: página ou BC. Sem qualificador, vale nos dois; com `[web]` ou `[bc]`, só no indicado. Gravação direta por `Procedure` (`New`, ou alteração e exclusão em `For each`) não passa por nenhuma. Antes de contar com uma rule como proteção, ou de escolher como gravar, verificar por qual caminho a gravação passa e dizer ao usuário o que fica de fora. A **nexa** (1.3.2) só avisa isso para `New`: diz que o BC preserva todas as rules, sem ressalvar as `[web]`, e indica `For each` quando a `Transaction` não tem BC habilitado, sem dizer que as rules não rodam.
 - `Regra operacional`: parar a expansao quando a hipotese já estiver sustentada; não reabrir a `Transaction` inteira por reflexo.
 
 ## Fechamento técnico e Git
