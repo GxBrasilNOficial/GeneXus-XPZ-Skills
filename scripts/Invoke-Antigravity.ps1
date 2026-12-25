@@ -11,6 +11,8 @@
     O perfil e higiene operacional, nao sandbox de seguranca: credenciais do keyring continuam
     globais. CONFIDENCIALIDADE permanece responsabilidade do dispatcher/gate; este adapter nao
     recebe nem classifica sensibilidade do payload.
+
+    O adapter antepoe a todo prompt um aviso fixo de que ferramentas sao negadas na sessao.
 .PARAMETER Message
     Prompt a enviar ao Antigravity CLI. Exclusivo com -MessagePath.
 .PARAMETER MessagePath
@@ -61,6 +63,10 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 
 $ExpectedCliVersion = '1.1.19'
 $MaxArgvPromptChars = 30000
+# O modo headless nega ferramentas e encerra com SUCCESS e response vazio. Sem este aviso,
+# manuscrito que cita fontes leva o modelo a tentar le-las e o parecer se perde.
+$NoToolsNotice = 'Não invoque ferramentas de leitura nem de comando: elas são negadas nesta sessão. Se algo depender delas, declare que não pôde verificar.'
+$deniedActions = @()
 $executionReason = $null
 $executionError = $null
 $responseText = $null
@@ -166,9 +172,14 @@ try {
         }
         $Message = Get-Content -LiteralPath $MessagePath -Raw -Encoding utf8
     }
+    if ([string]::IsNullOrWhiteSpace($Message)) {
+        throw (New-PublicReviewException -Reason 'invalidOutput' -Detail 'prompt vazio')
+    }
     if ($Message.Length -gt $MaxArgvPromptChars) {
         throw (New-PublicReviewException -Reason 'inputTooLarge' -Detail "prompt com $($Message.Length) caracteres excede a margem de $MaxArgvPromptChars; o perfil omite sem truncar")
     }
+    # Depois do guard: o teto vale para o prompt do chamador; o aviso cabe na folga ate ~32 KB.
+    $Message = "$NoToolsNotice $Message"
     if ($PSBoundParameters.ContainsKey('Cd')) {
         throw (New-PublicReviewException -Reason 'unsafeWorkspace' -Detail '-Cd e recusado; public-review cria scratch cwd proprio')
     }
@@ -342,6 +353,13 @@ exit $LASTEXITCODE
         }
         throw (New-PublicReviewException -Reason 'invalidOutput' -Detail 'CLI nao retornou o envelope JSON exigido')
     }
+    $deniedProp = $jsonResp.PSObject.Properties['denied_actions']
+    if ($null -ne $deniedProp -and $null -ne $deniedProp.Value) {
+        $deniedActions = @(foreach ($denied in @($deniedProp.Value)) {
+            $actionProp = if ($null -ne $denied) { $denied.PSObject.Properties['action'] } else { $null }
+            if ($null -ne $actionProp -and -not [string]::IsNullOrWhiteSpace([string]$actionProp.Value)) { [string]$actionProp.Value } else { 'unknown' }
+        })
+    }
     $respStatus = [string]$jsonResp.status
     $responseText = [string]$jsonResp.response
     if ($respStatus -ne 'SUCCESS') {
@@ -365,6 +383,10 @@ exit $LASTEXITCODE
         throw (New-PublicReviewException -Reason 'processFailure' -Detail $detail)
     }
     if ([string]::IsNullOrWhiteSpace($responseText)) {
+        if ($deniedActions.Count -gt 0) {
+            # Detail fixo: nome de acao aqui poderia casar o padrao de cota do dispatcher.
+            throw (New-PublicReviewException -Reason 'toolPermissionDenied' -Detail 'a CLI negou ferramenta e encerrou sem resposta; ver DeniedActions no recibo')
+        }
         throw (New-PublicReviewException -Reason 'invalidOutput' -Detail 'envelope SUCCESS sem response utilizavel')
     }
     $responseText = $responseText.Trim()
@@ -412,7 +434,7 @@ exit $LASTEXITCODE
         KeyringIsolation = 'not-isolated-global-keyring'; CleanupStatus = $cleanupStatus
         CleanupIssues = @($cleanupIssues); AliveDescendantsAfterCleanup = @($aliveDescendantsAfterCleanup)
         ScratchRemoved = $scratchRemoved; ResponseAccepted = ($null -eq $executionError -and $cleanupStatus -ne 'failed')
-        Reason = $executionReason; StartedAtUtc = $startedAt.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        DeniedActions = @($deniedActions); Reason = $executionReason; StartedAtUtc = $startedAt.ToString('yyyy-MM-ddTHH:mm:ssZ')
         EndedAtUtc = $endedAt.ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
     try { Write-PublicReviewReceipt -Receipt $receipt } catch {

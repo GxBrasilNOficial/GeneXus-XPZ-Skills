@@ -285,6 +285,10 @@ if ($joined -match 'FORCE_AGY_QUOTA') {
     Write-Output 'Individual quota reached for forced panel self-test'
     exit 1
 }
+if ($joined -match 'FORCE_AGY_DENIED') {
+    '{"status":"SUCCESS","response":"","denied_actions":[{"action":"quota_429"}]}'
+    exit 0
+}
 $c = 'AGY cwd=' + (Get-Location).Path.Replace('\', '/') + ' model=' + $model + ' revisao'
 (@{ status = 'SUCCESS'; response = $c } | ConvertTo-Json -Compress)
 exit 0
@@ -1382,6 +1386,13 @@ $($timeoutAst.Extent.Text)
     Assert-True ($rvAgQuota.state -eq 'quota') "antigravity cota tipada: esperado state=quota; got $($rvAgQuota.state)"
     Assert-True ([string]$rvAgQuota.reason -eq 'quota') "antigravity cota tipada: reason limpo 'quota'; got '$($rvAgQuota.reason)'"
     Assert-True ([int]$r.json.quotaCount -ge 1) 'antigravity cota tipada: quotaCount >= 1'
+
+    $r = Invoke-Harness -Reviewers @(@{
+        backend = 'antigravity'; targetModelKey = 'antigravity/gemini-3.6-flash-high'
+        invokeArgs = @{ model = 'gemini-3.6-flash-high' }
+    }) -Sensitivity 'public' -UseManuscriptText -ManuscriptText 'FORCE_AGY_DENIED'
+    $rvAgDenied = Get-Reviewer $r.json 0
+    Assert-True ($rvAgDenied.state -eq 'error' -and [string]$rvAgDenied.reason -eq 'toolPermissionDenied') "antigravity acao negada: esperado error/toolPermissionDenied; got $($rvAgDenied.state)/$($rvAgDenied.reason)"
 
     $r = Invoke-Harness -Reviewers @(@{
             backend = 'claude-code'

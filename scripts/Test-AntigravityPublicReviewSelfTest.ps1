@@ -56,9 +56,12 @@ if ($args -contains '--help') { 'Usage: agy -p prompt --mode plan --output-forma
 if ($args -contains '--version') { 'agy 1.1.19'; exit 0 }
 $promptIndex = [array]::IndexOf($args, '-p')
 $prompt = if ($promptIndex -ge 0) { [string]$args[$promptIndex + 1] } else { '' }
+$rawPrompt = $prompt
+$prompt = $prompt -replace '^.*? verificar\. ', ''
 $safe = [regex]::Replace($prompt, '[^A-Za-z0-9_-]', '-')
 $log = [ordered]@{
     prompt = $prompt
+    rawPrompt = $rawPrompt
     cwd = (Get-Location).Path
     args = @($args)
     env = [ordered]@{
@@ -88,6 +91,9 @@ switch ($prompt) {
         @{ status='ERROR'; response=''; error=@{ message='HTTP 429: rate limit exceeded' } } | ConvertTo-Json -Compress -Depth 5
         exit 0
     }
+    'DENIED_EMPTY' { '{"status":"SUCCESS","response":"","denied_actions":[{"action":"quota_429","display_name":"X"},{"display_name":"Y"},null]}'; exit 0 }
+    'DENIED_TEXT' { '{"status":"SUCCESS","response":"Vou ler os arquivos.","denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}'; exit 0 }
+    'EMPTY' { '{"status":"SUCCESS","response":""}'; exit 0 }
     'BADJSON' { 'not-json'; exit 0 }
     'STATUSERROR' { @{ status='ERROR'; response=''; error='backend failed' } | ConvertTo-Json -Compress; exit 0 }
     'TIMEOUT' { Start-Sleep -Seconds 3; @{ status='SUCCESS'; response='late' } | ConvertTo-Json -Compress; exit 0 }
@@ -131,6 +137,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     $okLog = Get-Content -LiteralPath (Join-Path $tempRoot 'invoke-SUCCESS.json') -Raw -Encoding utf8 | ConvertFrom-Json
     $argv = @($okLog.args)
     Assert-True (($argv -join ' ') -match '--mode plan' -and ($argv -join ' ') -match '--model gemini-3.6-flash-high') 'propaga somente mode plan e modelo explicito'
+    Assert-True ([string]$okLog.rawPrompt -match 'invoque ferramentas.* verificar\. SUCCESS$') 'prompt chega a CLI precedido do aviso de sessao sem ferramentas'
+    Assert-True (@($ok.receipt.DeniedActions).Count -eq 0) 'envelope sem denied_actions grava lista vazia'
     Assert-True (-not (($argv -join ' ') -match '--project|--add-dir|accept-edits|dangerously-skip-permissions|approval-mode|--agent')) 'nao repassa opcoes proibidas'
     Assert-True ([string]$okLog.cwd -ne (Get-Location).Path) 'processo filho usa scratch, nao a raiz do repositorio'
     $childEnvValues = @($okLog.env.PSObject.Properties | ForEach-Object { [string]$_.Value })
@@ -154,6 +162,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     # Entradas e falhas tipadas.
     $large = Invoke-CapturedPublicReview -Prompt ('x' * 30001) -ReceiptPath (Join-Path $tempRoot 'large.json') -FakeExe $fakeCmd
     Assert-True ($large.error -match 'reason=inputTooLarge') 'prompt acima de 30000 e omitido sem truncar'
+    $blank = Invoke-CapturedPublicReview -Prompt ' ' -ReceiptPath (Join-Path $tempRoot 'blank.json') -FakeExe $fakeCmd
+    Assert-True ($blank.error -match 'prompt vazio' -and $null -eq $blank.output) 'prompt vazio e recusado antes de receber o aviso'
+    $limit = Invoke-CapturedPublicReview -Prompt ('x' * 30000) -ReceiptPath (Join-Path $tempRoot 'limit.json') -FakeExe (Join-Path $tempRoot 'missing.exe')
+    Assert-True ($limit.error -match 'reason=cliMissing') 'aviso nao reduz o limite de 30000 do prompt'
     $missing = Invoke-CapturedPublicReview -Prompt 'X' -ReceiptPath (Join-Path $tempRoot 'missing.json') -FakeExe (Join-Path $tempRoot 'missing.exe')
     Assert-True ($missing.error -match 'reason=cliMissing') 'CLI ausente usa reason cliMissing'
     $auth0 = Invoke-CapturedPublicReview -Prompt 'AUTH0' -ReceiptPath (Join-Path $tempRoot 'auth0.json') -FakeExe $fakeCmd
@@ -171,6 +183,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     Assert-True ($retries.error -match 'reason=processFailure' -and $retries.error -notmatch 'reason=quota') 'retries exhausted NAO vira quota'
     $errObj = Invoke-CapturedPublicReview -Prompt 'ERR_OBJ_QUOTA' -ReceiptPath (Join-Path $tempRoot 'err-obj.json') -FakeExe $fakeCmd
     Assert-True ($errObj.error -match 'reason=quota') '.error objeto com rate limit vira quota'
+    $deniedEmpty = Invoke-CapturedPublicReview -Prompt 'DENIED_EMPTY' -ReceiptPath (Join-Path $tempRoot 'denied-empty.json') -FakeExe $fakeCmd
+    Assert-True ($deniedEmpty.error -match 'reason=toolPermissionDenied' -and $deniedEmpty.receipt.Reason -eq 'toolPermissionDenied') 'resposta vazia com acao negada usa toolPermissionDenied'
+    Assert-True ($deniedEmpty.error -notmatch $DispatcherQuotaProbePattern) 'nome da acao negada nao vaza para a mensagem nem vira falsa cota'
+    Assert-True ((@($deniedEmpty.receipt.DeniedActions) -join ',') -eq 'quota_429,unknown,unknown') 'recibo guarda acoes negadas e tolera item malformado'
+    $deniedText = Invoke-CapturedPublicReview -Prompt 'DENIED_TEXT' -ReceiptPath (Join-Path $tempRoot 'denied-text.json') -FakeExe $fakeCmd
+    Assert-True ($deniedText.output -eq 'Vou ler os arquivos.' -and (@($deniedText.receipt.DeniedActions) -join ',') -eq 'read_file') 'resposta com texto e acao negada segue aceita e registrada'
+    $empty = Invoke-CapturedPublicReview -Prompt 'EMPTY' -ReceiptPath (Join-Path $tempRoot 'empty.json') -FakeExe $fakeCmd
+    Assert-True ($empty.error -match 'reason=invalidOutput') 'resposta vazia sem acao negada continua invalidOutput'
     $bad = Invoke-CapturedPublicReview -Prompt 'BADJSON' -ReceiptPath (Join-Path $tempRoot 'bad.json') -FakeExe $fakeCmd
     Assert-True ($bad.error -match 'reason=invalidOutput') 'JSON invalido usa invalidOutput'
     $statusError = Invoke-CapturedPublicReview -Prompt 'STATUSERROR' -ReceiptPath (Join-Path $tempRoot 'status.json') -FakeExe $fakeCmd

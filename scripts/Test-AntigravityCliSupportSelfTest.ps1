@@ -127,7 +127,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy-reader.ps1" %*
     Set-Content -LiteralPath $promptFile -Value 'Teste de prompt via MessagePath' -Encoding utf8
 
     $output = & $invokeScript -AntigravityExe $fakeCmd -MessagePath $promptFile -Model 'gemini-3.6-flash-high' -Mode plan
-    Assert-True ($output -eq 'FAKE_AGY_RESPONSE: Teste de prompt via MessagePath') "Invoke-Antigravity.ps1 via fake-exe parseou JSON e retornou resposta (.response)"
+    Assert-True ($output -like 'FAKE_AGY_RESPONSE: *Teste de prompt via MessagePath') "Invoke-Antigravity.ps1 via fake-exe parseou JSON e retornou resposta (.response)"
 
     # 6. Prova Comportamental: Injeção de fake-exe que retorna TEXTO PURO (não-JSON) para validar rejeição fail-closed como invalidOutput
     $fakeRawPs1 = Join-Path $tempDir 'fake-agy-raw.ps1'
