@@ -41,7 +41,7 @@ Saida humana em texto em vez do JSON padrao.
 Raiz local da base compartilhada `GeneXus-XPZ-Skills` (motor em `scripts/`).
 
 .EXAMPLE
-& (Join-Path $kbRoot 'scripts\Invoke-FabricaBrasilPrePush.ps1') -AsText
+& (Join-Path $kbRoot 'scripts\Invoke-ExemploPrePush.ps1') -AsText
 #>
 
 param(

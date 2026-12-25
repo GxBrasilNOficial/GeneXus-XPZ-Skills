@@ -63,7 +63,7 @@
   No-op: JSON ja e a saida padrao.
 
 .EXAMPLE
-  Invoke-XpzKbParallelPrePushPhase1.ps1 -RepoRoot C:\Dev\Prod\Gx_FabricaBrasil
+  Invoke-XpzKbParallelPrePushPhase1.ps1 -RepoRoot C:\KBs\Gx_Exemplo
 #>
 [CmdletBinding()]
 param(
