@@ -288,12 +288,13 @@ Este exemplo registra a terminologia correta para descrever as duas formas de in
 
 **Via edicao web:** fluxo pelo formulario da transacao na IDE ou no runtime web. As `Rules` e `Events` com tag `[web]` ou sem tag se aplicam. O usuário salva, cancela ou edita o registro pela interface da própria transacao.
 
-**Via BC (Business Component):** a `Transaction` e instanciada como Business Component por uma procedure ou outro objeto GeneXus. As chamadas `.Load(...)`, `.Save()`, `.Delete()`, `.Check()`, `.Insert()` e `.Update()` são feitas programaticamente. As `Rules` com tag `[bc]` ou sem tag se aplicam, exceto as de interface e as que não se aplicam a BC, como `Parm`; dos `Events`, só rodam `Start` e `After Trn`, com tag `[bc]` ou sem tag. Um WebPanel que grava a `Transaction` por variável BC está neste caso.
+**Via BC (Business Component):** a `Transaction` e instanciada como Business Component por uma procedure ou outro objeto GeneXus. As chamadas `.Load(...)`, `.Save()`, `.Delete()`, `.Check()`, `.Insert()` e `.Update()` são feitas programaticamente. As `Rules` com tag `[bc]` ou sem tag se aplicam, exceto as de interface e as que não se aplicam a BC, como `Parm`; dos `Events`, só rodam `Start` e `After Trn`, com tag `[bc]` ou sem tag e sem as chamadas a objetos com tela. Um WebPanel que grava a `Transaction` por variável BC está neste caso.
 
 **Quando usar cada termo na resposta:**
 
 - ao descrever ações do usuário (salvar formulario, cancelar registro, editar campo): usar "via edicao web"
-- ao descrever chamadas feitas por procedures ou automacoes: usar "via BC"
+- ao descrever chamadas feitas por procedures ou automacoes por variável BC: usar "via BC"
+- ao descrever procedure que grava com `New`, ou altera e exclui em `For each`: usar "gravação direta na tabela", que não passa pelas `Rules` nem pelos `Events` da `Transaction`
 - não misturar os dois contextos na mesma afirmacao sem declarar explicitamente a qual contexto cada parte se refere
 
 ---
