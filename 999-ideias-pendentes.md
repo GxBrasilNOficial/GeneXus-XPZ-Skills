@@ -29,7 +29,7 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 **O que se sabe do extrator.**
 
 - `navigates_explicit_table` e `navigates_qualified_table_prefix` não distinguem leitura de gravação.
-- `For each` sem nome de tabela não gera essas relações, e não há relação para `New`.
+- `For each` sem nome não tem a tabela identificada, e pode gerar relação falsa se houver tabela com nome igual ao de uma cláusula (como `Order`). Não há relação para `New`.
 - Na gravação via BC há lacunas menores: `InsertOrUpdate()`, `Insert()`/`Update()` em coleção, método chamado em item de coleção e objetos fora de `Procedure`, `WebPanel` e `DataProvider`.
 
 **Medição (uma KB de produção, só leitura, 2026-12-24).**

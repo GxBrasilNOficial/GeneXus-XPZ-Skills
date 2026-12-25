@@ -73,6 +73,7 @@ Escopo de extracao de relacoes atual:
 - tipo de item de SDT: `SDT` para `SDT` a partir de `ATTCUSTOMTYPE` em `<Item>`, quando o valor tiver prefixo `sdt:` e o SDT existir no inventario local
 - tabela navegada explicitamente: `Procedure` e `WebPanel` para `Table` a partir de `for each <Nome>` em `Source` efetivo, quando a tabela existir no inventario local
 - prefixo de tabela em navegacao qualificada: `Procedure` e `WebPanel` para `Table` a partir de `for each <Nome>.<Membro>` em `Source` efetivo, quando `<Nome>` existir como tabela no inventario local
+- essas duas relações de `For each` indicam navegação, não gravação, e não há relação para `New`
 - carga de Business Component: `Procedure`, `WebPanel` e `DataProvider` para `Transaction` a partir de `&Variavel.Load(...)` em `Source` efetivo, quando a variável tiver `ATTCUSTOMTYPE` `bc:<Transaction>` resolvido no inventario local
 - persistencia de Business Component: `Procedure`, `WebPanel` e `DataProvider` para `Transaction` a partir de `&Variavel.Save()` em `Source` efetivo, quando a variável tiver `ATTCUSTOMTYPE` `bc:<Transaction>` resolvido no inventario local
 - exclusao de Business Component: `Procedure`, `WebPanel` e `DataProvider` para `Transaction` a partir de `&Variavel.Delete()` em `Source` efetivo, quando a variável tiver `ATTCUSTOMTYPE` `bc:<Transaction>` resolvido no inventario local
