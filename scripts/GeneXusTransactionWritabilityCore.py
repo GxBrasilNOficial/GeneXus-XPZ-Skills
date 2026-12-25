@@ -749,6 +749,18 @@ class _WritabilityModel:
     transactions: list[dict[str, object]]
     subtype_map: dict[str, str]
     errors: list[str]
+    _subtype_index: tuple[set[str], dict[str, list[_AttributeObject]]] | None = field(
+        default=None, repr=False, compare=False)
+
+    def subtype_index(self) -> tuple[set[str], dict[str, list[_AttributeObject]]]:
+        """Table key GUIDs and attributes by name, indexed on first use."""
+        if self._subtype_index is None:
+            by_name: dict[str, list[_AttributeObject]] = {}
+            for item in self.attributes:
+                by_name.setdefault(item.name.casefold(), []).append(item)
+            key_ids = {key_ref.guid for table in self.tables for key_ref in table.key_refs if key_ref.guid}
+            self._subtype_index = (key_ids, by_name)
+        return self._subtype_index
 
 
 @dataclass
@@ -1324,14 +1336,14 @@ def _subtype_result(model: _WritabilityModel, ref: _AttributeRefV2) -> tuple[str
     visited = {ref.name.casefold()}
     chain = [ref.name]
     current = supertype
-    key_ids = {key_ref.guid for table in model.tables for key_ref in table.key_refs if key_ref.guid}
+    key_ids, attributes_by_name = model.subtype_index()
     for _ in range(64):
         folded = current.casefold()
         if folded in visited:
             return ("unclassified-evidence-incomplete", "subtype-cycle", chain + [current])
         visited.add(folded)
         chain.append(current)
-        matches = [item for item in model.attributes if item.name.casefold() == folded]
+        matches = attributes_by_name.get(folded, [])
         if len(matches) != 1:
             return ("unclassified-evidence-incomplete", "subtype-supertype-unresolved", chain)
         parent = matches[0]
