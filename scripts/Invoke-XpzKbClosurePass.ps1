@@ -34,7 +34,8 @@
   saem no parecer.
 
   Registros de fechamento, e arquivo novo que o Git aponte como renome de um deles,
-  aparecem só pelo nome; o conteúdo deles nunca é lido.
+  aparecem só pelo nome, também dentro de ZIP; o conteúdo deles nunca é mostrado. No ZIP que
+  o script não consiga abrir inteiro, o trecho diz ao agente que entradas não extrair.
 
   Cada trecho traz três códigos (início, meio e fim), pedidos pelo Record. Eles detectam
   saída cortada; não provam leitura. O script garante que nenhuma mudança foi esquecida
@@ -453,16 +454,80 @@ function Get-ContentKey {
   return 'b' + [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($Bytes))
 }
 
+function Get-RecordIndex {
+  # Como reconhecer um registro de fechamento dentro de ZIP: padrão, caminhos, nomes e conteúdo
+  # (só a marca dele, para comparar) dos registros da base e do HEAD.
+  param([object]$Delta, [string]$Base, [string]$Head, [string]$RecordPattern)
+  $index = @{ pattern = $RecordPattern; paths = @{}; leaves = @{}; keys = @{} }
+  foreach ($path in @($Delta.records)) { $index.paths[$path] = $true }
+  foreach ($sha in @($Base, $Head)) {
+    foreach ($line in (Invoke-GitText -Arguments @('ls-tree', '-r', '-z', $sha)).Split([char]0)) {
+      $tab = $line.IndexOf("`t")
+      if ($tab -lt 0) { continue }
+      $path = $line.Substring($tab + 1)
+      $byPattern = [regex]::IsMatch($path, $RecordPattern)
+      if (-not $byPattern -and @($Delta.records) -cnotcontains $path) { continue }
+      $index.paths[$path] = $true
+      # Nome comum, como o de um registro só apontado pelo responsável, não basta sem a pasta.
+      if ($byPattern) { $index.leaves[$path.Split('/')[-1]] = $true }
+      $f = $line.Substring(0, $tab).Split(' ')
+      if ($f[1] -eq 'blob') { $index.keys[(Get-ContentKey (Invoke-GitBytes -Arguments @('cat-file', 'blob', $f[2])))] = $true }
+    }
+  }
+  return $index
+}
+
+function Test-RecordEntryName {
+  # O ZIP pode ter sido feito de qualquer pasta: vale cada final do caminho, e o nome sozinho.
+  param([string]$ZipPath, [string]$EntryName, [hashtable]$RecordIndex)
+  $parts = @($EntryName.Replace('\', '/').Split('/') | Where-Object { $_ -and $_ -ne '.' })
+  if ($parts.Count -eq 0) { return $false }
+  if ($RecordIndex.leaves.ContainsKey($parts[-1]) -or $parts[-1] -match '^Revisao-Fechamento-.+-Perguntas-e-Respostas\.md$') { return $true }
+  $folder = if ($ZipPath.Contains('/')) { $ZipPath.Substring(0, $ZipPath.LastIndexOf('/') + 1) } else { '' }
+  for ($i = 0; $i -lt $parts.Count; $i++) {
+    $tail = $parts[$i..($parts.Count - 1)] -join '/'
+    foreach ($candidate in @($tail, "$folder$tail")) {
+      if ($RecordIndex.paths.ContainsKey($candidate) -or [regex]::IsMatch($candidate, $RecordIndex.pattern)) { return $true }
+    }
+  }
+  return $false
+}
+
+function Get-ZipRecordEntries {
+  # Entradas do ZIP que são registro de fechamento, pelo nome ou pelo conteúdo.
+  param([byte[]]$Bytes, [string]$ZipPath, [hashtable]$RecordIndex)
+  $names = [System.Collections.Generic.List[string]]::new()
+  try {
+    $total = 0
+    $zip = [System.IO.Compression.ZipArchive]::new([System.IO.MemoryStream]::new($Bytes))
+    foreach ($entry in $zip.Entries) {
+      if ($entry.FullName.EndsWith('/')) { continue }
+      if (Test-RecordEntryName $ZipPath $entry.FullName $RecordIndex) { $names.Add($entry.FullName); continue }
+      $total += $entry.Length
+      if ($total -gt 200MB) { continue }
+      try {
+        $buffer = [System.IO.MemoryStream]::new()
+        $stream = $entry.Open()
+        try { $stream.CopyTo($buffer) } finally { $stream.Dispose() }
+        if ($RecordIndex.keys.ContainsKey((Get-ContentKey $buffer.ToArray()))) { $names.Add($entry.FullName) }
+      } catch { continue } # entrada ilegível (com senha, por exemplo): só o nome foi conferido
+    }
+  } catch { return $names.ToArray() }
+  return $names.ToArray()
+}
+
 function ConvertTo-ZipMaterial {
-  # ZIP novo: entrada igual a arquivo do delta só é citada; texto diferente vem inteiro.
+  # ZIP novo: entrada igual a arquivo do delta só é citada; texto diferente vem inteiro;
+  # registro de fechamento sai só pelo nome.
   # $null se houver entrada que o script não saiba ler (a extração fica com o agente).
-  param([byte[]]$Bytes, [hashtable]$KnownContent)
+  param([byte[]]$Bytes, [hashtable]$KnownContent, [string[]]$RecordEntries)
   $display = [System.Collections.Generic.List[string]]::new()
-  $equal = 0; $shown = 0; $total = 0
+  $equal = 0; $shown = 0; $hidden = 0; $total = 0
   try {
     $zip = [System.IO.Compression.ZipArchive]::new([System.IO.MemoryStream]::new($Bytes))
     foreach ($entry in $zip.Entries) {
       if ($entry.FullName.EndsWith('/')) { continue }
+      if ($RecordEntries -ccontains $entry.FullName) { $hidden++; $display.Add("[$($entry.FullName): registro de fechamento, só pelo nome; não abrir antes do confronto]"); continue }
       $total += $entry.Length
       if ($total -gt 200MB) { return $null }
       $buffer = [System.IO.MemoryStream]::new()
@@ -477,9 +542,10 @@ function ConvertTo-ZipMaterial {
       foreach ($l in (ConvertTo-WholeMaterial '+' $value).lines) { $display.Add($l) }
     }
   } catch { return $null }
-  if ($equal + $shown -eq 0) { return $null }
-  $display.Insert(0, "[ZIP aberto pelo script: $equal arquivo(s) igual(is) a arquivo do delta, comparado(s) pelo conteúdo; $shown mostrado(s) por inteiro]")
-  return [pscustomobject]@{ lines = $display.ToArray(); summary = "ZIP com $equal arquivo(s) igual(is) a arquivo do delta e $shown mostrado(s) por inteiro" }
+  if ($equal + $shown + $hidden -eq 0) { return $null }
+  $hiddenNote = if ($hidden) { "; $hidden registro(s) de fechamento só pelo nome" } else { '' }
+  $display.Insert(0, "[ZIP aberto pelo script: $equal arquivo(s) igual(is) a arquivo do delta, comparado(s) pelo conteúdo; $shown mostrado(s) por inteiro$hiddenNote]")
+  return [pscustomobject]@{ lines = $display.ToArray(); summary = "ZIP com $equal arquivo(s) igual(is) a arquivo do delta e $shown mostrado(s) por inteiro$hiddenNote" }
 }
 
 function Get-XmlKids {
@@ -666,7 +732,7 @@ function Get-DeliveryRank {
 
 function New-FileChanges {
   # Mudanças de um arquivo do delta: { unit, material (lines, hash), binary, comparedWith }.
-  param([object]$File, [object]$Pair, [hashtable]$KnownContent = @{})
+  param([object]$File, [object]$Pair, [hashtable]$KnownContent = @{}, [hashtable]$RecordIndex)
   if ($File.oldMode -eq '160000' -or $File.newMode -eq '160000') {
     $note = "[submódulo: $($File.oldBlob) -> $($File.newBlob)]"
     return [pscustomobject]@{ unit = 'arquivo'; lines = @($note); hash = (Get-Sha256 $note); binary = $false }
@@ -686,9 +752,17 @@ function New-FileChanges {
     $isText = $null -ne $newText
     return [pscustomobject]@{ unit = $(if ($isText) { 'arquivo novo' } else { 'binário' }); lines = @($note); hash = $(if ($isText) { Get-Sha256 "+`n$newText" } else { "$($File.oldBlob)|$($File.newBlob)" }); binary = $false; comparedWith = "mesmo conteúdo de $($Pair.path)" }
   }
+  $binaryHash = "$($File.oldBlob)|$($File.newBlob)"
+  $recordEntries = @()
+  if ($null -ne $RecordIndex -and $File.path.EndsWith('.zip', [System.StringComparison]::OrdinalIgnoreCase)) {
+    $recordEntries = @(foreach ($bytes in @($newBytes, $oldBytes)) { if ($bytes.Length) { Get-ZipRecordEntries $bytes $File.path $RecordIndex } }) | Sort-Object -Unique -CaseSensitive
+    $recordEntries = @($recordEntries)
+    # Estudo feito quando o registro ainda aparecia não é aproveitado.
+    if ($recordEntries.Count) { $binaryHash += "|registros:$($recordEntries -join '|')" }
+  }
   if ($File.status -eq 'A' -and $null -eq $newText -and $File.path.EndsWith('.zip', [System.StringComparison]::OrdinalIgnoreCase)) {
-    $z = ConvertTo-ZipMaterial $newBytes $KnownContent
-    if ($null -ne $z) { return [pscustomobject]@{ unit = 'binário'; lines = $z.lines; hash = "$($File.oldBlob)|$($File.newBlob)"; binary = $false; comparedWith = $z.summary } }
+    $z = ConvertTo-ZipMaterial $newBytes $KnownContent $recordEntries
+    if ($null -ne $z) { return [pscustomobject]@{ unit = 'binário'; lines = $z.lines; hash = $binaryHash; binary = $false; comparedWith = $z.summary } }
   }
   if ($File.status -eq 'A' -and $null -ne $newText -and $null -ne $Pair) {
     $pairText = ConvertFrom-Blob (Invoke-GitBytes -Arguments @('cat-file', 'blob', $Pair.blob))
@@ -696,7 +770,7 @@ function New-FileChanges {
     if ($null -ne $w) { return [pscustomobject]@{ unit = 'arquivo novo'; lines = $w.lines; hash = (Get-Sha256 "+`n$newText"); binary = $false; comparedWith = "diferença em relação a $($Pair.path)"; pairBlob = $Pair.blob } }
   }
   if ($null -eq $oldText -or $null -eq $newText) {
-    return [pscustomobject]@{ unit = 'binário'; lines = @(); hash = "$($File.oldBlob)|$($File.newBlob)"; binary = $true; oldBytes = $oldBytes; newBytes = $newBytes }
+    return [pscustomobject]@{ unit = 'binário'; lines = @(); hash = $binaryHash; binary = $true; oldBytes = $oldBytes; newBytes = $newBytes; recordEntries = $recordEntries }
   }
   if ($File.status -eq 'A') { $w = ConvertTo-WholeMaterial '+' $newText; return [pscustomobject]@{ unit = 'arquivo novo'; lines = $w.lines; hash = $w.hash; binary = $false } }
   if ($File.status -eq 'D') { $w = ConvertTo-WholeMaterial '-' $oldText; return [pscustomobject]@{ unit = 'arquivo removido'; lines = $w.lines; hash = $w.hash; binary = $false } }
@@ -837,6 +911,7 @@ function Get-MaterialPieces {
         '[binário: extrair o texto uma vez e gravar com Record -Kind extraction; depois o Next entrega o texto]'
         '[extrair não é ler: nome, número de páginas, hash ou nova extração não contam como estudo]'
         @($Change.blobFiles | ForEach-Object { "arquivo a extrair: $(Join-Path (Get-PassDir $Nb.passId) $_)" })
+        @($Change['recordEntries'] | Where-Object { $_ } | ForEach-Object { "[não extrair nem abrir: $_ é registro de fechamento; no texto, citar só o nome]" })
         '[sem ferramenta que o abra: Record -Kind impossible com o motivo]'))
   }
   return , (Split-Pieces ([System.IO.File]::ReadAllLines((Join-Path (Get-PassDir $Nb.passId) "material/$($Change.id).txt"))))
@@ -1136,6 +1211,7 @@ function Invoke-OpenCommand {
   $chars = 0; $pieceTotal = 0
   $pairs = Get-DocumentPairs $delta $p1.baseSha $p1.headSha $p1.closureReview.recordPattern
   $knownContent = @{}
+  $recordIndex = if (@($delta.files | Where-Object { $_.path -like '*.zip' }).Count) { Get-RecordIndex $delta $p1.baseSha $p1.headSha $p1.closureReview.recordPattern }
   if (@($delta.files | Where-Object { $_.status -eq 'A' -and $_.path -like '*.zip' }).Count) {
     foreach ($f in $delta.files) {
       if ($f.status -eq 'D' -or $f.newMode -eq '160000' -or $f.path -like '*.zip') { continue }
@@ -1144,7 +1220,7 @@ function Invoke-OpenCommand {
     }
   }
   foreach ($file in @($delta.files | Sort-Object { Get-DeliveryRank $_.path }, path)) {
-    foreach ($c in @(New-FileChanges $file $pairs[$file.path] $knownContent)) {
+    foreach ($c in @(New-FileChanges $file $pairs[$file.path] $knownContent $recordIndex)) {
       $changeId = 'M{0:d3}' -f ($changes.Count + 1)
       $blobFiles = @(); $isWorkbook = $false
       if ($c.binary) {
@@ -1161,6 +1237,7 @@ function Invoke-OpenCommand {
       $changes.Add([ordered]@{
           id = $changeId; path = $file.path; gitStatus = $file.status; unit = $c.unit; hash = $c.hash
           binary = $c.binary; extracted = $false; blobFiles = $blobFiles; workbook = $isWorkbook
+          recordEntries = $(if ($c.PSObject.Properties['recordEntries']) { @($c.recordEntries) } else { @() })
           comparedWith = $(if ($c.PSObject.Properties['comparedWith']) { $c.comparedWith } else { $null })
           strikeMarked = $false; pairBlob = $(if ($c.PSObject.Properties['pairBlob']) { $c.pairBlob } else { $null })
           status = 'pending'; imported = $false; reason = $null; notes = @(); study = $null

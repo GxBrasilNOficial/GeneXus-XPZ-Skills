@@ -26,7 +26,8 @@
    10. Record devolve o trecho seguinte, igual ao do Next; nota vai por -Text; código estudado
        sem consulta fora do caderno é avisado e sai no parecer.
    11. Conteúdo repetido - cópia, versão nova e ZIP trazem o par e só a diferença; código e
-       XML vêm inteiros; registro de fechamento nunca serve de par; par em ciclo é recusado.
+       XML vêm inteiros; registro de fechamento nunca serve de par; par em ciclo é recusado;
+       dentro de ZIP, registro sai só pelo nome.
    12. Planilha - lida pelo próprio caderno, inteira ou só com as células mudadas, com riscado
        marcado; texto trazido de fora e par que não é planilha são recusados.
    13. Comparação de binário que não reduz o texto é recusada; com -Text, é aceita.
@@ -141,6 +142,17 @@ function Write-Workbook {
         @('xl/worksheets/sheet1.xml', "<worksheet xmlns=`"$main`"><sheetData>$data</sheetData></worksheet>"))) {
       $writer = [System.IO.StreamWriter]::new($zip.CreateEntry($part[0]).Open())
       try { $writer.Write($part[1]) } finally { $writer.Dispose() }
+    }
+  } finally { $zip.Dispose() }
+}
+function Write-Zip {
+  param([string]$Path, [System.Collections.IDictionary]$Entries)
+  Remove-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+  $zip = [System.IO.Compression.ZipFile]::Open($Path, 'Create')
+  try {
+    foreach ($name in $Entries.Keys) {
+      $writer = [System.IO.StreamWriter]::new($zip.CreateEntry($name).Open())
+      try { $writer.Write($Entries[$name]) } finally { $writer.Dispose() }
     }
   } finally { $zip.Dispose() }
 }
@@ -652,6 +664,60 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
   [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'par mudou')
   $o9 = Invoke-Pass $r6 'Open' @('-Phase1JsonPath', (Write-Phase1 $r6 'base-ref'), '-Replace', '-ImportFrom', $o8.json.passId)
   Assert-True ($o9.exit -eq 0 -and $o9.json.importedToConfirm -eq 0) "estudo comparado com arquivo que mudou não deveria ser aproveitado: $($o9.stdout)"
+
+  # ---------- Registro de fechamento dentro de ZIP ----------
+  $r7 = New-XpzPrePushSelfTestRepo -Slug 'closure7'; $repos.Add($r7)
+  Set-XpzPrePushSelfTestFile $r7 '.gitignore' "Temp/`n"
+  $record7 = 'Revisoes/Revisao-Fechamento-1.1-Perguntas-e-Respostas.md'
+  Set-XpzPrePushSelfTestFile $r7 $record7 "CONCLUSAO-SECRETA antiga`n"
+  Set-XpzPrePushSelfTestFile $r7 'Atas/reuniao.md' "CONCLUSAO-SECRETA da ata`n"
+  Write-Zip (Join-Path $r7 'mudado.zip') ([ordered]@{ 'x.txt' = 'um' })
+  [void](New-XpzPrePushSelfTestCommit -Root $r7 -Message 'base')
+  & git -C $r7 branch base-ref
+  Write-Zip (Join-Path $r7 'misto.zip') ([ordered]@{
+      'leia.txt' = 'VISIVEL'; $record7 = 'CONCLUSAO-SECRETA a'; "kb/$($record7.Replace('1.1', '1.2'))" = 'CONCLUSAO-SECRETA b'
+      'Revisao-Fechamento-1.3-Perguntas-e-Respostas.md' = 'CONCLUSAO-SECRETA c'; 'outro-nome.md' = "CONCLUSAO-SECRETA antiga`r`n" })
+  Write-Zip (Join-Path $r7 'so-registro.zip') ([ordered]@{ $record7 = 'CONCLUSAO-SECRETA' })
+  Write-Zip (Join-Path $r7 'ata.zip') ([ordered]@{ 'Atas/reuniao.md' = 'CONCLUSAO-SECRETA nova'; 'outra/reuniao.md' = 'HOMONIMO' })
+  Write-Zip (Join-Path $r7 'com-binario.zip') ([ordered]@{ $record7 = 'CONCLUSAO-SECRETA'; 'dado.bin' = "a`0b" })
+  Write-Zip (Join-Path $r7 'mudado.zip') ([ordered]@{ 'x.txt' = 'dois'; $record7 = 'CONCLUSAO-SECRETA' })
+  [void](New-XpzPrePushSelfTestCommit -Root $r7 -Message 'delta')
+  $p7 = Write-Phase1 $r7 'base-ref'
+  $open7 = { param([string[]]$Extra) Invoke-Pass $r7 'Open' (@('-Phase1JsonPath', $p7) + $Extra) }
+  $shown7 = {
+    param($Pass)
+    $dir7 = Join-Path $r7 "Temp/xpz-pre-push/fechamento/$($Pass.json.passId)"
+    $map = @{}
+    foreach ($c in ([System.IO.File]::ReadAllText((Join-Path $dir7 'caderno.json')) | ConvertFrom-Json).changes) { $map[$c.path] = if ($c.binary) { "SEM-TEXTO $(@($c.recordEntries) -join ';')" } else { [System.IO.File]::ReadAllText((Join-Path $dir7 "material/$($c.id).txt")) } }
+    return $map
+  }
+  $first7 = & $open7 @()
+  Assert-True ($first7.exit -eq 0) "abertura com ZIP que traz registro falhou: $($first7.stdout)"
+  $zips = & $shown7 $first7
+  $mixed = $zips['misto.zip']
+  Assert-True ($mixed -match 'VISIVEL' -and $mixed -notmatch 'CONCLUSAO-SECRETA' -and [regex]::Matches($mixed, 'registro de fechamento, só pelo nome').Count -eq 4 -and $mixed -match '4 registro\(s\)') "registro dentro de ZIP deveria sair só pelo nome: $mixed"
+  Assert-True ($zips['so-registro.zip'] -match 'só pelo nome' -and $zips['so-registro.zip'] -notmatch 'CONCLUSAO-SECRETA') "ZIP só com registro deveria trazer só o nome: $($zips['so-registro.zip'])"
+  foreach ($name in 'com-binario.zip', 'mudado.zip') { Assert-True ($zips[$name] -eq "SEM-TEXTO $record7") "$name deveria guardar a entrada a não extrair: $($zips[$name])" }
+  Assert-True ($zips['ata.zip'] -match 'CONCLUSAO-SECRETA nova') 'sem o aviso do responsável, a ata não seria reconhecida como registro.'
+  # O agente recebe o aviso no próprio trecho; ao apontar a ata, o estudo do ZIP dela não volta.
+  $warned = 0
+  $study7 = New-Study $r7
+  $current = (Invoke-Pass $r7 'Next').stdout
+  for ($guard = 0; $guard -lt 12 -and $current -match 'mudança M\d+ de'; $guard++) {
+    $p = Read-Piece $current
+    if ($current -match 'Record -Kind extraction') {
+      Assert-True ($current -match "não extrair nem abrir: $([regex]::Escape($record7))") "$($p.path) deveria dizer que entrada não extrair: $current"
+      $warned++
+      $extra = if ($p.path -eq 'mudado.zip') { @('-OldInputPath', (Write-Input $r7 'o.txt' 'um')) } else { @() }
+      $done = Invoke-Pass $r7 'Record' (@('-Kind', 'extraction', '-Id', $p.id, '-InputPath', (Write-Input $r7 'n.txt' 'dois')) + $extra)
+      Assert-True ($done.exit -eq 0) "extração de $($p.path) falhou: $($done.stdout)"
+    } else { [void](Complete-Piece $r7 $p $study7) }
+    $current = (Invoke-Pass $r7 'Next').stdout
+  }
+  Assert-True ($warned -eq 2 -and $current -match 'todas as mudanças têm estudo') "percurso dos ZIPs deveria chegar ao fim com dois avisos; obtido $warned`: $current"
+  $second7 = & $open7 @('-Replace', '-ImportFrom', $first7.json.passId, '-RecordName', 'Atas/reuniao.md')
+  $zips = & $shown7 $second7
+  Assert-True ($zips['ata.zip'] -match 'HOMONIMO' -and $zips['ata.zip'] -notmatch 'CONCLUSAO-SECRETA' -and $second7.json.importedToConfirm -eq 4) "registro apontado pelo responsável deveria sair só pelo nome dentro do ZIP, sem aproveitar o estudo dele: $($second7.stdout) $($zips['ata.zip'])"
 
   'XPZ_KB_CLOSURE_PASS_SELFTEST_OK'
 }
