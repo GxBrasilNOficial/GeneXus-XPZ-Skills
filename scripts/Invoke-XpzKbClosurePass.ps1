@@ -606,6 +606,7 @@ function Format-WorkbookCells {
     if ($head -lt 0) { continue }
     $header = $s.rows[$head]
     # Título repetido leva o número da coluna: sem isso, valor que muda de coluna não aparece.
+    # Limite aceito: título que seja, ao pé da letra, «coluna N», com a coluna N sem título.
     $titles = @{}; $repeated = @($header.Values | ForEach-Object { & $short $_ } | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
     foreach ($column in $header.Keys) { $title = & $short $header[$column]; $titles[$column] = if ($repeated -contains $title) { "$title (coluna $column)" } else { $title } }
     $data = @(for ($i = $head + 1; $i -lt $s.rows.Count; $i++) { $s.rows[$i] })
@@ -1180,6 +1181,8 @@ function Invoke-OpenCommand {
       # Estudo feito sobre uma diferença só vale se o outro arquivo dela também for o mesmo.
       $isDiff = 'diferença em relação a '
       if ("$($s['comparedWith'])".StartsWith($isDiff) -or "$($c.comparedWith)".StartsWith($isDiff)) {
+        # E se ele não for registro de fechamento: pode ter sido apontado como tal só agora.
+        if ($c.binary -and @($delta.records) -contains $s.comparedWith.Substring($isDiff.Length)) { continue }
         $pairNow = if ($c.binary) { Get-PathBlob $p1 $s.comparedWith.Substring($isDiff.Length) } else { $c.pairBlob }
         if (-not $s['pairBlob'] -or $s['pairBlob'] -ne $pairNow) { continue }
         $c.pairBlob = $pairNow
@@ -1327,6 +1330,9 @@ function Invoke-RecordCommand {
     $change = Get-Change $nb $Id
     if ($nb.verdict.completedAt -and $change.status -ne 'pending') { $nb.verdict.completedAt = $null }
   }
+  # study, notes, extraction e impossible ficam de fora de propósito: tratam do trecho já
+  # entregue, e recusar perderia trabalho pronto. A resposta manda abrir passada nova, que só
+  # aproveita estudo de trecho idêntico e depois de confirmado.
   if ($Kind -in @('confirm-study', 'verdict-part', 'verdict-final', 'confront', 'suspicion') -and (Get-VersionState $nb) -eq 'codeChanged') { Deny "o código mudou desde a abertura da passada; $(Get-ImportHint $nb)" }
   $pending = (Get-Summary $nb).pending
   switch ($Kind) {

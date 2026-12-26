@@ -118,6 +118,9 @@ def without_running_lines(pages):
 
     Cada número da linha precisa ser o mesmo na maioria das páginas ou acompanhar a
     numeração delas. O que fugir disso pode ser conteúdo e fica no texto.
+
+    Limite aceito: não se diz em quais páginas cada um aparece. A lista mudaria sempre que
+    o documento crescesse, e a comparação mostraria diferença onde não há.
     """
     def key(line):
         return re.sub(r"\d+", "#", line)

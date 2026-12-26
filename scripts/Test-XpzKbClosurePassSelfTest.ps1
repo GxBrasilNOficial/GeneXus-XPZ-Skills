@@ -644,6 +644,8 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
     [void](Invoke-Pass $r6 'Record' $pdf6)
     Assert-True ((& $shown $o7 'norma-v2.pdf') -match 'versão anterior com páginas sem texto, talvez escaneadas: 4') 'página sem texto na versão anterior deveria ser avisada.'
   }
+  $o8 = Invoke-Pass $r6 'Open' @('-Phase1JsonPath', $p6, '-Replace', '-ImportFrom', $o7.json.passId, '-RecordName', 'par.bin')
+  Assert-True ($o8.exit -eq 0 -and $o8.json.importedToConfirm -eq 0) "comparação com arquivo apontado agora como registro não deveria ser aproveitada: $($o8.stdout)"
   $o8 = Invoke-Pass $r6 'Open' @('-Phase1JsonPath', $p6, '-Replace', '-ImportFrom', $o7.json.passId)
   Assert-True ($o8.json.importedToConfirm -eq 1 -and @($o8.json.recordsByNameOnly) -ccontains 'Atas/velha.md') "sem mudança, o estudo deveria ser aproveitado: $($o8.stdout)"
   [System.IO.File]::WriteAllBytes((Join-Path $r6 'par.bin'), [byte[]](0, 9))
