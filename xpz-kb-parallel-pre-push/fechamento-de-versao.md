@@ -106,7 +106,9 @@ Exemplo de registro:
 - Relatório da rodada, intervalo e hashes da pré-push
 - Escopo efetivamente revisado e exclusões, com a base e a ponta da versão quando distintas
 - Perguntas, objetos afetados, respostas e encaminhamentos
+- Dúvidas esclarecidas ou descartadas, com o motivo, a sessão em que está a decisão e o que continua sem teste
 - Itens relevantes revisados sem pergunta
+- O que não foi conferido
 - Estado operacional, pendências e decisão sobre a revisão
 - Builds e testes confirmados, com ambiente, resultado e estado coberto, se conhecido, e o que não foi feito
 ```
