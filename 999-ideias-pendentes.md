@@ -4184,3 +4184,12 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
 Em `scripts/GeneXusWritabilityOperational.py`, um acervo sem a pasta `Attribute`, `Table`, `Transaction` ou `SubTypeGroup` gera `inventory-folder-missing:<Tipo>` e o bloco `New` falha quando a chamada é sem frente. Com frente, a mesma ausência não é acusada e o bloco pode passar. O comportamento vem da sobreposição que criava as quatro pastas e foi mantido de propósito quando a cópia do acervo deixou de existir (2026-12-25).
 
 A decidir: se uma KB sem nenhum `SubTypeGroup` pode legitimamente não ter a pasta, o erro sem frente é rigor demais; se a ausência indica acervo incompleto, o silêncio com frente é falha.
+
+## XML de modelo da frente fora da raiz e das pastas de tipo é ignorado sem aviso — 2026-12-25
+
+- **Importância** — média (falso `pass` possível; hoje se evita mantendo os XMLs na raiz da pasta da frente, que é a convenção da `xpz-builder`).
+- **Maturidade** — pesquisa feita (reproduzido em cenário sintético; falta gatilho de caso real e a decisão entre bloquear e ler).
+
+Em `scripts/GeneXusWritabilityOperational.py`, `_front_model_sources` lê só os `*.xml` da raiz da frente e, recursivamente, os das pastas `Attribute`, `Table`, `Transaction` e `SubTypeGroup`. Um XML de modelo em outra subpasta (ensaiado: `Attributes/` e `Objetos/`) não entra no modelo, sem erro. No ensaio, o atributo da frente vira fórmula: na raiz ou em `Attribute/` o 9-PNW responde `fail`; nas outras duas subpastas responde `pass`. As `Procedure` da mesma frente são encontradas em qualquer subpasta, e o `Build-GeneXusImportFileEnvelope.ps1` empacota os caminhos que recebe, de qualquer pasta. O comportamento é anterior à retirada da cópia do acervo (a versão antiga responde igual).
+
+Direção sugerida: com frente, acusar com erro claro todo XML de atributo ou de objeto de modelo encontrado fora da raiz e das quatro pastas, em vez de passar a lê-lo.
