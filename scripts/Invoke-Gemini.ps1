@@ -67,6 +67,12 @@ $MaxArgvPromptChars = 30000
 if ($Message.Length -gt $MaxArgvPromptChars) {
     throw "BLOCK: prompt com $($Message.Length) caracteres excede a margem de $MaxArgvPromptChars para o adapter argument-based Gemini (o prompt vai no argv; teto ~32767 do command line do Windows). Use prompt menor ou um backend stdin-based (Codex/Claude Code/opencode). Migracao do Gemini a stdin: follow-up em 999-ideias-pendentes.md."
 }
+# No argv do Windows cada aspa, e cada barra invertida logo antes dela, ocupa um caractere a mais.
+$MaxEscapedArgvChars = 32000
+$escapedLength = 2 * $Message.Length - ($Message -replace '\\*"', '').Length
+if ($escapedLength -gt $MaxEscapedArgvChars) {
+    throw "BLOCK: prompt ocupa $escapedLength caracteres com escape de aspas, acima de $MaxEscapedArgvChars para o adapter argument-based Gemini (teto ~32767 do command line do Windows). Use prompt com menos aspas ou um backend stdin-based (Codex/Claude Code/opencode)."
+}
 
 $exe = Resolve-GeminiExe -Override $GeminiExe
 $workDir = if ($Cd) { (Resolve-Path -LiteralPath $Cd).Path } else { (Get-Location).Path }

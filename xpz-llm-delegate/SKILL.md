@@ -956,8 +956,11 @@ algumas sessões", uma chamada de adapter argument-based falhava com exit 1 e
 `Program '<cli>.exe' failed to run: StandardOutputEncoding is only supported when standard output
 is redirected`. Pela ferramenta Bash (stdout = pipe) funcionava.
 
-- **Causa não confirmada.** A hipótese é o host do chamador ter stdout **não-redirecionado**
-  (console-handle) e/ou o prompt grande por argv; **não** reproduzido de forma determinística
+- **Uma causa reproduzida (2026-12-25):** linha de comando acima do teto do Windows. A mesma forma de
+  chamada dos runners, com prompt de 30000 caracteres e 3200 aspas, falha com essa mensagem mesmo com
+  a saída redirecionada; os três adapters argument-based agora recusam esse caso antes da chamada.
+- **Causa do relato original não confirmada.** A hipótese é o host do chamador ter stdout **não-redirecionado**
+  (console-handle) e/ou o prompt grande por argv; o relato em si **não** foi reproduzido de forma determinística
   (medições mostraram `[Console]::IsOutputRedirected=True` nas sessões testadas, em que o erro
   **não** ocorre). Tratar como **sintoma observado**, não diagnóstico fechado.
 - **Workaround** para os adapters **argument-based** (`Invoke-Gemini`, `Invoke-Copilot`, `Invoke-Antigravity`): invocá-los
@@ -975,7 +978,9 @@ is redirected`. Pela ferramenta Bash (stdout = pipe) funcionava.
   `(Get-Content)`/`"$(cat ...)"` inline do chamador), mas ele **não** levanta o teto; um **guard de
   tamanho fail-closed** (`$MaxArgvPromptChars = 30000`, **heurístico em chars** — UTF-16 code units,
   margem deliberada conservadora sob o teto físico ~32767 do command line, não um limite em bytes)
-  recusa prompts grandes com `BLOCK` claro antes do estouro de `Argument list too long`. A migração
+  recusa prompts grandes com `BLOCK` claro antes do estouro de `Argument list too long`. Um segundo
+  limite (`$MaxEscapedArgvChars = 32000`) conta também o escape das aspas, que ocupam mais espaço na
+  linha de comando, e no Antigravity inclui o aviso de sessão sem ferramentas. A migração
   real para **stdin** segue como follow-up (bloqueada por falta de assinatura para validar
   empiricamente) — `999-ideias-pendentes.md`.
 - **stdin-based** (opencode, Codex, ClaudeCode — síncronos e jobs): o prompt vai por **stdin/arquivo**,

@@ -223,6 +223,16 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-reader.ps1" %*
             "Adapter argument-based '$name' deveria comparar `$Message.Length com `$MaxArgvPromptChars (cobre -Message e -MessagePath)."
         Assert-True ($agText -match 'excede a margem de \$MaxArgvPromptChars') `
             "Adapter argument-based '$name' deveria lancar BLOCK fail-closed citando a margem acima do limite."
+
+        # Aspas ocupam mais no argv: o mesmo tamanho bruto passa sem aspas e e recusado com muitas.
+        $exeParam = $name -replace '^Invoke-(\w+)\.ps1$', '${1}Exe'
+        $exeArg = @{ $exeParam = (Join-Path $tempRoot 'cli-inexistente.exe') }
+        foreach ($case in @(@{ prompt = ('"' * 2600 + 'x' * 27400); blocked = $true }, @{ prompt = ('x' * 30000); blocked = $false })) {
+            $agError = ''
+            try { $null = & (Join-Path $scriptsDir $name) -Message $case.prompt @exeArg } catch { $agError = $_.Exception.Message }
+            Assert-True ($agError -and ($agError -match 'escape de aspas, acima de 32000') -eq $case.blocked) `
+                "Adapter argument-based '$name' deveria tratar o tamanho com escape de aspas (blocked=$($case.blocked)); erro: $agError"
+        }
     }
 
     # --- (E) Prova comportamental: Invoke-Codex -MessagePath -> $Message -> stdin -> -o -> return ---
