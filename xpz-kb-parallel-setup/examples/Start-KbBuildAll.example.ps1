@@ -81,7 +81,8 @@ true bloqueia o build se houver reorganização pendente, sem executá-la. Padr�
 só é aceito pelo motor com -AllowReorg.
 
 .PARAMETER DoNotExecuteReorg
-true gera o script de reorganização sem executá-lo. Padrão: false.
+Repassado ao motor, mas sem efeito prático: é ignorado com -FailIfReorg true, e -AllowReorg o força
+para false. Não serve para gerar o script de reorganização sem executá-lo. Padrão: false.
 
 .PARAMETER AllowReorg
 Autoriza a reorganização do banco. Depois da confirmação, o motor usa false para -FailIfReorg e
