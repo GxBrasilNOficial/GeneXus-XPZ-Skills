@@ -857,15 +857,15 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "f89f37a22661746a4fdf252c17dc6c9ba8a934319ecb9d47672ed45b998544a8",
+      "unitHash": "1ecf496bf2fa50a547031b676eee3cbdb21cc4487d6ee2779a9da272f15f4212",
       "listedMembers": [
         "antigravity",
         "copilot",
         "gemini"
       ],
       "verdict": "non-gap",
-      "reason": "Contrato vivo: regime de argv vigente da classe argument-based (Gemini, Copilot, Antigravity), com o teto de ~32KB. Reavaliar quando a classe ou o teto mudar.",
-      "triagedAt": "2026-11-16",
+      "reason": "Contrato vivo: regime de argv vigente da classe argument-based (Gemini, Copilot, Antigravity), com o teto de ~32KB e o segundo limite, que conta o escape das aspas. Reavaliar quando a classe ou o teto mudar.",
+      "triagedAt": "2026-12-25",
       "triagedBy": "Claude Code, com autorização do usuário",
       "kind": "live-contract",
       "canonicalMembers": [

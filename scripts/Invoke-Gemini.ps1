@@ -16,8 +16,8 @@
     Caminho de um arquivo de onde ler o prompt (UTF-8). Exclusivo com -Message. Evita
     substituicao de comando ("(Get-Content ...)") na linha de comando do chamador. ATENCAO:
     este adapter e argument-based (o prompt vai no argv via runner), entao -MessagePath NAO
-    levanta o teto ~32KB do command line do Windows; um guard fail-closed (~30000 chars) recusa
-    prompts grandes. So os adapters stdin-based (Codex/Claude Code/opencode) sao imunes ao teto.
+    levanta o teto ~32KB do command line do Windows; um guard fail-closed recusa
+    prompts acima de ~30000 chars, ou de 32000 ja contado o escape das aspas. So os adapters stdin-based (Codex/Claude Code/opencode) sao imunes ao teto.
 .PARAMETER Model
     Modelo aceito pelo Gemini CLI. Default: gemini-3-flash-preview.
 .PARAMETER ApprovalMode

@@ -17,7 +17,7 @@
     Prompt a enviar ao Antigravity CLI. Exclusivo com -MessagePath.
 .PARAMETER MessagePath
     Caminho de um arquivo UTF-8. Exclusivo com -Message. O adapter continua argument-based;
-    acima de 30000 caracteres bloqueia sem truncar.
+    acima de 30000 caracteres, ou de 32000 com o aviso e o escape das aspas, bloqueia sem truncar.
 .PARAMETER Model
     Modelo aceito pelo Antigravity CLI. Default: gemini-3.6-flash-high.
 .PARAMETER Profile
