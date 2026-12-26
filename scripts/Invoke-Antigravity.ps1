@@ -63,6 +63,7 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 
 $ExpectedCliVersion = '1.6.4'
 $MaxArgvPromptChars = 30000
+$MaxEscapedArgvChars = 32000
 # O modo headless nega ferramentas e encerra com SUCCESS e response vazio. Sem este aviso,
 # manuscrito que cita fontes leva o modelo a tentar le-las e o parecer se perde.
 $NoToolsNotice = 'Não invoque ferramentas de leitura nem de comando: elas são negadas nesta sessão. Se algo depender delas, declare que não pôde verificar.'
@@ -82,7 +83,7 @@ $workspaceDiagnostics = [ordered]@{
     insideParallelKb = $false
 }
 $descendantEnumerationFailed = $false
-$observedDescendantIds = [System.Collections.Generic.HashSet[int]]::new()
+$observedDescendants = @{}
 $aliveDescendantsAfterCleanup = @()
 $cleanupIssues = [System.Collections.Generic.List[string]]::new()
 $cliVersion = $null
@@ -124,25 +125,56 @@ function Get-WorkspaceAncestorDiagnostics {
     return [pscustomobject]@{ insideRepository = $repo; insideParallelKb = $kb }
 }
 
-function Get-DescendantProcessIds {
-    param([int] $RootProcessId)
-    $all = @(Get-CimInstance Win32_Process -ErrorAction Stop | Select-Object ProcessId, ParentProcessId)
-    $knownParents = [System.Collections.Generic.HashSet[int]]::new()
-    [void]$knownParents.Add($RootProcessId)
-    $found = [System.Collections.Generic.HashSet[int]]::new()
+function Get-DescendantProcessMap {
+    # Devolve PID -> hora de criacao. Raiz com hora conhecida so vale se o PID ainda for o mesmo
+    # processo (ou ja tiver terminado): PID reaproveitado pelo SO nao pode puxar processo alheio.
+    param([System.Collections.IDictionary] $Roots)
+    $all = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $null -ne $_.CreationDate })
+    $live = @{}
+    foreach ($p in $all) { $live[[int]$p.ProcessId] = [datetime]$p.CreationDate }
+    $known = @{}
+    foreach ($rootId in @($Roots.Keys)) {
+        $rootCreated = $Roots[$rootId]
+        if ($null -eq $rootCreated) { $rootCreated = if ($live.ContainsKey([int]$rootId)) { $live[[int]$rootId] } else { [datetime]::MinValue } }
+        elseif ($live.ContainsKey([int]$rootId) -and $live[[int]$rootId] -ne $rootCreated) { continue }
+        $known[[int]$rootId] = $rootCreated
+    }
+    $found = @{}
     $changed = $true
     while ($changed) {
         $changed = $false
         foreach ($p in $all) {
             $pidValue = [int]$p.ProcessId
-            if ($knownParents.Contains([int]$p.ParentProcessId) -and -not $knownParents.Contains($pidValue)) {
-                [void]$knownParents.Add($pidValue)
-                [void]$found.Add($pidValue)
+            $parentId = [int]$p.ParentProcessId
+            if ($known.ContainsKey($parentId) -and -not $known.ContainsKey($pidValue) -and -not $Roots.Contains($pidValue) -and
+                $live[$pidValue] -ge $known[$parentId]) {
+                $known[$pidValue] = $live[$pidValue]
+                $found[$pidValue] = $live[$pidValue]
                 $changed = $true
             }
         }
     }
-    return @($found)
+    return $found
+}
+
+function Get-ObservedProcess {
+    # Devolve o processo somente se o PID ainda pertence ao que foi observado.
+    param([int] $Id, [datetime] $CreatedAt)
+    $candidate = Get-Process -Id $Id -ErrorAction SilentlyContinue
+    if ($null -eq $candidate) { return $null }
+    try { $sameProcess = [math]::Abs(($candidate.StartTime - $CreatedAt).TotalMilliseconds) -lt 50 } catch { $sameProcess = $false }
+    if ($sameProcess) { return $candidate }
+    return $null
+}
+
+function Get-DeniedActionNames {
+    param($Envelope)
+    $deniedProp = $Envelope.PSObject.Properties['denied_actions']
+    if ($null -eq $deniedProp -or $null -eq $deniedProp.Value) { return }
+    foreach ($denied in @($deniedProp.Value)) {
+        $actionProp = if ($null -ne $denied) { $denied.PSObject.Properties['action'] } else { $null }
+        if ($null -ne $actionProp -and -not [string]::IsNullOrWhiteSpace([string]$actionProp.Value)) { [string]$actionProp.Value } else { 'unknown' }
+    }
 }
 
 function Write-PublicReviewReceipt {
@@ -180,6 +212,11 @@ try {
     }
     # Depois do guard: o teto vale para o prompt do chamador; o aviso cabe na folga ate ~32 KB.
     $Message = "$NoToolsNotice $Message"
+    # No argv do Windows cada aspa, e cada barra invertida logo antes dela, ocupa um caractere a mais.
+    $escapedLength = 2 * $Message.Length - ($Message -replace '\\*"', '').Length
+    if ($escapedLength -gt $MaxEscapedArgvChars) {
+        throw (New-PublicReviewException -Reason 'inputTooLarge' -Detail "prompt ocupa $escapedLength caracteres com aviso e escape de aspas, acima de $MaxEscapedArgvChars; o perfil omite sem truncar")
+    }
     if ($PSBoundParameters.ContainsKey('Cd')) {
         throw (New-PublicReviewException -Reason 'unsafeWorkspace' -Detail '-Cd e recusado; public-review cria scratch cwd proprio')
     }
@@ -279,7 +316,8 @@ exit $LASTEXITCODE
     $timedOut = $false
     while (-not $proc.HasExited) {
         try {
-            foreach ($id in @(Get-DescendantProcessIds -RootProcessId $proc.Id)) { [void]$observedDescendantIds.Add([int]$id) }
+            $seen = Get-DescendantProcessMap -Roots @{ $proc.Id = $null }
+            foreach ($id in @($seen.Keys)) { $observedDescendants[$id] = $seen[$id] }
         } catch {
             $descendantEnumerationFailed = $true
         }
@@ -288,7 +326,7 @@ exit $LASTEXITCODE
             # Matar descendentes (agy) primeiro e deixar o runner flushar 1>/2> nos
             # arquivos temporarios; so entao Kill do runner se ainda vivo.
             try {
-                foreach ($id in @(Get-DescendantProcessIds -RootProcessId $proc.Id)) {
+                foreach ($id in @((Get-DescendantProcessMap -Roots @{ $proc.Id = $null }).Keys)) {
                     try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { }
                 }
             } catch { }
@@ -321,6 +359,7 @@ exit $LASTEXITCODE
         if (-not [string]::IsNullOrWhiteSpace($stdoutText)) {
             try {
                 $errJson = $stdoutText | ConvertFrom-Json
+                $deniedActions = @(Get-DeniedActionNames -Envelope $errJson)
                 if ($errJson.PSObject.Properties['error']) {
                     $errorField = Normalize-AntigravityErrorField -ErrorField $errJson.error
                 }
@@ -353,13 +392,7 @@ exit $LASTEXITCODE
         }
         throw (New-PublicReviewException -Reason 'invalidOutput' -Detail 'CLI nao retornou o envelope JSON exigido')
     }
-    $deniedProp = $jsonResp.PSObject.Properties['denied_actions']
-    if ($null -ne $deniedProp -and $null -ne $deniedProp.Value) {
-        $deniedActions = @(foreach ($denied in @($deniedProp.Value)) {
-            $actionProp = if ($null -ne $denied) { $denied.PSObject.Properties['action'] } else { $null }
-            if ($null -ne $actionProp -and -not [string]::IsNullOrWhiteSpace([string]$actionProp.Value)) { [string]$actionProp.Value } else { 'unknown' }
-        })
-    }
+    $deniedActions = @(Get-DeniedActionNames -Envelope $jsonResp)
     $respStatus = [string]$jsonResp.status
     $responseText = [string]$jsonResp.response
     if ($respStatus -ne 'SUCCESS') {
@@ -403,22 +436,18 @@ exit $LASTEXITCODE
     # Filho criado entre a ultima sondagem e a saida do pai fica orfao e escapa da arvore do runner:
     # procurar tambem a partir dos descendentes ja observados.
     try {
-        foreach ($id in @($observedDescendantIds)) {
-            foreach ($orphanId in @(Get-DescendantProcessIds -RootProcessId $id)) {
-                $orphan = Get-Process -Id $orphanId -ErrorAction SilentlyContinue
-                if ($null -ne $orphan -and $orphan.StartTime -ge $startedAt.ToLocalTime()) { [void]$observedDescendantIds.Add([int]$orphanId) }
-            }
-        }
+        $orphans = Get-DescendantProcessMap -Roots $observedDescendants
+        foreach ($id in @($orphans.Keys)) { $observedDescendants[$id] = $orphans[$id] }
     } catch { $descendantEnumerationFailed = $true }
 
-    foreach ($id in @($observedDescendantIds)) {
-        $child = Get-Process -Id $id -ErrorAction SilentlyContinue
+    foreach ($id in @($observedDescendants.Keys)) {
+        $child = Get-ObservedProcess -Id $id -CreatedAt $observedDescendants[$id]
         if ($null -ne $child) {
-            try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { $cleanupIssues.Add("descendant-kill-${id}:$($_.Exception.Message)") }
+            try { Stop-Process -InputObject $child -Force -ErrorAction Stop } catch { $cleanupIssues.Add("descendant-kill-${id}:$($_.Exception.Message)") }
         }
     }
     Start-Sleep -Milliseconds 100
-    $aliveDescendantsAfterCleanup = @($observedDescendantIds | Where-Object { $null -ne (Get-Process -Id $_ -ErrorAction SilentlyContinue) })
+    $aliveDescendantsAfterCleanup = @($observedDescendants.Keys | Where-Object { $null -ne (Get-ObservedProcess -Id $_ -CreatedAt $observedDescendants[$_]) })
     if ($descendantEnumerationFailed) { $cleanupIssues.Add('descendant-enumeration-failed') }
     if ($aliveDescendantsAfterCleanup.Count -gt 0) { $cleanupIssues.Add('descendants-still-alive') }
     if ($SimulateCleanupFailure -eq 'degraded') { $cleanupIssues.Add('simulated-cleanup-degraded') }

@@ -92,6 +92,7 @@ switch ($prompt) {
         exit 0
     }
     'DENIED_EMPTY' { '{"status":"SUCCESS","response":"","denied_actions":[{"action":"quota_429","display_name":"X"},{"display_name":"Y"},null]}'; exit 0 }
+    'DENIED_EXIT7' { '{"status":"ERROR","response":"","error":"falhou","denied_actions":[{"action":"read_file"}]}'; exit 7 }
     'DENIED_TEXT' { '{"status":"SUCCESS","response":"Vou ler os arquivos.","denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}'; exit 0 }
     'EMPTY' { '{"status":"SUCCESS","response":""}'; exit 0 }
     'BADJSON' { 'not-json'; exit 0 }
@@ -166,6 +167,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     Assert-True ($blank.error -match 'prompt vazio' -and $null -eq $blank.output) 'prompt vazio e recusado antes de receber o aviso'
     $limit = Invoke-CapturedPublicReview -Prompt ('x' * 30000) -ReceiptPath (Join-Path $tempRoot 'limit.json') -FakeExe (Join-Path $tempRoot 'missing.exe')
     Assert-True ($limit.error -match 'reason=cliMissing') 'aviso nao reduz o limite de 30000 do prompt'
+    $quoted = Invoke-CapturedPublicReview -Prompt ('"' * 2600 + 'x' * 27400) -ReceiptPath (Join-Path $tempRoot 'quoted.json') -FakeExe (Join-Path $tempRoot 'missing.exe')
+    Assert-True ($quoted.error -match 'reason=inputTooLarge') 'aspas que estourariam o argv do Windows usam inputTooLarge'
     $missing = Invoke-CapturedPublicReview -Prompt 'X' -ReceiptPath (Join-Path $tempRoot 'missing.json') -FakeExe (Join-Path $tempRoot 'missing.exe')
     Assert-True ($missing.error -match 'reason=cliMissing') 'CLI ausente usa reason cliMissing'
     $auth0 = Invoke-CapturedPublicReview -Prompt 'AUTH0' -ReceiptPath (Join-Path $tempRoot 'auth0.json') -FakeExe $fakeCmd
@@ -189,6 +192,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     Assert-True ((@($deniedEmpty.receipt.DeniedActions) -join ',') -eq 'quota_429,unknown,unknown') 'recibo guarda acoes negadas e tolera item malformado'
     $deniedText = Invoke-CapturedPublicReview -Prompt 'DENIED_TEXT' -ReceiptPath (Join-Path $tempRoot 'denied-text.json') -FakeExe $fakeCmd
     Assert-True ($deniedText.output -eq 'Vou ler os arquivos.' -and (@($deniedText.receipt.DeniedActions) -join ',') -eq 'read_file') 'resposta com texto e acao negada segue aceita e registrada'
+    $deniedExit = Invoke-CapturedPublicReview -Prompt 'DENIED_EXIT7' -ReceiptPath (Join-Path $tempRoot 'denied-exit.json') -FakeExe $fakeCmd
+    Assert-True ($deniedExit.receipt.Reason -eq 'processFailure' -and (@($deniedExit.receipt.DeniedActions) -join ',') -eq 'read_file') 'exit nao zero com envelope tambem registra acao negada'
     $empty = Invoke-CapturedPublicReview -Prompt 'EMPTY' -ReceiptPath (Join-Path $tempRoot 'empty.json') -FakeExe $fakeCmd
     Assert-True ($empty.error -match 'reason=invalidOutput') 'resposta vazia sem acao negada continua invalidOutput'
     $bad = Invoke-CapturedPublicReview -Prompt 'BADJSON' -ReceiptPath (Join-Path $tempRoot 'bad.json') -FakeExe $fakeCmd
@@ -220,6 +225,31 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-agy.ps1" %*
     } catch {
         Write-Host "[SKIP] Junction indisponivel: $($_.Exception.Message)" -ForegroundColor Yellow
     }
+
+    # PID reaproveitado: funcoes extraidas do adapter, com tabela de processos simulada.
+    $adapterAst = [System.Management.Automation.Language.Parser]::ParseFile($invokeScript, [ref]$null, [ref]$null)
+    $recycled = & {
+        param($Ast)
+        foreach ($name in 'Get-DescendantProcessMap', 'Get-ObservedProcess') {
+            . ([scriptblock]::Create($Ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text))
+        }
+        $t0 = [datetime]'2026-01-01T10:00:00'
+        function Get-CimInstance {
+            [CmdletBinding()] param([Parameter(Position = 0)] $ClassName)
+            [pscustomobject]@{ ProcessId = 20; ParentProcessId = 1; CreationDate = $t0.AddSeconds(9) }   # PID 20 reaproveitado
+            [pscustomobject]@{ ProcessId = 21; ParentProcessId = 20; CreationDate = $t0.AddSeconds(10) } # filho do alheio
+            [pscustomobject]@{ ProcessId = 31; ParentProcessId = 30; CreationDate = $t0.AddSeconds(5) }  # orfao do observado 30
+            [pscustomobject]@{ ProcessId = 32; ParentProcessId = 30; CreationDate = $t0.AddSeconds(-5) } # anterior ao pai observado
+        }
+        $self = Get-Process -Id $PID
+        [pscustomobject]@{
+            map = Get-DescendantProcessMap -Roots @{ 20 = $t0; 30 = $t0 }
+            same = Get-ObservedProcess -Id $PID -CreatedAt $self.StartTime
+            other = Get-ObservedProcess -Id $PID -CreatedAt $self.StartTime.AddSeconds(-5)
+        }
+    } $adapterAst
+    Assert-True ((@($recycled.map.Keys) -join ',') -eq '31') 'busca de orfao ignora filho de PID reaproveitado e processo anterior ao pai'
+    Assert-True ($null -ne $recycled.same -and $null -eq $recycled.other) 'encerramento so alcanca o processo com a hora de criacao observada'
 
     # Descendente e semantica limpa/degradada/falha.
     $childCase = Invoke-CapturedPublicReview -Prompt 'CHILD' -ReceiptPath (Join-Path $tempRoot 'child.json') -FakeExe $fakeCmd
