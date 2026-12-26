@@ -942,7 +942,7 @@ function Write-Pages {
 function Get-ExternalConsults {
   # Trecho, nota ou estudo do próprio caderno não é consulta.
   param($Study)
-  return @(@($Study.consulted) | Where-Object { -not [regex]::IsMatch($_, '^\s*(Next\b|M\d{3,}\b|(Estudos?|Notas?|Trechos?|Mudanças?)\b.*\bM\d{3,}\b)', 'IgnoreCase') })
+  return @(@($Study.consulted) | Where-Object { -not [regex]::IsMatch($_, '^\s*(Next\b|M\d{3,}\b|(Estudos?|Notas?|Trechos?|Mudanças?)\b.*\bM\d{3,}\b|(consultei\s+)?(n?o\s+)?(próprio\s+)?caderno(\s+(M\d{3,}\b.*|de fechamento|da passada))?[\s.]*$)', 'IgnoreCase') })
 }
 function Get-StudyGroups {
   # Um grupo por estudo próprio, com as mudanças que o repetem.

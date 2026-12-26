@@ -34,7 +34,7 @@
        lembra que o texto do registro precisa de ok próprio.
    15. PDF - lido pelo próprio caderno, com o riscado marcado; escaneado manda perguntar ao
        responsável; o que ele não lê vem de fora, com aviso de que o riscado não aparece.
-       Sem pdfplumber, a leitura não é testada e o self-test avisa.
+       Sem Python ou sem pdfplumber, a leitura não é testada e o self-test avisa.
 #>
 
 Set-StrictMode -Version Latest
@@ -116,8 +116,11 @@ function Write-StruckPdf {
   $body += "xref`n0 6`n0000000000 65535 f `n" + (($offsets | ForEach-Object { '{0:d10} 00000 n ' -f $_ }) -join "`n") + "`ntrailer << /Size 6 /Root 1 0 R >>`nstartxref`n$at`n%%EOF`n"
   [System.IO.File]::WriteAllBytes($Path, [System.Text.Encoding]::ASCII.GetBytes($body))
 }
-& python -c 'import pdfplumber' 2>$null
-$hasPdfReader = $LASTEXITCODE -eq 0
+# O mesmo Python que o caderno usa; sem ele, só a leitura de PDF fica sem teste.
+. (Join-Path $PSScriptRoot 'GeneXusPythonPrerequisite.ps1')
+$python = Get-GeneXusPythonExecutable
+$hasPdfReader = $false
+if ($null -ne $python) { & $python.Source -c 'import pdfplumber' 2>$null; $hasPdfReader = $LASTEXITCODE -eq 0 }
 
 function Write-Workbook {
   # Planilha mínima: linhas de texto; um valor que começa com ~ sai riscado.
@@ -537,7 +540,7 @@ try {
       $common = @('-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','))
       if ($p.part -ne $p.parts) { $r = Invoke-Pass $r5 'Record' (@('-Kind', 'notes', '-Text', "nota curta 'com aspas' $($p.part)") + $common) }
       else {
-        $input5 = if ($p.path -eq 'copia.sql') { New-Study $r5 'interno' '["Next M002 trecho único","Estudos M001 e M002","M1234 trecho 2","Estudo M1234"]' } else { $external = New-Study $r5; $external }
+        $input5 = if ($p.path -eq 'copia.sql') { New-Study $r5 'interno' '["Next M002 trecho único","Estudos M001 e M002","M1234 trecho 2","Estudo M1234","caderno M001","Consultei o caderno."]' } else { $external = New-Study $r5; $external }
         $r = Invoke-Pass $r5 'Record' (@('-Kind', 'study', '-InputPath', $input5) + $common)
         Assert-True (($null -ne $r.json.PSObject.Properties['warning']) -eq ($p.path -eq 'copia.sql')) "aviso de consulta só em código sem consulta externa ($($p.path)): $($r.stdout.Split("`n")[0])"
       }
@@ -560,9 +563,9 @@ try {
     Assert-True ($law -match '(?m)^\+.*Art\. 2 \[riscado: prazo de dez dias\] em vigor' -and $law -match '(?m)^-.*Art\. 2 prazo de dez dias em vigor' -and $law -match '\[riscado: Art\. 5\] texto oficial' -and $law -match 'Art\. 7 \[riscado: texto oficial\]' -and $law -match '\[riscado: Art\. 8\] texto oficial' -and $law -notmatch 'riscado: Art\. 3' -and $law -notmatch 'Art\. 20 ' -and $law -match 'o que está em \[riscado' -and $law -match 'texto riscado: páginas 1') "PDF deveria trazer só a diferença, com o riscado marcado: $law"
     # Rodapé: sai o número da página e o cabeçalho fixo; número solto que não segue as páginas fica.
     $probe = "import importlib,sys; sys.path.insert(0, sys.argv[1]); m = importlib.import_module('Read-XpzPdfText'); pages = [[('NT 2025 v1', .05), ('corpo %d' % i, .5), ('Pag %d / 5' % i, .95), (str(i), .96)] for i in range(1, 6)]; pages[1] += [('55', .9)]; pages[2] += [('3', .9)]; pages[3].insert(0, ('4', .9)); kept, gone = m.without_running_lines(pages); print([[t for t, _ in p] for p in kept], kept[2][-1][1], kept[3][0][1], gone)"
-    $kept = [string](& python -B -c $probe $PSScriptRoot)
+    $kept = [string](& $python.Source -B -c $probe $PSScriptRoot)
     Assert-True ($kept -eq "[['corpo 1'], ['corpo 2', '55'], ['corpo 3', '3'], ['4', 'corpo 4'], ['corpo 5']] 0.9 0.9 ['#', 'NT # v#', 'Pag # / #']") "rodapé deveria sair sem levar número do texto: $kept"
-  } else { 'AVISO: pdfplumber ausente; a leitura de PDF não foi testada' }
+  } else { 'AVISO: Python ou pdfplumber ausente; a leitura de PDF não foi testada' }
   Assert-True ($texts['nota-v2.pdf'] -match 'não mostra texto riscado' -and $texts['tabela-v2.xlsx'] -notmatch 'não mostra texto riscado') 'o aviso de texto riscado deveria acompanhar só o trecho de documento extraído.'
   Assert-True ($texts['nota-v2.pdf'] -match 'VALOR-VELHO' -and $texts['nota-v2.pdf'] -match 'VALOR-nota-v2' -and $texts['nota-v2.pdf'] -notmatch 'NOTA linha 100 ') 'binário novo com par deveria trazer só a diferença do texto.'
   $sheet = $texts['tabela-v2.xlsx']
