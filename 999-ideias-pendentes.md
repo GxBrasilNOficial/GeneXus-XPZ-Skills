@@ -4202,3 +4202,18 @@ Direção sugerida: com frente, acusar com erro claro todo XML de atributo ou de
 - **Maturidade** — ideia (apontado em revisão por pares; sem reprodução registrada).
 
 Na verificação de gravabilidade com frente, um link dentro do acervo apontando para um XML do próprio acervo faz a análise de `Transaction` acusar identidade ambígua.
+
+## Decidir o futuro da `xpz-daemon`: pôr em uso ou aposentar — 2026-12-26
+
+- **Importância** — baixa (a sincronização manual pela `xpz-sync` atende; a skill nunca foi posta em uso pelo mantenedor).
+- **Maturidade** — ideia (falta revisar a skill e decidir).
+
+**Encaminhamento.** Sessão dedicada, prevista para 2027. Até lá, a skill continua registrada como as demais.
+
+**O que verificar.**
+
+- Se um monitor que dispara a sincronização sozinho ainda faz sentido no fluxo atual, que tem verificações antes e depois da materialização.
+- Se a instalação descrita funciona como está; ela ainda não foi testada em uso real.
+- O conflito com a regra de scripts do `AGENTS.md`: a skill manda criar um `.ps1` de monitoramento, e a regra exige usar script pronto ou conversar antes de criar outro.
+
+**Decisão esperada.** Corrigir e pôr em uso, ou aposentar, retirando a skill dos documentos e dos vínculos.
