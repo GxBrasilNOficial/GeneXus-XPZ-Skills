@@ -234,7 +234,10 @@ try {
   $testedLong = $false; $testedIncomplete = $false; $testedBinary = $false; $subText = ''
   for ($guard = 0; $guard -lt 200; $guard++) {
     $n = Invoke-Pass $root 'Next'
-    if ($n.stdout -match 'todas as mudanças têm estudo') { break }
+    if ($n.stdout -match 'todas as mudanças têm estudo') {
+      Assert-True ($n.stdout -match 'memória com decisões da versão em revisão, declarar no parecer') 'ao fechar o parecer, o próximo passo deveria lembrar da memória carregada.'
+      break
+    }
     $p = Read-Piece $n.stdout
     Assert-True ($n.stdout.Length -lt 16000) "trecho grande demais: $($n.stdout.Length)"
     if ($p.path -eq 'planilha.xlsx' -and -not $testedBinary) {
