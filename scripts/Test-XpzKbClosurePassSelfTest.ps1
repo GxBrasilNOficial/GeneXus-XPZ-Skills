@@ -16,7 +16,8 @@
     4. Três Status sem gravação param; a contagem zera com continue e com gravação.
     5. Parecer - gravado por partes, reapresentado só com o código igual; só registro
        alterado não o invalida; confronto e suspeitas ficam no caderno.
-    6. Importação - só do trecho idêntico, com confirmação; após o parecer, só com autorização.
+    6. Importação - só do trecho idêntico; as mudanças novas vêm antes e uma confirmação só, com
+       justificativa, vale para todos; após o parecer, só com autorização.
     7. Alteração local em arquivo do delta e registro removido sem destino são avisados.
     8. Mudança dada como impossível só vira estudada percorrendo todos os trechos; estudo
        compartilhado não se perde quando a dona dele vira impossível ou é extraída de novo.
@@ -295,17 +296,23 @@ try {
   for ($guard = 0; $guard -lt 50; $guard++) {
     $n = Invoke-Pass $root 'Next'
     if ($n.stdout -match 'todas as mudanças têm estudo') { break }
-    $p = Read-Piece $n.stdout
-    if ($n.stdout -match 'estudo importado') {
-      $r = Invoke-Pass $root 'Record' @('-Kind', 'confirm-study', '-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','))
-      Assert-True ($r.exit -eq 0) "confirmação deveria ser aceita: $($r.stdout)"
-    } else { $studiedNew += $p.path; [void](Complete-Piece $root $p (New-Study $root 'guia' '[]')) }
+    if ($n.stdout -match 'estudos aproveitados a conferir') {
+      Assert-True ($n.stdout -match '- Guia\.md \[[AM]\]: nesta passada, M\d+' -and $n.stdout -notmatch 'SEGREDO' -and $n.stdout -notmatch [regex]::Escape("- $recordRel [")) "a lista deveria trazer o arquivo mudado e não o registro: $($n.stdout)"
+      $one = [regex]::Match($n.stdout, '(?s)Estudos a confirmar:.*?- (M\d+) ').Groups[1].Value
+      Assert-True ((Invoke-Pass $root 'Next' @('-View', 'studies', '-Id', $one)).stdout -match '(?s)aproveitado, a conferir.*O que mudou:') 'o estudo aproveitado deveria poder ser visto antes de confirmar.'
+      Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'confirm-study', '-Id', $one, '-Text', 'x')) 'sem -Id' 'confirmação individual'
+      Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'confirm-study')) 'exige -Text' 'confirmação sem justificativa'
+      $r = Invoke-Pass $root 'Record' @('-Kind', 'confirm-study', '-Text', 'SÓ O GUIA MUDOU')
+      Assert-True ($r.exit -eq 0 -and $r.json.changes.pending -eq 0) "uma confirmação deveria bastar: $($r.stdout)"
+    } else { $p = Read-Piece $n.stdout
+      Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'confirm-study', '-Text', 'x')) 'nova\(s\) a estudar' 'confirmação antes da mudança nova'; $studiedNew += $p.path; [void](Complete-Piece $root $p (New-Study $root 'guia' '[]')) }
   }
   Assert-True (($studiedNew -join '|') -eq 'Guia.md') "só Guia.md deveria exigir estudo novo; obtido $($studiedNew -join '|')"
 
   [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $root 'parte.md' 'SEGUNDO PARECER')))
   [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-final'))
   $v2 = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($v2 -match 'Conferência: SÓ O GUIA MUDOU') 'a justificativa da conferência deveria sair no parecer.'
   Assert-True ($v2 -match 'sem consulta externa:' -and $v2 -match '(?m)^  - M\d+ Guia\.md') 'mudança sem consulta externa deveria constar no parecer.'
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'suspicion', '-Text', 's1', '-InputPath', $study)) 'não foi confirmado' 'suspeita antes da confirmação'
   $cf = Invoke-Pass $root 'Record' @('-Kind', 'confront', '-Text', 'sim')
@@ -405,9 +412,8 @@ try {
       $n = Invoke-Pass $r4 'Next'
       Assert-True ($n.exit -eq 0) "Next não deveria falhar após $case da dona do estudo: $($n.stdout)"
       if ($n.stdout -match 'todas as mudanças têm estudo') { break }
-      $p = Read-Piece $n.stdout
-      if ($n.stdout -match 'estudo importado') { [void](Invoke-Pass $r4 'Record' @('-Kind', 'confirm-study', '-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','))) }
-      else { [void](Complete-Piece $r4 $p (New-Study $r4 'ESTUDO-REFEITO')) }
+      if ($n.stdout -match 'estudos aproveitados a conferir') { [void](Invoke-Pass $r4 'Record' @('-Kind', 'confirm-study', '-Text', 'nada mudou')) }
+      else { [void](Complete-Piece $r4 (Read-Piece $n.stdout) (New-Study $r4 'ESTUDO-REFEITO')) }
     }
     $v4 = (Invoke-Pass $r4 'Next' @('-View', 'studies')).stdout
     Assert-True ($v4 -match '--- M002 ' -and $v4 -match 'mesmo estudo: M003' -and $v4 -match 'ESTUDO-COMPARTILHADO') "estudo compartilhado deveria continuar visível após ${case}: $v4"

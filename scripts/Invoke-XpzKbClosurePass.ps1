@@ -18,7 +18,8 @@
             reconhece). Informa o tamanho.
     Next    Entrega o próximo trecho, em texto. Sem gravação, devolve o mesmo. -Id
             reabre uma mudança já estudada; -View mostra estudos, notas, parecer ou
-            suspeitas confrontadas já gravados.
+            suspeitas confrontadas já gravados. Estudos aproveitados de outra passada
+            vêm no fim, numa lista só, com o que os commits mudaram desde então.
     Record  Grava estudo, notas, texto extraído, parte do parecer, confirmação do
             confronto ou encerramento. Durante o estudo, já devolve o trecho seguinte.
 
@@ -77,7 +78,8 @@
 
 .PARAMETER Kind
   Record: study, confirm-study, notes, extraction, impossible, verdict-part,
-  verdict-final, confront, suspicion, continue ou close.
+  verdict-final, confront, suspicion, continue ou close. confirm-study vai sem -Id e
+  confirma de uma vez os estudos aproveitados; em -Text, a justificativa.
 
 .PARAMETER Codes
   Record: os três códigos do trecho, separados por vírgula, entre aspas.
@@ -803,12 +805,44 @@ function Get-MaterialPieces {
   }
   return , (Split-Pieces ([System.IO.File]::ReadAllLines((Join-Path (Get-PassDir $Nb.passId) "material/$($Change.id).txt"))))
 }
-function Get-StudyPieces {
-  param($Nb, $Change)
-  return , (Split-Pieces @(
-      '[estudo importado de outra passada; o trecho não mudou. Refazer as buscas dele e confirmar'
-      " (Record -Kind confirm-study) ou corrigir (Record -Kind study). Material: Next -Id $($Change.id)]"
-      (Format-Study (Get-RootStudy $Nb $Change))))
+function Get-FirstPending {
+  # As mudanças novas vêm antes: é por elas que se julga o estudo aproveitado.
+  param($Nb)
+  $pending = @($Nb.changes | Where-Object { $_.status -eq 'pending' })
+  return @(@($pending | Where-Object { -not (Test-ImportedPending $_) }) + @($pending | Where-Object { Test-ImportedPending $_ })) | Select-Object -First 1
+}
+function Get-ImportedHead {
+  # Commit até onde os estudos aproveitados ainda não conferidos já tinham sido vistos.
+  param($Nb)
+  if ($Nb['importedHeadSha']) { return $Nb.importedHeadSha }
+  return (Read-Notebook $Nb.importedFrom).headSha
+}
+function Get-ImportReviewLines {
+  param($Nb)
+  $from = Get-ImportedHead $Nb
+  $items = @($Nb.changes | Where-Object { Test-ImportedPending $_ })
+  "Estes $($items.Count) estudos vieram da passada $($Nb.importedFrom), e o trecho de cada um não mudou. Não refazer as buscas deles por rotina."
+  '1. Ver abaixo o que mudou nos commits desde aquela passada.'
+  '2. Julgar pelo sentido que estudo essa mudança afeta; citar o arquivo é só uma pista. Ver um estudo: Next -View studies -Id <Id>. Corrigir o afetado: Next -Id <Id> e Record -Kind study.'
+  "3. Confirmar os demais de uma vez, sem -Id: Record -Kind confirm-study -Text '<o que mudou, os estudos corrigidos e por que os demais continuam valendo>'"
+  ''
+  "Arquivos mudados em $($from.Substring(0, 8))..$($Nb.headSha.Substring(0, 8)), fora dos registros de fechamento:"
+  $parts = @((Invoke-GitText -Arguments @('diff', '--name-status', '--no-renames', '-z', $from, $Nb.headSha)).Split([char]0) | Where-Object { $_ })
+  $shown = 0
+  for ($i = 0; $i + 1 -lt $parts.Count; $i += 2) {
+    $path = $parts[$i + 1]
+    if ([regex]::IsMatch($path, $Nb.recordPattern) -or @($Nb.records) -contains $path) { continue }
+    $shown++
+    $ids = @($Nb.changes | Where-Object { $_.path -eq $path } | ForEach-Object { $_.id })
+    $name = if ($path -like '*.xml') { [System.IO.Path]::GetFileNameWithoutExtension($path) } else { [System.IO.Path]::GetFileName($path) }
+    $rx = '(?<!\w)' + [regex]::Escape($name) + '(?!\w)'
+    $citing = @($items | Where-Object { [regex]::IsMatch(((Format-Study (Get-RootStudy $Nb $_)) -join "`n"), $rx, 'IgnoreCase') } | ForEach-Object { $_.id })
+    "- $path [$($parts[$i])]: $(if ($ids.Count) { "nesta passada, $($ids -join ', ')" } else { "fora do delta; ver com git diff $($from.Substring(0, 8)) $($Nb.headSha.Substring(0, 8)) -- <arquivo>" })$(if ($citing.Count) { "; citado nos estudos $($citing -join ', ')" })"
+  }
+  if ($shown -eq 0) { '- nenhum' }
+  ''
+  'Estudos a confirmar:'
+  foreach ($c in $items) { "- $($c.id) $($c.path) — $($c.unit)" }
 }
 function Get-PieceCodes {
   param($Nb, $Change, [string]$Mode, [int]$Number)
@@ -822,12 +856,11 @@ function Format-Piece {
   $isLast = $Number -eq $Pieces.Count
   $needsText = $Change.binary -and -not $Change.extracted
   $how = if ($needsText) { 'Record -Kind extraction' }
-  elseif ($Mode -eq 's') { 'Record -Kind confirm-study ou study' }
   elseif ($isLast) { 'Record -Kind study' } else { 'Record -Kind notes' }
   "=== passada $($Nb.passId) | mudança $($Change.id) de $(@($Nb.changes).Count) | trecho $Number de $($Pieces.Count) ==="
   "arquivo: $($Change.path) [$($Change.gitStatus)]"
   "unidade: $($Change.unit)"
-  if ($Change.extracted -and $Change.path -match '(?i)\.(pdf|docx?|odt|rtf)$') { 'atenção: a extração não mostra texto riscado, e só vale o texto em vigor. Antes de afirmar que um trecho mudou ou se contradiz, ver a página como imagem (ao comparar versões, as duas); se não der, dizer isso na nota, no estudo e no registro' }
+  if ($Change.extracted -and $Change.path -match '(?i)\.(pdf|docx?|odt|rtf)$') { 'atenção: a extração não mostra texto riscado, e só vale o texto em vigor. Estudar pelo texto. Ver como imagem só a página que sustenta uma dúvida ou contradição a levar ao parecer (ao comparar versões, as duas), e não cada página que mudou; se não der, dizer isso na nota, no estudo e no registro' }
   if ($Number -gt 1 -and $Change.status -ne 'studied') { "notas dos trechos anteriores: Next -View notes -Id $($Change.id)" }
   if ($needsText -and $Change['workbook']) { "gravar: $how -Id $($Change.id)"
     if ($Change.gitStatus -eq 'A') { 'se for versão nova de outra planilha do repositório, juntar -PreviousPath <caminho dela>: o trecho traz só a diferença' } }
@@ -842,10 +875,10 @@ function Format-Piece {
   "[CÓDIGO 3: $($codeSet[2])]"
 }
 function Write-Pages {
-  param([string]$Title, [AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines)
+  param([string]$Title, [AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines, [int]$Number = $Part)
   $pieces = Split-Pieces $Lines
   if ($pieces.Count -eq 0) { "=== $Title | vazio ==="; return }
-  $n = [Math]::Max(1, $Part)
+  $n = [Math]::Max(1, $Number)
   if ($n -gt $pieces.Count) { Deny "$Title tem $($pieces.Count) parte(s)" }
   "=== $Title | parte $n de $($pieces.Count) ==="
   $pieces[$n - 1]
@@ -876,7 +909,7 @@ function Get-CoverageLines {
   if ($impossible.Count) { '- Revisão PARCIAL. Não examinadas:'; foreach ($c in $impossible) { "  - $($c.id) $($c.path) — $($c.unit): $($c.reason)" } }
   "- Registros de fechamento, só pelo nome: $(if (@($Nb.records).Count) { @($Nb.records) -join '; ' } else { 'nenhum' })"
   if (@($Nb.localChanges).Count) { "- Arquivos do delta com alteração local, que as Fases 1, 2a e 2b leem do disco: $(@($Nb.localChanges) -join '; ')" }
-  if ($Nb.importedFrom) { "- Estudos importados da passada $($Nb.importedFrom) e reconferidos: $(@($Nb.changes | Where-Object { $_.imported -and $_.status -eq 'studied' }).Count)" }
+  if ($Nb.importedFrom) { "- Estudos importados da passada $($Nb.importedFrom) e reconferidos: $(@($Nb.changes | Where-Object { $_.imported -and $_.status -eq 'studied' }).Count)$(if ($Nb['importReview']) { ". Conferência: $($Nb.importReview)" })" }
   $compared = @($Nb.changes | Where-Object { $_['comparedWith'] })
   if ($compared.Count) { '- Arquivos novos sem o conteúdo repetido (conferir se o par é o certo):'; foreach ($c in $compared) { "  - $($c.id) $($c.path): $($c.comparedWith)" } }
   foreach ($c in @($Nb.continuations)) { "- Continuação em $($c.at): $($c.text)" }
@@ -966,7 +999,8 @@ function Get-NextStep {
   }
   if ($Stop) { return "parar: $($Nb.statusCount) Status seguidos sem gravação nova. Informar a cobertura ao responsável e perguntar se continua; se ele mandar continuar, Record -Kind continue -Text <resposta dele>" }
   $note = if ($Version -eq 'recordsOnly') { ' (só registros de fechamento mudaram: conferir o delta documental, como no roteiro)' } else { '' }
-  if ($s.pending -gt 0) { return "estudar o próximo trecho: Next$note" }
+  if ($s.pending -gt $s.importedToConfirm) { return "estudar o próximo trecho: Next$note" }
+  if ($s.pending -gt 0) { return "conferir de uma vez os estudos aproveitados: Next$note" }
   if (Test-ConfrontPhase $Nb) { return "seguir o confronto na ordem do roteiro, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
   if ($Nb.verdict.completedAt) { return "reapresentar o parecer gravado (Next -View verdict), terminando com a pergunta literal, e aguardar; com a confirmação, Record -Kind confront antes de abrir o registro$note" }
   return "todas as mudanças têm estudo. Percorrer os estudos (Next -View studies), reabrir o que liga uma mudança a outra (Next -Id) e gravar o parecer por partes (Record -Kind verdict-part), continuando da última gravada: $(@($Nb.verdict.parts).Count). Por fim, repetir as Fases 1, 2a e 2b, gravar o resultado como parte e Record -Kind verdict-final$note"
@@ -1054,8 +1088,10 @@ function Invoke-OpenCommand {
     }
   }
 
-  $importedCount = 0
+  $importedCount = 0; $importedHead = $null
   if ($source) {
+    # Estudo que a passada de origem ainda não tinha conferido leva junto o commit dele.
+    $importedHead = if (@($source.changes | Where-Object { Test-ImportedPending $_ }).Count) { Get-ImportedHead $source } else { $source.headSha }
     $byKey = @{}
     foreach ($c in @($source.changes)) { $byKey["$($c.path)`n$($c.unit)"] = $c }
     $newIdOf = @{}
@@ -1091,6 +1127,7 @@ function Invoke-OpenCommand {
     baseRef = $p1.baseRef; baseSha = $p1.baseSha; headSha = $p1.headSha; deltaSignature = $delta.signature
     recordPattern = $p1.closureReview.recordPattern; records = @($delta.records)
     localChanges = $local; importedFrom = $(if ($source) { $source.passId } else { $null })
+    importedHeadSha = $importedHead; importReview = $null
     salt = [guid]::NewGuid().ToString('N'); statusCount = 0; lastRecordAt = $null; continuations = @()
     changes = $changes.ToArray(); verdict = [ordered]@{ parts = @(); completedAt = $null; issuedAt = $null }
     confrontedAt = $null; suspicions = @()
@@ -1104,19 +1141,20 @@ function Invoke-OpenCommand {
     files = @($delta.files).Count; changes = $s.total; pieces = $pieceTotal; sizeKB = [Math]::Ceiling($chars / 1024)
     binariesWithoutText = $s.binariesWithoutText; importedToConfirm = $importedCount
     recordsByNameOnly = @($delta.records); warnings = $warnings.ToArray()
-    nextStep = 'informar o tamanho ao responsável (só aviso de esforço; binário sem texto não entra na conta e o contexto é adicional) e seguir com Next'
+    nextStep = 'informar o tamanho ao responsável (só aviso de esforço; binário sem texto não entra na conta e o contexto é adicional), pedir que não entre commit nesta pasta até o fim da revisão e seguir com Next'
   }
 }
 
 function Write-CurrentPiece {
   # Trecho em curso da mudança dada ou, sem ela, da primeira pendente.
   param($Nb, $Change, [int]$Number = 0)
-  if ($null -eq $Change) { $Change = @($Nb.changes | Where-Object { $_.status -eq 'pending' }) | Select-Object -First 1 }
+  if ($null -eq $Change) { $Change = Get-FirstPending $Nb }
   if ($null -eq $Change) { '=== todas as mudanças têm estudo ==='; Get-NextStep $Nb 'same' $false; return }
-  if (Test-ImportedPending $Change) { $pieces = Get-StudyPieces $Nb $Change; $mode = 's' } else { $pieces = Get-MaterialPieces $Nb $Change; $mode = 'm' }
-  if ($Number -lt 1) { $Number = if ($mode -eq 'm') { @($Change.notes).Count + 1 } else { 1 } }
+  if (Test-ImportedPending $Change) { Write-Pages 'estudos aproveitados a conferir' @(Get-ImportReviewLines $Nb) $Number; return }
+  $pieces = Get-MaterialPieces $Nb $Change
+  if ($Number -lt 1) { $Number = @($Change.notes).Count + 1 }
   if ($Number -gt $pieces.Count) { Deny "$($Change.id) tem $($pieces.Count) trecho(s)" }
-  Format-Piece $Nb $Change $pieces $mode $Number
+  Format-Piece $Nb $Change $pieces 'm' $Number
 }
 
 function Invoke-NextCommand {
@@ -1126,6 +1164,10 @@ function Invoke-NextCommand {
   switch ($View) {
     'studies' {
       $lines = [System.Collections.Generic.List[string]]::new()
+      if ($Id) {
+        $asked = Get-Change $nb $Id
+        if (Test-ImportedPending $asked) { $lines.Add("--- $Id $($asked.path) — $($asked.unit) (aproveitado, a conferir)"); foreach ($l in (Format-Study (Get-RootStudy $nb $asked))) { $lines.Add($l) } }
+      }
       if (-not $Id) { foreach ($l in (Get-CoverageLines $nb)) { Add-DisplayLine $lines ' ' '' $l } }
       foreach ($g in @(Get-StudyGroups $nb)) {
         if ($Id -and $g.change.id -ne $Id -and $Id -notin @($g.same | ForEach-Object { $_.id })) { continue }
@@ -1154,7 +1196,7 @@ function Invoke-NextCommand {
       Write-Pages 'suspeitas confrontadas' $lines.ToArray(); return
     }
   }
-  $first = @($nb.changes | Where-Object { $_.status -eq 'pending' }) | Select-Object -First 1
+  $first = Get-FirstPending $nb
   if ($Id) {
     $change = Get-Change $nb $Id
     if ($change.status -eq 'pending' -and -not $change.imported -and $change.id -ne $first.id) { Deny "$Id ainda não foi estudada; a próxima da ordem é $($first.id) (Next)" }
@@ -1169,10 +1211,7 @@ function Invoke-NextCommand {
 function Assert-Codes {
   param($Nb, $Change)
   $given = @("$Codes".Split([char[]]", `t", [System.StringSplitOptions]::RemoveEmptyEntries)) -join ','
-  $modes = if (Test-ImportedPending $Change) { @('s', 'm') } else { @('m') }
-  foreach ($mode in $modes) {
-    if ($given -eq ((Get-PieceCodes $Nb $Change $mode $Part) -join ',')) { return $mode }
-  }
+  if ($given -eq ((Get-PieceCodes $Nb $Change 'm' $Part) -join ',')) { return }
   Deny "códigos não conferem com o trecho $Part de $($Change.id): informar os três, na ordem. Se algum não apareceu, a saída foi cortada: ler a parte que faltou, e não só os códigos, ou repetir Next"
 }
 
@@ -1196,18 +1235,18 @@ function Invoke-RecordCommand {
   $nb = Get-OpenPass
   if ($null -eq $nb) { Deny 'nenhuma passada aberta; ver Status' }
   $change = $null; $guide = $null
-  if ($Kind -in @('study', 'confirm-study', 'notes', 'extraction', 'impossible')) {
+  if ($Kind -in @('study', 'notes', 'extraction', 'impossible')) {
     if (-not $Id) { Deny "$Kind exige -Id" }
     $change = Get-Change $nb $Id
     if ($nb.verdict.completedAt -and $change.status -ne 'pending') { $nb.verdict.completedAt = $null }
   }
-  if ($Kind -in @('verdict-part', 'verdict-final', 'confront', 'suspicion') -and (Get-VersionState $nb) -eq 'codeChanged') { Deny "o código mudou desde a abertura da passada; $(Get-ImportHint $nb)" }
+  if ($Kind -in @('confirm-study', 'verdict-part', 'verdict-final', 'confront', 'suspicion') -and (Get-VersionState $nb) -eq 'codeChanged') { Deny "o código mudou desde a abertura da passada; $(Get-ImportHint $nb)" }
   $pending = (Get-Summary $nb).pending
   switch ($Kind) {
-    { $_ -in @('study', 'notes', 'confirm-study') } {
+    { $_ -in @('study', 'notes') } {
       if ($change.binary -and -not $change.extracted) { Deny "$Id é binário sem texto extraído: gravar extraction ou impossible" }
       if ($Part -lt 1) { Deny "$Kind exige -Part" }
-      $mode = Assert-Codes $nb $change
+      Assert-Codes $nb $change
       $count = (Get-MaterialPieces $nb $change).Count
       $current = @($change.notes).Count + 1
       $sequential = Test-InSequence $change
@@ -1221,10 +1260,13 @@ function Invoke-RecordCommand {
       $change.notes = @($change.notes) + @($note)
     }
     'confirm-study' {
-      if (-not (Test-ImportedPending $change) -or $mode -ne 's') { Deny "$Id não tem estudo importado a confirmar" }
-      $change.status = 'studied'
-      # Quem repete o estudo confirmado fica confirmado junto.
-      foreach ($c in @($nb.changes)) { if ((Test-ImportedPending $c) -and $c.study.Contains('sameAs') -and $c.study.sameAs -eq $Id) { $c.status = 'studied' } }
+      if ($Id) { Deny 'confirm-study vai sem -Id: confirma de uma vez os estudos aproveitados. O que a mudança nova afetou se corrige antes, com Record -Kind study' }
+      $items = @($nb.changes | Where-Object { Test-ImportedPending $_ })
+      if ($items.Count -eq 0) { Deny 'não há estudo aproveitado a conferir' }
+      if ($pending -gt $items.Count) { Deny "ainda há $($pending - $items.Count) mudança(s) nova(s) a estudar; é por elas que se julga o que continua valendo: Next" }
+      if ([string]::IsNullOrWhiteSpace($Text)) { Deny 'confirm-study exige -Text com o que mudou, os estudos corrigidos e por que os demais continuam valendo' }
+      foreach ($c in $items) { $c.status = 'studied' }
+      $nb['importReview'] = $Text
     }
     'study' {
       if ($sequential -and $Part -lt $count) { Deny "$Id tem $count trechos: gravar notas neste e o estudo no último" }
@@ -1343,7 +1385,7 @@ function Invoke-RecordCommand {
   $version = if ($null -ne $change) { Get-VersionState $nb } else { 'same' }
   if ($version -eq 'codeChanged') { $follow = $false }
   if ($guide -and -not (Test-ConfrontPhase $nb)) { $guide = $null }
-  $step = if ($nb.closedAt) { 'passada encerrada' } elseif ($follow) { 'estudar o trecho abaixo' } else { Get-NextStep $nb $version $false }
+  $step = if ($nb.closedAt) { 'passada encerrada' } elseif ($follow) { if ($summary.pending -gt $summary.importedToConfirm) { 'estudar o trecho abaixo' } else { 'conferir de uma vez os estudos aproveitados, abaixo' } } else { Get-NextStep $nb $version $false }
   if ($guide) { $step = $guideFirst + $step }
   $result = [ordered]@{ status = 'ok'; passId = $nb.passId; recorded = $Kind; id = $(if ($Id) { $Id } else { $null }); changes = $summary; nextStep = $step }
   if ($Kind -eq 'study' -and -not $SameAs -and (Get-DeliveryRank $change.path) -le 1 -and @(Get-ExternalConsults $change.study).Count -eq 0) {
