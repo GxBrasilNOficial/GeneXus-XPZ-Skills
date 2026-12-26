@@ -904,7 +904,7 @@ $buildArgs = @(
     '-WorkingDirectory', $testDir,
     '-LogPath', $buildLog,
     '-MonitorLogPath', $monitorLog,
-    '-EnvironmentName', '<environment de validação>',   # obrigatório quando a KB tem mais de um environment
+    '-EnvironmentName', '<environment de validação>',   # recomendado quando a KB tem mais de um environment
     '-StartWatcher'
     # '-ParallelKbRoot', '<raiz da pasta paralela>'   # só com pasta paralela em uso
     # '-AllowReorg', '-ConfirmReorg'                  # só se reorg foi autorizada pelo usuário

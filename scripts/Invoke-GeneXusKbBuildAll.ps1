@@ -97,8 +97,8 @@ Quando true, bloqueia o build se reorganização for necessária sem executá-la
 Não pode ser definido como false sem usar -AllowReorg — a tentativa é bloqueada por política.
 
 .PARAMETER DoNotExecuteReorg
-Quando true, gera o script de reorg sem executá-lo. Default: false.
-Ignorado quando FailIfReorg=true porque o build falha antes de chegar à reorg.
+Sem efeito prático: é ignorado com FailIfReorg=true, e -AllowReorg o força para false.
+Não serve para gerar o script de reorganização sem executá-lo. Default: false.
 
 .PARAMETER AllowReorg
 Switch. Quando presente, sobrescreve FailIfReorg para false e DoNotExecuteReorg para false.

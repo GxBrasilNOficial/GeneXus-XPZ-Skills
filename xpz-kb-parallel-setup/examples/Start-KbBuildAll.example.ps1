@@ -25,7 +25,7 @@ Monitoramento. -StartWatcher exige -MonitorLogPath; sem ele, o motor bloqueia co
 causeId watcher-sem-monitor-log. -MonitorLogPath pode ser usado sozinho.
 
 Deploy. O gate de publicação só atua com -PostImportDeployValidation ou -StrictDeployBinCheck e
-metadata válida; publicação desatualizada ou não verificável sai com exit 49. Com
+metadata válida; publicação desatualizada sai com exit 49. Com
 deployment_hosting_kind ausente ou inválido, o motor pula o gate e não falha por isso.
 
 Modo desacoplado (build que sobrevive ao fechamento da sessão) não passa por este wrapper: é a
@@ -47,7 +47,8 @@ Opcional. Diretório de execução do build. Padrão: <ParallelKbRoot>\Temp\xpz-
 Opcional. Arquivo de resultado JSON. Padrão: <WorkingDirectory>\build-all.log.
 
 .PARAMETER EnvironmentName
-Opcional. Environment de deploy, obrigatório quando kb_environment_count > 1.
+Opcional. Environment de deploy. Sem ele, em KB com mais de um environment, o motor usa
+deployment_environment_name do metadado e bloqueia se esse campo estiver vazio.
 
 .PARAMETER KbMetadataPath
 Opcional. Metadado alternativo. Sem ele, o motor lê kb-source-metadata.md da pasta paralela.
@@ -228,11 +229,12 @@ if (-not (Test-Path -LiteralPath $enginePath -PathType Leaf)) {
 
 if ([string]::IsNullOrWhiteSpace($WorkingDirectory)) {
     $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + ([guid]::NewGuid().ToString('N').Substring(0, 8))
-    $WorkingDirectory = Join-Path $ParallelKbRoot ('Temp\xpz-build-' + $runId)
+    # Combine, e não Join-Path: unidade inexistente precisa chegar ao motor, que responde com exit 46.
+    $WorkingDirectory = [System.IO.Path]::Combine($ParallelKbRoot, 'Temp\xpz-build-' + $runId)
 }
 
 if ([string]::IsNullOrWhiteSpace($LogPath)) {
-    $LogPath = Join-Path $WorkingDirectory 'build-all.log'
+    $LogPath = [System.IO.Path]::Combine($WorkingDirectory, 'build-all.log')
 }
 
 $engineArgs = @{
