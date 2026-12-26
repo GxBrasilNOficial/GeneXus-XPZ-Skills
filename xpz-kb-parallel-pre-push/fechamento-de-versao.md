@@ -40,6 +40,8 @@ Até entregar esse parecer, evite que buscas e comandos exibam conteúdo dos reg
 
 O caderno mostra só pelo nome os registros de fechamento e o arquivo novo que o Git aponte como renome de um deles. Deixe a pasta das passadas fora das suas buscas e leia o caderno só pelos comandos. Na dúvida se um arquivo é registro, pergunte ao responsável pelo nome, sem abri-lo; se for, reabra com `Open -Replace -RecordName '<caminho>'`.
 
+**Pasta ignorada pelo Git não faz parte da revisão.** O que está nela não vai no push: não a investigue nem a inclua em buscas. As exceções são o que esta própria revisão gravou e a evidência técnica que um ponto do delta exija, como log de build ou o XPZ de origem; nesse caso, abra só o arquivo necessário. Decisão do responsável se procura em documento versionado.
+
 ### Estudar cada mudança
 
 Nenhuma mudança fica sem estudo; a única exceção são os registros de fechamento, que entram só pelo nome e são lidos no confronto. Essa exclusão não torna a revisão parcial. O orçamento e o recorte da Fase 2c não limitam esta passada, e tamanho, custo e tempo não justificam deixar mudança sem estudo.
