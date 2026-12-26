@@ -133,21 +133,24 @@ def without_running_lines(pages):
         moving.update({(key(t), i, n - number) for t in lines for i, n in enumerate(numbers(t))})
     kept, removed = [], set()
     for number, page in enumerate(pages, 1):
-        rest, numbered = [], set()
-        for text, at in page:
+        rest, numbered = [], {}
+        for place, (text, at) in enumerate(page):
             k = key(text)
             same = [fixed[k, i, n] > len(pages) / 2 for i, n in enumerate(numbers(text))]
             follows = [moving[k, i, n - number] > len(pages) / 2 for i, n in enumerate(numbers(text))]
             drop = at_edge(at) and k in running and all(a or b for a, b in zip(same, follows))
-            # O número da página sai uma vez só: outro igual na mesma página pode ser conteúdo.
-            if drop and not all(same):
-                drop = k not in numbered
-                numbered.add(k)
             if drop:
                 removed.add(k)
-            else:
-                rest.append((text, at))
-        kept.append(rest)
+            # O número da página sai uma vez só, o mais perto da borda: outro igual na mesma
+            # página pode ser conteúdo.
+            if drop and not all(same):
+                drop = False
+                if k not in numbered or abs(at - 0.5) > numbered[k][0]:
+                    numbered[k] = (abs(at - 0.5), place)
+            if not drop:
+                rest.append((place, text, at))
+        gone = {place for _, place in numbered.values()}
+        kept.append([(text, at) for place, text, at in rest if place not in gone])
     return kept, sorted(removed)
 
 
