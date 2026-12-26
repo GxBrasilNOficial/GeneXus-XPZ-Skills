@@ -25,7 +25,7 @@ Monitoramento. -StartWatcher exige -MonitorLogPath; sem ele, o motor bloqueia co
 causeId watcher-sem-monitor-log. -MonitorLogPath pode ser usado sozinho.
 
 Deploy. O gate de publicação só atua com -PostImportDeployValidation ou -StrictDeployBinCheck e
-metadata válida; publicação desatualizada sai com exit 49. Com
+metadata válida; publicação desatualizada ou não verificável sai com exit 49. Com
 deployment_hosting_kind ausente ou inválido, o motor pula o gate e não falha por isso.
 
 Modo desacoplado (build que sobrevive ao fechamento da sessão) não passa por este wrapper: é a
