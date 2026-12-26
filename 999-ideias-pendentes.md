@@ -4185,11 +4185,20 @@ Em `scripts/GeneXusWritabilityOperational.py`, um acervo sem a pasta `Attribute`
 
 A decidir: se uma KB sem nenhum `SubTypeGroup` pode legitimamente não ter a pasta, o erro sem frente é rigor demais; se a ausência indica acervo incompleto, o silêncio com frente é falha.
 
-## XML de modelo da frente fora da raiz e das pastas de tipo é ignorado sem aviso — 2026-12-25
+## XML da frente ignorado sem aviso pela verificação de gravabilidade — 2026-12-25
 
-- **Importância** — média (falso `pass` possível; hoje se evita mantendo os XMLs na raiz da pasta da frente, que é a convenção da `xpz-builder`).
-- **Maturidade** — pesquisa feita (reproduzido em cenário sintético; falta gatilho de caso real e a decisão entre bloquear e ler).
+- **Importância** — média (falso `pass` possível nos dois casos; hoje se evita mantendo os XMLs na raiz da pasta da frente, que é a convenção da `xpz-builder`, e o atributo `type` em minúsculas, como o GeneXus grava).
+- **Maturidade** — pesquisa feita (os dois casos reproduzidos em cenário sintético; falta gatilho de caso real e, no primeiro, a decisão entre bloquear e ler).
 
-Em `scripts/GeneXusWritabilityOperational.py`, `_front_model_sources` lê só os `*.xml` da raiz da frente e, recursivamente, os das pastas `Attribute`, `Table`, `Transaction` e `SubTypeGroup`. Um XML de modelo em outra subpasta (ensaiado: `Attributes/` e `Objetos/`) não entra no modelo, sem erro. No ensaio, o atributo da frente vira fórmula: na raiz ou em `Attribute/` o 9-PNW responde `fail`; nas outras duas subpastas responde `pass`. As `Procedure` da mesma frente são encontradas em qualquer subpasta, e o `Build-GeneXusImportFileEnvelope.ps1` empacota os caminhos que recebe, de qualquer pasta. O comportamento é anterior à retirada da cópia do acervo (a versão antiga responde igual).
+**Caso 1 — XML de modelo fora da raiz e das pastas de tipo.** Em `scripts/GeneXusWritabilityOperational.py`, `_front_model_sources` lê só os `*.xml` da raiz da frente e, recursivamente, os das pastas `Attribute`, `Table`, `Transaction` e `SubTypeGroup`. Um XML de modelo em outra subpasta (ensaiado: `Attributes/` e `Objetos/`) não entra no modelo, sem erro. No ensaio, o atributo da frente vira fórmula: na raiz ou em `Attribute/` o 9-PNW responde `fail`; nas outras duas subpastas responde `pass`. As `Procedure` da mesma frente são encontradas em qualquer subpasta, e o `Build-GeneXusImportFileEnvelope.ps1` empacota os caminhos que recebe, de qualquer pasta. O comportamento é anterior à retirada da cópia do acervo (a versão antiga responde igual).
 
 Direção sugerida: com frente, acusar com erro claro todo XML de atributo ou de objeto de modelo encontrado fora da raiz e das quatro pastas, em vez de passar a lê-lo.
+
+**Caso 2 — `Procedure` escrita com `Type=` (2026-12-26).** A busca de `Procedure` na pasta da frente lê só o atributo `type`, em minúsculas, enquanto `_front_model_sources` aceita qualquer grafia. No ensaio, a frente tem duas `Procedure` e a que grava num atributo transformado em fórmula dá `fail` escrita com `type=` e `pass` escrita com `Type=`, porque fica fora da análise sem aviso. A versão anterior à retirada da cópia do acervo responde igual. `_procedure_source` também lê `type` e `guid` só em minúsculas, mas ali o resultado é um erro explícito. Direção sugerida: ler esses atributos sem distinguir maiúsculas nos dois pontos, como na composição do modelo.
+
+## Link dentro do acervo para XML do próprio acervo deixa a identidade ambígua — 2026-12-26
+
+- **Importância** — baixa (exige link criado à mão dentro do acervo; está declarado como limitação conhecida no `CHANGELOG`).
+- **Maturidade** — ideia (apontado em revisão por pares; sem reprodução registrada).
+
+Na verificação de gravabilidade com frente, um link dentro do acervo apontando para um XML do próprio acervo faz a análise de `Transaction` acusar identidade ambígua.
