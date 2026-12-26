@@ -13,7 +13,7 @@ pwsh -File <repo-skills>\scripts\Invoke-XpzKbParallelPrePushPhase1.ps1 -RepoRoot
 - **`-RepoRoot`** *(default: diretório corrente)* — raiz da pasta paralela da KB a validar.
 - **`-BaseRef`** *(default: `origin/main`)* — referência git base; o intervalo avaliado é `BaseRef..HEAD`.
 - **`-ConfigPath`** *(default: `<RepoRoot>\kb-parallel-pre-push.config.json`)* — config local (wrappers K8/K9 + tokens de camada).
-- **`-SkipFetch`** *(switch)* — pula `git fetch origin`; usa a `BaseRef` local atual **conscientemente** (ver `fetchStatus` abaixo).
+- **`-SkipFetch`** *(switch)* — pula `git fetch origin`; usa a `BaseRef` local atual **conscientemente** (ver `fetchStatus` abaixo). É a forma indicada logo depois de um `git fetch origin` direto bem-sucedido.
 - **`-AsText`** *(switch)* — saída humana em vez do JSON padrão. **`-AsJson` é no-op** (JSON já é o default).
 
 ## Contrato de saída
@@ -23,7 +23,7 @@ JSON de máquina por padrão no stdout, com os campos: `range`, `baseRef`, `base
 - **`baseSha` / `headSha`**: hashes completos de `BaseRef` e `HEAD` (`null` se a ref não resolver), resolvidos após o fetch e antes dos demais gates, e conferidos no fim. As operações do orquestrador sobre commits usam esses hashes; K1–K4/K11 recebem o hash da base, mas ainda usam `HEAD`, e vários gates leem o disco. Por isso, não troque de branch nem faça commit na pasta durante a Fase 1: uma troca desfeita antes do fim não é detectada. São os hashes que o [roteiro de fechamento](fechamento-de-versao.md) manda registrar.
 - **`closureReview`**: sinal informativo de fechamento de versão; **não** altera `pushReadiness` nem o exit code. Detecta, **só pelo nome** (sem ler conteúdo), caminhos que casam o token `closureRecordPattern` no intervalo (`recordsInRange`) ou pendentes na árvore de trabalho, inclusive não rastreados (`recordsInWorkingTree`); num renome, o caminho de origem também conta. Com `detected=true`, traz `nextStep` mandando ler o roteiro de fechamento antes da Fase 2. `detected=false` não descarta fechamento: o pedido do usuário continua sendo gatilho. `patternWarning` é nulo no caso normal; quando `closureRecordPattern` vem vazio, com tipo que não é texto ou com regex inválida na config (chave ausente não conta), traz o aviso, e o motor usa o padrão da casa. Se os registros da KB tiverem nome fora desse padrão, `detected=false` não é confiável e a omissão de trecho no G4 não os protege; ver o passo 3 do [`SKILL.md`](SKILL.md).
 
-- **`fetchStatus`**: `skipped` (com `-SkipFetch`) | `ok` (fetch bem-sucedido) | `failed` (fetch falhou → gate G0 `unknown`). `skipped` e `ok` **não** são erro e, por si sós, não adicionam gate G0.
+- **`fetchStatus`**: `skipped` (com `-SkipFetch`) | `ok` (fetch bem-sucedido) | `failed` (fetch falhou → gate G0 `unknown`, com a mensagem do Git em `detail` e o próximo passo em `message`). `skipped` e `ok` **não** são erro e, por si sós, não adicionam gate G0.
 - **`configFound`**: `true`/`false` — se o `kb-parallel-pre-push.config.json` foi lido.
 
 ### Severidade consolidada (`pushReadiness`)

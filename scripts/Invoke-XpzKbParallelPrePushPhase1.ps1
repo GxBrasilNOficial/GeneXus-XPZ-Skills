@@ -264,10 +264,13 @@ function Get-G4WhitespaceClassification {
 # ---- G0: fetch ----
 $fetchStatus = 'skipped'
 if (-not $SkipFetch) {
-  git -C $RepoRoot fetch origin 2>$null
-  if ($LASTEXITCODE -ne 0) {
+  $fetchOutput = @(git -C $RepoRoot fetch origin 2>&1)
+  $fetchExit = $LASTEXITCODE
+  if ($fetchExit -ne 0) {
     $fetchStatus = 'failed'
-    Add-Gate 'G0' 'unknown' "git fetch origin falhou (exit $LASTEXITCODE) -- BaseRef pode estar defasado contra o remoto; rode -SkipFetch para usar a ref local conscientemente"
+    # Credencial embutida na URL do remoto nao pode vazar para o relatorio.
+    $fetchDetail = @($fetchOutput | ForEach-Object { ([string]$_).Trim() -replace '://[^/\s]*@', '://' } | Where-Object { $_ })
+    Add-Gate 'G0' 'unknown' "git fetch origin falhou (exit $fetchExit) -- BaseRef pode estar defasado contra o remoto; rode 'git fetch origin' direto na pasta e, se der certo, repita com -SkipFetch. Mensagem do Git em detail" $fetchDetail
   } else {
     $fetchStatus = 'ok'
   }

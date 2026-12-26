@@ -216,6 +216,15 @@ try {
   $o8 = Invoke-Orch -Root $r8.Root -BaseRef $r8.Base -NoSkipFetch
   Assert-True ($o8.json.pushReadiness -eq 'blocked') "8: blocked esperado; obtido $($o8.json.pushReadiness)"
   Assert-True ((@($o8.json.gates | Where-Object { $_.id -eq 'G0' })[0]).status -eq 'unknown') "8: G0 unknown (fetch fail) esperado"
+  Assert-True (@((@($o8.json.gates | Where-Object { $_.id -eq 'G0' })[0]).detail).Count -gt 0 -and (@($o8.json.gates | Where-Object { $_.id -eq 'G0' })[0]).detail) "8: G0 deveria trazer a mensagem do Git em detail"
+
+  # --- 8b: credencial na URL do remoto nao vaza no detail nem na saida ---
+  & git -C $r8.Root remote add origin 'https://usuario:segredo-de-teste@127.0.0.1:1/x.git' 2>$null
+  $o8b = Invoke-Orch -Root $r8.Root -BaseRef $r8.Base -NoSkipFetch
+  $g8b = @($o8b.json.gates | Where-Object { $_.id -eq 'G0' })[0]
+  Assert-True ($g8b.status -eq 'unknown') "8b: G0 unknown esperado"
+  Assert-True ((@($g8b.detail) -join ' ') -match '127\.0\.0\.1') "8b: detail deveria trazer o erro do Git com o host"
+  Assert-True (($o8b.json | ConvertTo-Json -Depth 12) -notmatch 'segredo-de-teste') "8b: credencial da URL vazou na saida"
 
   # --- 9: G5 broken -> block ---
   $r9 = New-OrchBase
