@@ -485,8 +485,14 @@ try {
   $texts = @{}
   $current = (Invoke-Pass $r5 'Next').stdout
   $external = New-Study $r5
+  $olderSeen = 0
   for ($guard = 0; $guard -lt 40 -and $current -match 'mudança M\d+ de'; $guard++) {
     $p = Read-Piece $current
+    $wantOlder = @{ 'lei-v2.pdf' = 'lei-v1.pdf'; 'tabela-v2.xlsx' = 'tabela-v1.xlsx'; 'nota-v2.pdf' = 'nota-v1.pdf'; 'nota-v3.pdf' = 'nota-v2.pdf' }[$p.path]
+    if ($current -match 'Record -Kind extraction') {
+      if ($wantOlder) { Assert-True ($current -match "-PreviousPath '$([regex]::Escape($wantOlder))'") "$($p.path) deveria indicar $wantOlder como versão anterior: $current"; $olderSeen++ }
+      else { Assert-True ($current -notmatch 'a versão anterior deste documento') "$($p.path) não tem versão anterior a indicar: $current" }
+    }
     if ($current -match 'o caderno lê o texto' -and $p.path -eq 'vazio.pdf') {
       if ($hasPdfReader) { Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id)) 'escaneado.*Não abrir como imagem: perguntar ao responsável' 'PDF sem texto' }
       $r = Invoke-Pass $r5 'Record' @('-Kind', 'impossible', '-Id', $p.id, '-Text', 'escaneado')
@@ -539,6 +545,7 @@ try {
     if ($guard -lt 4) { Assert-True ($current.Trim() -eq (Invoke-Pass $r5 'Next').stdout.Trim()) 'o trecho devolvido pelo Record deveria ser o do Next.' }
   }
   Assert-True ($current -match 'todas as mudanças têm estudo') "percurso pelo Record deveria chegar ao fim: $current"
+  Assert-True ($olderSeen -eq 4) "quatro binários deveriam indicar a versão anterior; obtido $olderSeen"
   $all5 = $texts.Values -join "`n"
   Assert-True ($texts['v2/igual.xsd'] -match 'mesmo conteúdo de v1/igual\.xsd' -and $all5 -notmatch 'IGUAL linha') 'cópia deveria trazer só o nome do par, inclusive dentro do ZIP.'
   Assert-True ($texts['v2/muda.xsd'] -match 'parecido com v1/muda\.xsd' -and $texts['v2/muda.xsd'] -match 'MUDA linha ANTES' -and $texts['v2/muda.xsd'] -match 'MUDA linha DEPOIS' -and $texts['v2/muda.xsd'] -notmatch 'MUDA linha 100 ') 'versão nova deveria trazer só a diferença.'

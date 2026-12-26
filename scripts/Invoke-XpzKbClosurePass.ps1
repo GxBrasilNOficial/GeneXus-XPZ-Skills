@@ -867,6 +867,35 @@ function Get-PieceCodes {
   param($Nb, $Change, [string]$Mode, [int]$Number)
   return @(1..3 | ForEach-Object { (Get-Sha256 "$($Nb.salt)|$($Change.id)|$Mode|$Number|$_").Substring(0, 4) })
 }
+function Split-VersionedName {
+  # 'NT-1-v1.62-x.pdf' vira o prefixo 'NT-1-' e a versão ordenável; sem marca de versão, $null.
+  param([string]$Name)
+  $m = [regex]::Match($Name, '^(?<head>.*?)(?<![a-z0-9])(versão|versao|version|ver|rev|v)[._ -]?(?<n>\d+(\.\d+)*)(?<l>[a-z]?)(?![a-z0-9])', 'IgnoreCase')
+  if (-not $m.Success -or -not $m.Groups['head'].Value.Trim(' ._-'.ToCharArray())) { return $null }
+  return [pscustomobject]@{
+    head = $m.Groups['head'].Value.ToLowerInvariant()
+    key  = ((@($m.Groups['n'].Value.Split('.')) | ForEach-Object { $_.PadLeft(12, '0') }) -join '.') + $m.Groups['l'].Value.ToLowerInvariant()
+  }
+}
+function Get-OlderVersions {
+  # Na mesma pasta: mesma extensão, mesmo nome até a marca de versão e versão menor; a mais nova primeiro.
+  param($Nb, $Change)
+  $slash = $Change.path.LastIndexOf('/')
+  $dir = $Change.path.Substring(0, $slash + 1)
+  $own = Split-VersionedName $Change.path.Substring($slash + 1)
+  if ($null -eq $own) { return }
+  $names = foreach ($sha in @($Nb.headSha, $Nb.baseSha)) {
+    $query = @('ls-tree', '-z', '--name-only', $sha) + $(if ($dir) { @('--', $dir) } else { @() })
+    (Invoke-GitText -Arguments $query -OkExit @(0, 128)).Split([char]0)
+  }
+  $found = foreach ($path in @($names | Where-Object { $_ } | Sort-Object -Unique -CaseSensitive)) {
+    if ([System.IO.Path]::GetExtension($path) -ne [System.IO.Path]::GetExtension($Change.path)) { continue }
+    if ([regex]::IsMatch($path, $Nb.recordPattern) -or @($Nb.records) -contains $path) { continue }
+    $other = Split-VersionedName $path.Substring($dir.Length)
+    if ($null -ne $other -and $other.head -ceq $own.head -and [string]::CompareOrdinal($other.key, $own.key) -lt 0) { [pscustomobject]@{ path = $path; key = $other.key } }
+  }
+  return @($found | Sort-Object -Property key, path -Descending | Select-Object -First 3 | ForEach-Object { $_.path })
+}
 function Format-Piece {
   param($Nb, $Change, $Pieces, [string]$Mode, [int]$Number)
   $body = @($Pieces[$Number - 1])
@@ -882,7 +911,12 @@ function Format-Piece {
   if ($Change.extracted -and $Change['strikeMarked']) { 'atenção: só vale o texto em vigor; o que está em [riscado: ...] deixou de valer. Não abrir o PDF como imagem' }
   elseif ($Change.extracted -and $Change.path -match '(?i)\.(pdf|docx?|odt|rtf)$') { 'atenção: esta extração não mostra texto riscado, e só vale o texto em vigor. Não abrir o documento como imagem: dizer no estudo que o riscado não foi conferido e, se uma dúvida depender disso, levá-la assim ao responsável' }
   if ($Number -gt 1 -and $Change.status -ne 'studied') { "notas dos trechos anteriores: Next -View notes -Id $($Change.id)" }
-  if ($needsText -and ($Change['workbook'] -or $Change.path -like '*.pdf')) { "gravar: $how -Id $($Change.id)"
+  $older = @(if ($needsText -and $Change.gitStatus -eq 'A') { Get-OlderVersions $Nb $Change })
+  if ($older.Count) {
+    $byAgent = -not ($Change['workbook'] -or $Change.path -like '*.pdf')
+    "gravar: $how -Id $($Change.id)$(if ($byAgent) { ' -InputPath <texto extraído>' }) -PreviousPath '$($older[0].Replace("'", "''"))'$(if ($byAgent) { ' -OldInputPath <texto dele>' })"
+    "pelo nome, a versão anterior deste documento é a indicada em -PreviousPath: o trecho traz só a diferença, e o estudo diz o que mudou entre as duas$(if ($older.Count -gt 1) { ". Mais antigas: $(@($older | Select-Object -Skip 1) -join '; ')" }). Se não for o mesmo documento, gravar sem $(if ($byAgent) { '-PreviousPath e -OldInputPath' } else { '-PreviousPath' })"
+  } elseif ($needsText -and ($Change['workbook'] -or $Change.path -like '*.pdf')) { "gravar: $how -Id $($Change.id)"
     if ($Change.gitStatus -eq 'A') { 'se for versão nova de outro arquivo do repositório, do mesmo tipo, juntar -PreviousPath <caminho dele>: o trecho traz só a diferença' } }
   elseif ($needsText) { "gravar: $how -Id $($Change.id) -InputPath <texto extraído>$(if ($Change.gitStatus -notin @('A', 'D')) { ' -OldInputPath <texto da versão anterior>' })"
     if ($Change.gitStatus -eq 'A') { 'se for versão nova de outro arquivo do repositório, juntar -PreviousPath <caminho dele> -OldInputPath <texto dele>: o trecho traz só a diferença' } }
