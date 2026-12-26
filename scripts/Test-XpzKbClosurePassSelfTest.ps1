@@ -101,13 +101,14 @@ function Write-StruckPdf {
   if ($Middle) {
     foreach ($n in 1..40) { $ops.Add("BT /F1 10 Tf 50 $(800 - 15 * $n) Td (Art. $n $(if ($n -eq 2) { "$Middle em vigor" } else { 'texto oficial' })) Tj ET") }
     # Sublinhado em "Art. 3": abaixo da linha de base, não é riscado.
+    # Uma anotação só risca o fim de "Art. 7" e o começo de "Art. 8".
     # Courier 10: cada letra ocupa 6 pontos; "Art. 2 " tem 7 letras.
     if ($Strike) { $ops.Add("$(50 + 7 * 6) 772.5 $($Middle.Length * 6) 0.5 re f"); $ops.Add("50 753.5 36 0.5 re f") }
   }
   $stream = $ops -join "`n"
   $objects = @(
     '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>'
-    ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >>' + $(if ($Strike) { ' /Annots [<< /Type /Annot /Subtype /StrikeOut /Rect [50 723 86 735] >> << /Type /Annot /Subtype /Link /Rect [0 0 9 9] /Contents <FEFF006> >> << /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI <FFFE69> >> >>]' }) + ' >>')
+    ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >>' + $(if ($Strike) { ' /Annots [<< /Type /Annot /Subtype /StrikeOut /Rect [50 723 86 735] >> << /Type /Annot /Subtype /StrikeOut /Rect [50 677 170 705] /QuadPoints [92 705 170 705 92 693 170 693 50 690 86 690 50 678 86 678] >> << /Type /Annot /Subtype /Link /Rect [0 0 9 9] /Contents <FEFF006> >> << /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI <FFFE69> >> >>]' }) + ' >>')
     "<< /Length $($stream.Length) >>`nstream`n$stream`nendstream", '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>')
   $body = "%PDF-1.4`n"; $offsets = @()
   for ($i = 0; $i -lt $objects.Count; $i++) { $offsets += $body.Length; $body += "$($i + 1) 0 obj`n$($objects[$i])`nendobj`n" }
@@ -527,6 +528,8 @@ try {
       $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', $old, '-PreviousPath', $previous)
       if ($p.path -eq 'nota-v3.pdf') {
         Assert-Refused $r 'precisa vir inteiro' 'par em ciclo'
+        $same = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', $new, '-PreviousPath', 'nota-v1.pdf')
+        Assert-True ($same.stdout -match 'algo que a extração não mostra' -and $same.stdout -notmatch 'só de codificação') "binário com texto igual não deveria afirmar a causa da diferença: $($same.stdout)"
         $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', $new, '-OldInputPath', $old, '-PreviousPath', 'nota-v1.pdf')
       }
     } else {
@@ -534,7 +537,7 @@ try {
       $common = @('-Id', $p.id, '-Part', $p.part, '-Codes', ($p.codes -join ','))
       if ($p.part -ne $p.parts) { $r = Invoke-Pass $r5 'Record' (@('-Kind', 'notes', '-Text', "nota curta 'com aspas' $($p.part)") + $common) }
       else {
-        $input5 = if ($p.path -eq 'copia.sql') { New-Study $r5 'interno' '["Next M002 trecho único","Estudos M001 e M002"]' } else { $external = New-Study $r5; $external }
+        $input5 = if ($p.path -eq 'copia.sql') { New-Study $r5 'interno' '["Next M002 trecho único","Estudos M001 e M002","M1234 trecho 2","Estudo M1234"]' } else { $external = New-Study $r5; $external }
         $r = Invoke-Pass $r5 'Record' (@('-Kind', 'study', '-InputPath', $input5) + $common)
         Assert-True (($null -ne $r.json.PSObject.Properties['warning']) -eq ($p.path -eq 'copia.sql')) "aviso de consulta só em código sem consulta externa ($($p.path)): $($r.stdout.Split("`n")[0])"
       }
@@ -554,7 +557,11 @@ try {
   Assert-True ($texts['Parecido.md'] -match 'SEGREDO linha 100 ' -and $texts['Parecido.md'] -notmatch 'Revisao-Fechamento') 'registro de fechamento não pode servir de par.'
   if ($hasPdfReader) {
     $law = $texts['lei-v2.pdf']
-    Assert-True ($law -match '(?m)^\+.*Art\. 2 \[riscado: prazo de dez dias\] em vigor' -and $law -match '(?m)^-.*Art\. 2 prazo de dez dias em vigor' -and $law -match '\[riscado: Art\. 5\] texto oficial' -and $law -notmatch 'riscado: Art\. 3' -and $law -notmatch 'Art\. 20 ' -and $law -match 'o que está em \[riscado' -and $law -match 'texto riscado: páginas 1') "PDF deveria trazer só a diferença, com o riscado marcado: $law"
+    Assert-True ($law -match '(?m)^\+.*Art\. 2 \[riscado: prazo de dez dias\] em vigor' -and $law -match '(?m)^-.*Art\. 2 prazo de dez dias em vigor' -and $law -match '\[riscado: Art\. 5\] texto oficial' -and $law -match 'Art\. 7 \[riscado: texto oficial\]' -and $law -match '\[riscado: Art\. 8\] texto oficial' -and $law -notmatch 'riscado: Art\. 3' -and $law -notmatch 'Art\. 20 ' -and $law -match 'o que está em \[riscado' -and $law -match 'texto riscado: páginas 1') "PDF deveria trazer só a diferença, com o riscado marcado: $law"
+    # Rodapé: sai o número da página e o cabeçalho fixo; número solto que não segue as páginas fica.
+    $probe = "import importlib,sys; sys.path.insert(0, sys.argv[1]); m = importlib.import_module('Read-XpzPdfText'); pages = [[('NT 2025 v1', .05), ('corpo %d' % i, .5), ('Pag %d / 5' % i, .95), (str(i), .96)] for i in range(1, 6)]; pages[1] += [('55', .9)]; pages[2] += [('3', .9)]; kept, gone = m.without_running_lines(pages); print([[t for t, _ in p] for p in kept], gone)"
+    $kept = [string](& python -B -c $probe $PSScriptRoot)
+    Assert-True ($kept -eq "[['corpo 1'], ['corpo 2', '55'], ['corpo 3', '3'], ['corpo 4'], ['corpo 5']] ['#', 'NT # v#', 'Pag # / #']") "rodapé deveria sair sem levar número do texto: $kept"
   } else { 'AVISO: pdfplumber ausente; a leitura de PDF não foi testada' }
   Assert-True ($texts['nota-v2.pdf'] -match 'não mostra texto riscado' -and $texts['tabela-v2.xlsx'] -notmatch 'não mostra texto riscado') 'o aviso de texto riscado deveria acompanhar só o trecho de documento extraído.'
   Assert-True ($texts['nota-v2.pdf'] -match 'VALOR-VELHO' -and $texts['nota-v2.pdf'] -match 'VALOR-nota-v2' -and $texts['nota-v2.pdf'] -notmatch 'NOTA linha 100 ') 'binário novo com par deveria trazer só a diferença do texto.'

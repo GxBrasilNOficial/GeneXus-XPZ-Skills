@@ -431,9 +431,9 @@ function ConvertTo-RowsMaterial {
 function ConvertTo-PairMaterial {
   # Texto novo mostrado como diferença em relação a outro. Se a diferença não for menor
   # que o texto inteiro, vale o texto inteiro ($null).
-  param([AllowEmptyString()][string]$OldText, [AllowEmptyString()][string]$NewText, [string]$Note)
+  param([AllowEmptyString()][string]$OldText, [AllowEmptyString()][string]$NewText, [string]$Note, [string]$EqualNote = '[texto igual; a diferença é só de codificação ou quebra de linha]')
   $rows = Get-FullDiff $OldText.Replace("`r`n", "`n") $NewText.Replace("`r`n", "`n")
-  if ($rows.Count -eq 0) { return [pscustomobject]@{ lines = @($Note, '[texto igual; a diferença é só de codificação ou quebra de linha]') } }
+  if ($rows.Count -eq 0) { return [pscustomobject]@{ lines = @($Note, $EqualNote) } }
   $w = ConvertTo-RowsMaterial -Rows $rows.ToArray() -Note $Note
   $size = 0
   foreach ($l in $w.lines) { $size += $l.Length }
@@ -942,7 +942,7 @@ function Write-Pages {
 function Get-ExternalConsults {
   # Trecho, nota ou estudo do próprio caderno não é consulta.
   param($Study)
-  return @(@($Study.consulted) | Where-Object { -not [regex]::IsMatch($_, '^\s*(Next\b|M\d{3}\b|(Estudos?|Notas?|Trechos?|Mudanças?)\b.*\bM\d{3}\b)', 'IgnoreCase') })
+  return @(@($Study.consulted) | Where-Object { -not [regex]::IsMatch($_, '^\s*(Next\b|M\d{3,}\b|(Estudos?|Notas?|Trechos?|Mudanças?)\b.*\bM\d{3,}\b)', 'IgnoreCase') })
 }
 function Get-StudyGroups {
   # Um grupo por estudo próprio, com as mudanças que o repetem.
@@ -1344,6 +1344,7 @@ function Invoke-RecordCommand {
       $pairName = if ($isModified) { 'versão anterior deste arquivo' } elseif ($PreviousPath) { $PreviousPath.Trim().Replace('\', '/') } else { '' }
       if ($change.gitStatus -eq 'D' -and ($PreviousPath -or $OldInputPath)) { Deny 'arquivo removido não tem versão anterior a comparar' }
       $book = $null; $oldBook = $null; $w = $null; $discarded = ''
+      $equalNote = '[o texto extraído é igual; se os arquivos diferem, é em algo que a extração não mostra, como formatação ou imagem]'
       $pdf = if ($change.path -like '*.pdf') { Read-PdfText (Join-Path (Get-PassDir $nb.passId) $change.blobFiles[0]) }
       $isPdfRead = $null -ne $pdf -and $pdf.status -eq 'ok'
       if ($isPdfRead) {
@@ -1363,7 +1364,7 @@ function Invoke-RecordCommand {
         $texts[$label] = $pdf.text
         if ($null -ne $oldPdf -and $oldPdf.status -eq 'ok') {
           $texts['VERSÃO ANTERIOR'] = $oldPdf.text
-          $w = ConvertTo-PairMaterial $oldPdf.text $pdf.text "[PDF: só a diferença em relação a: $pairName]"
+          $w = ConvertTo-PairMaterial $oldPdf.text $pdf.text "[PDF: só a diferença em relação a: $pairName]" $equalNote
         } elseif ($isModified) { $display.Add('[não consegui ler a versão anterior; só a nova é mostrada]') }
       } elseif ($change['workbook']) {
         if ($InputPath -or $OldInputPath) { Deny "$Id é planilha, e o próprio caderno a lê: repetir sem -InputPath e -OldInputPath$(if ($change.gitStatus -eq 'A') { '; se for versão nova de outra planilha, só com -PreviousPath' })" }
@@ -1377,7 +1378,7 @@ function Invoke-RecordCommand {
           if ($null -eq $oldBook) { Deny "$pairName não é planilha que o caderno leia: conferir o caminho ou repetir sem -PreviousPath" }
         }
         if ($book.unread.Count) { $display.Add("[não lido nesta planilha: $($book.unread -join ', '); abrir o arquivo se for preciso]") }
-        if ($null -ne $oldBook) { $w = ConvertTo-PairMaterial (Format-WorkbookCells $oldBook) (Format-WorkbookCells $book) "[planilha: só a diferença em relação a: $pairName. Cada linha é uma célula: chave da linha | coluna: valor]" }
+        if ($null -ne $oldBook) { $w = ConvertTo-PairMaterial (Format-WorkbookCells $oldBook) (Format-WorkbookCells $book) "[planilha: só a diferença em relação a: $pairName. Cada linha é uma célula: chave da linha | coluna: valor]" $equalNote }
         if ($null -eq $w) {
           $texts[$label] = Format-WorkbookRows $book
           if ($isModified -and $null -ne $oldBook) { $texts['VERSÃO ANTERIOR'] = Format-WorkbookRows $oldBook }
@@ -1398,7 +1399,7 @@ function Invoke-RecordCommand {
         }
         if ($pairName) {
           $texts['VERSÃO ANTERIOR'] = Read-InputText $OldInputPath 'a extração'
-          $w = ConvertTo-PairMaterial $texts['VERSÃO ANTERIOR'] $texts[$label] "[texto extraído: só a diferença em relação a: $pairName]"
+          $w = ConvertTo-PairMaterial $texts['VERSÃO ANTERIOR'] $texts[$label] "[texto extraído: só a diferença em relação a: $pairName]" $equalNote
           if ($null -eq $w -and $texts[$label].Length -gt $pieceChars) {
             # Entregar tudo sem avisar já custou uma revisão: quem extraiu decide.
             if ([string]::IsNullOrWhiteSpace($Text)) { Deny "a comparação não reduz o texto: quase toda linha saiu diferente. Conferir se o par é o certo e se a extração não põe em cada linha algo que muda sozinho (endereço, número de linha ou de página), e refazer os dois textos do mesmo modo. Se os documentos forem mesmo muito diferentes, repetir com -Text '<motivo>': o texto novo vem inteiro" }

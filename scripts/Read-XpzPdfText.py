@@ -7,8 +7,10 @@ comparada com a linha de base de cada letra, o que separa risco de sublinhado. N
 contada em pagesWithoutText.
 
 Uso: python Read-XpzPdfText.py <arquivo.pdf>
-Saída: JSON em UTF-8 com status, pages, pagesWithoutText, struckPages e text.
-  status: ok | no-library (falta pdfplumber) | unreadable | no-text
+Saída: JSON em UTF-8 com status, pages, pagesWithoutText, struckPages, runningLines
+(cabeçalhos e rodapés repetidos, tirados do texto; # no lugar dos números) e text.
+  status: ok | no-text | no-library (falta pdfplumber) | unreadable (com detail, o motivo).
+  Os dois últimos vêm sem os demais campos.
 EXIT: 0 sempre que houver JSON; 2 em uso incorreto.
 """
 import bisect
@@ -35,8 +37,14 @@ def struck_marks(page):
     for note in resolve1(page.page_obj.annots) or []:
         note = resolve1(note) or {}
         if "StrikeOut" in str(note.get("Subtype", "")):
-            x0, y0, x1, y1 = (float(resolve1(v)) for v in resolve1(note["Rect"]))
-            notes.append((x0, x1, float(page.height) - y1, float(page.height) - y0))
+            # Cada quadrilátero é um trecho riscado; Rect envolve todos e pegaria texto em vigor.
+            quads = [float(resolve1(v)) for v in resolve1(note.get("QuadPoints")) or []]
+            if not quads or len(quads) % 8:
+                x0, y0, x1, y1 = (float(resolve1(v)) for v in resolve1(note["Rect"]))
+                quads = [x0, y0, x1, y0, x0, y1, x1, y1]
+            for i in range(0, len(quads), 8):
+                xs, ys = quads[i:i + 8:2], quads[i + 1:i + 8:2]
+                notes.append((min(xs), max(xs), float(page.height) - max(ys), float(page.height) - min(ys)))
     return marks, notes
 
 
@@ -98,18 +106,49 @@ def read_pages(job):
 
 
 def without_running_lines(pages):
-    """Tira cabeçalho e rodapé repetidos: só mudam com a página e poluem a comparação."""
+    """Tira cabeçalho e rodapé repetidos: só mudam com a página e poluem a comparação.
+
+    Cada número da linha precisa ser o mesmo na maioria das páginas ou acompanhar a
+    numeração delas. O que fugir disso pode ser conteúdo e fica no texto.
+    """
     def key(line):
         return re.sub(r"\d+", "#", line)
+
+    def numbers(line):
+        return [int(n) for n in re.findall(r"\d+", line)]
+
+    def at_edge(at):
+        return at < 0.12 or at > 0.88
 
     if len(pages) < 4:
         return pages, []
     seen = collections.Counter()
     for page in pages:
-        seen.update({key(t) for t, at in page if at < 0.12 or at > 0.88})
+        seen.update({key(t) for t, at in page if at_edge(at)})
     running = {k for k, n in seen.items() if n > len(pages) / 2}
-    kept = [[(t, at) for t, at in page if not ((at < 0.12 or at > 0.88) and key(t) in running)] for page in pages]
-    return kept, sorted(running)
+    fixed, moving = collections.Counter(), collections.Counter()
+    for number, page in enumerate(pages, 1):
+        lines = {t for t, at in page if at_edge(at) and key(t) in running}
+        fixed.update({(key(t), i, n) for t in lines for i, n in enumerate(numbers(t))})
+        moving.update({(key(t), i, n - number) for t in lines for i, n in enumerate(numbers(t))})
+    kept, removed = [], set()
+    for number, page in enumerate(pages, 1):
+        rest, numbered = [], set()
+        for text, at in page:
+            k = key(text)
+            same = [fixed[k, i, n] > len(pages) / 2 for i, n in enumerate(numbers(text))]
+            follows = [moving[k, i, n - number] > len(pages) / 2 for i, n in enumerate(numbers(text))]
+            drop = at_edge(at) and k in running and all(a or b for a, b in zip(same, follows))
+            # O número da página sai uma vez só: outro igual na mesma página pode ser conteúdo.
+            if drop and not all(same):
+                drop = k not in numbered
+                numbered.add(k)
+            if drop:
+                removed.add(k)
+            else:
+                rest.append((text, at))
+        kept.append(rest)
+    return kept, sorted(removed)
 
 
 def main():
