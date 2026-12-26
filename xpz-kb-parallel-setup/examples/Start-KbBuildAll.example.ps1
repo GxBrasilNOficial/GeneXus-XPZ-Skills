@@ -6,9 +6,10 @@ Wrapper local sanitizado para o build completo (BuildAll) de uma pasta paralela 
 
 .DESCRIPTION
 Repassa ao motor compartilhado Invoke-GeneXusKbBuildAll.ps1 sempre com -ParallelKbRoot e expõe
-todos os parâmetros públicos do motor. A pasta da rodada (buildall.msbuild, logs do MSBuild e
-probe) vai para <ParallelKbRoot>\Temp\xpz-msbuild-build\. Sem -WorkingDirectory e -LogPath, a
-rodada usa <ParallelKbRoot>\Temp\xpz-build-<data-hora>-<id>\ e build-all.log nessa pasta.
+todos os parâmetros públicos do motor. Os arquivos da rodada (buildall.msbuild, logs do MSBuild e
+probe) e uma cópia do resultado JSON ficam em <ParallelKbRoot>\Temp\xpz-msbuild-build\, quaisquer
+que sejam -WorkingDirectory e -LogPath. -WorkingDirectory é outra pasta: por padrão,
+<ParallelKbRoot>\Temp\xpz-build-<data-hora>-<id>\, que recebe só o resultado JSON (build-all.log).
 
 Forma de chamada. A única forma suportada é um processo dedicado:
   agente ou sem terminal: pwsh -NoProfile -NonInteractive -File <wrapper> ...
@@ -41,7 +42,8 @@ Caminho da KB nativa a ser buildada.
 Raiz desta pasta paralela (a que contém ObjetosDaKbEmXml). Obrigatória; precisa existir.
 
 .PARAMETER WorkingDirectory
-Opcional. Diretório de execução do build. Padrão: <ParallelKbRoot>\Temp\xpz-build-<data-hora>-<id>.
+Opcional. Pasta criada e registrada para esta execução; não define onde ficam os arquivos do MSBuild.
+Padrão: <ParallelKbRoot>\Temp\xpz-build-<data-hora>-<id>.
 
 .PARAMETER LogPath
 Opcional. Arquivo de resultado JSON. Padrão: <WorkingDirectory>\build-all.log.
