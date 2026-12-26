@@ -96,8 +96,9 @@
 .PARAMETER PreviousPath
   Record -Kind extraction: caminho, no repositório, do arquivo de que o binário novo é
   uma versão mais nova.
-  Planilha .xlsx/.xlsm: o próprio script lê as duas versões; não informar -InputPath
-  nem -OldInputPath.
+  Planilha .xlsx/.xlsm e PDF com texto: o próprio script lê as duas versões; não informar
+  -InputPath nem -OldInputPath. No PDF, o texto riscado sai como [riscado: ...]; isso usa
+  Python 3 com pdfplumber. Sem eles, vale o texto extraído por outra ferramenta.
 
 .PARAMETER SameAs
   Record -Kind study: mudança já estudada cujo estudo vale também para esta.
@@ -143,6 +144,7 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
 
 . (Join-Path $PSScriptRoot 'XpzAtomicTextWriteSupport.ps1')
+. (Join-Path $PSScriptRoot 'GeneXusPythonPrerequisite.ps1')
 
 # Um trecho cabe com folga na saída das ferramentas de agente (a menor medida mostra
 # cerca de 10 mil caracteres, com o cabeçalho, e corta o meio). Linha maior que o
@@ -716,6 +718,17 @@ function New-FileChanges {
   return $result.ToArray()
 }
 
+function Read-PdfText {
+  # Texto do PDF com o riscado marcado; status diferente de ok diz por que não deu.
+  param([string]$Path)
+  $python = Get-GeneXusPythonExecutable
+  if ($null -eq $python) { return @{ status = 'no-library' } }
+  $raw = (& $python.Source -X utf8 (Join-Path $PSScriptRoot 'Read-XpzPdfText.py') $Path 2>$null) -join "`n"
+  try { $read = $raw | ConvertFrom-Json -AsHashtable } catch { $read = $null }
+  if ($null -eq $read) { return @{ status = 'unreadable'; detail = 'o leitor não respondeu' } }
+  return $read
+}
+
 # ---- Caderno ----
 function Get-PassDir { param([string]$PassId) return (Join-Path $passesRoot $PassId) }
 function Write-PassFile {
@@ -797,6 +810,12 @@ function Get-MaterialPieces {
   param($Nb, $Change)
   if ($Change.binary -and -not $Change.extracted) {
     if ($Change['workbook']) { return , (Split-Pieces @('[planilha: o próprio caderno lê o conteúdo; gravar Record -Kind extraction como indicado acima, e o texto vem em seguida]')) }
+    if ($Change.path -like '*.pdf') {
+      return , (Split-Pieces @(
+          '[PDF: o caderno lê o texto e marca o riscado; gravar Record -Kind extraction como indicado acima, e o texto vem em seguida]'
+          '[não abrir PDF como imagem: custa muito e já trocou texto em vigor por riscado]'
+          @($Change.blobFiles | ForEach-Object { "arquivo: $(Join-Path (Get-PassDir $Nb.passId) $_)" })))
+    }
     return , (Split-Pieces @(
         '[binário: extrair o texto uma vez e gravar com Record -Kind extraction; depois o Next entrega o texto]'
         '[extrair não é ler: nome, número de páginas, hash ou nova extração não contam como estudo]'
@@ -860,10 +879,11 @@ function Format-Piece {
   "=== passada $($Nb.passId) | mudança $($Change.id) de $(@($Nb.changes).Count) | trecho $Number de $($Pieces.Count) ==="
   "arquivo: $($Change.path) [$($Change.gitStatus)]"
   "unidade: $($Change.unit)"
-  if ($Change.extracted -and $Change.path -match '(?i)\.(pdf|docx?|odt|rtf)$') { 'atenção: a extração não mostra texto riscado, e só vale o texto em vigor. Estudar pelo texto. Ver como imagem só a página que sustenta uma dúvida ou contradição a levar ao parecer (ao comparar versões, as duas), e não cada página que mudou; se não der, dizer isso na nota, no estudo e no registro' }
+  if ($Change.extracted -and $Change['strikeMarked']) { 'atenção: só vale o texto em vigor; o que está em [riscado: ...] deixou de valer. Não abrir o PDF como imagem' }
+  elseif ($Change.extracted -and $Change.path -match '(?i)\.(pdf|docx?|odt|rtf)$') { 'atenção: esta extração não mostra texto riscado, e só vale o texto em vigor. Não abrir o documento como imagem: dizer no estudo que o riscado não foi conferido e, se uma dúvida depender disso, levá-la assim ao responsável' }
   if ($Number -gt 1 -and $Change.status -ne 'studied') { "notas dos trechos anteriores: Next -View notes -Id $($Change.id)" }
-  if ($needsText -and $Change['workbook']) { "gravar: $how -Id $($Change.id)"
-    if ($Change.gitStatus -eq 'A') { 'se for versão nova de outra planilha do repositório, juntar -PreviousPath <caminho dela>: o trecho traz só a diferença' } }
+  if ($needsText -and ($Change['workbook'] -or $Change.path -like '*.pdf')) { "gravar: $how -Id $($Change.id)"
+    if ($Change.gitStatus -eq 'A') { 'se for versão nova de outro arquivo do repositório, do mesmo tipo, juntar -PreviousPath <caminho dele>: o trecho traz só a diferença' } }
   elseif ($needsText) { "gravar: $how -Id $($Change.id) -InputPath <texto extraído>$(if ($Change.gitStatus -notin @('A', 'D')) { ' -OldInputPath <texto da versão anterior>' })"
     if ($Change.gitStatus -eq 'A') { 'se for versão nova de outro arquivo do repositório, juntar -PreviousPath <caminho dele> -OldInputPath <texto dele>: o trecho traz só a diferença' } }
   else { "gravar: $how -Id $($Change.id) -Part $Number -Codes `"<os três códigos, na ordem, separados por vírgula>`"$(if ($how -like '*notes') { " -Text '<nota>' (ou -InputPath)" } elseif ($how -like '*study') { ' -InputPath <estudo.json>' })" }
@@ -1083,6 +1103,7 @@ function Invoke-OpenCommand {
           id = $changeId; path = $file.path; gitStatus = $file.status; unit = $c.unit; hash = $c.hash
           binary = $c.binary; extracted = $false; blobFiles = $blobFiles; workbook = $isWorkbook
           comparedWith = $(if ($c.PSObject.Properties['comparedWith']) { $c.comparedWith } else { $null })
+          strikeMarked = $false
           status = 'pending'; imported = $false; reason = $null; notes = @(); study = $null
         })
     }
@@ -1100,7 +1121,7 @@ function Invoke-OpenCommand {
       if ($null -eq $s -or $s.hash -ne $c.hash) { continue }
       if ($c.binary -and $s.extracted) {
         [System.IO.File]::Copy((Join-Path (Get-PassDir $source.passId) "material/$($s.id).txt"), (Join-Path $dir "material/$($c.id).txt"))
-        $c.extracted = $true; $c.comparedWith = $s['comparedWith']
+        $c.extracted = $true; $c.comparedWith = $s['comparedWith']; $c.strikeMarked = [bool]$s['strikeMarked']
       }
       if ($null -ne $s.study) { $newIdOf[$s.id] = $c.id; $c.imported = $true }
     }
@@ -1289,7 +1310,28 @@ function Invoke-RecordCommand {
       $pairName = if ($isModified) { 'versão anterior deste arquivo' } elseif ($PreviousPath) { $PreviousPath.Trim().Replace('\', '/') } else { '' }
       if ($change.gitStatus -eq 'D' -and ($PreviousPath -or $OldInputPath)) { Deny 'arquivo removido não tem versão anterior a comparar' }
       $book = $null; $oldBook = $null; $w = $null; $discarded = ''
-      if ($change['workbook']) {
+      $pdf = if ($change.path -like '*.pdf') { Read-PdfText (Join-Path (Get-PassDir $nb.passId) $change.blobFiles[0]) }
+      $isPdfRead = $null -ne $pdf -and $pdf.status -eq 'ok'
+      if ($isPdfRead) {
+        if ($InputPath -or $OldInputPath) { Deny "$Id é PDF com texto, e o próprio caderno o lê: repetir sem -InputPath e -OldInputPath$(if ($change.gitStatus -eq 'A') { '; se for versão nova de outro PDF, só com -PreviousPath' })" }
+        $oldPdf = $null
+        if ($isModified) { $oldPdf = Read-PdfText (Join-Path (Get-PassDir $nb.passId) $change.blobFiles[1]) }
+        elseif ($pairName) {
+          $commit = Assert-PreviousPath $nb $change $pairName
+          $pairFile = Join-Path (Get-PassDir $nb.passId) "binarios/$Id-par.pdf"
+          [System.IO.File]::WriteAllBytes($pairFile, (Invoke-GitBytes -Arguments @('cat-file', 'blob', "${commit}:$pairName")))
+          $oldPdf = Read-PdfText $pairFile
+          if ($oldPdf.status -ne 'ok') { Deny "$pairName não é PDF que o caderno leia: conferir o caminho ou repetir sem -PreviousPath" }
+        }
+        $display.Add("[PDF de $($pdf.pages) página(s); texto riscado: $(if (@($pdf.struckPages).Count) { "páginas $(@($pdf.struckPages) -join ', ')" } else { 'nenhum' })]")
+        if (@($pdf.pagesWithoutText).Count) { $display.Add("[páginas sem texto, talvez escaneadas: $(@($pdf.pagesWithoutText) -join ', '). Não abrir como imagem; dizer no estudo que não foram lidas]") }
+        if (@($pdf.runningLines).Count) { $display.Add("[cabeçalho e rodapé repetidos, omitidos: $(@($pdf.runningLines) -join ' / ')]") }
+        $texts[$label] = $pdf.text
+        if ($null -ne $oldPdf -and $oldPdf.status -eq 'ok') {
+          $texts['VERSÃO ANTERIOR'] = $oldPdf.text
+          $w = ConvertTo-PairMaterial $oldPdf.text $pdf.text "[PDF: só a diferença em relação a: $pairName]"
+        } elseif ($isModified) { $display.Add('[não consegui ler a versão anterior; só a nova é mostrada]') }
+      } elseif ($change['workbook']) {
         if ($InputPath -or $OldInputPath) { Deny "$Id é planilha, e o próprio caderno a lê: repetir sem -InputPath e -OldInputPath$(if ($change.gitStatus -eq 'A') { '; se for versão nova de outra planilha, só com -PreviousPath' })" }
         $blobAt = { param([int]$Index) [System.IO.File]::ReadAllBytes((Join-Path (Get-PassDir $nb.passId) $change.blobFiles[$Index])) }
         $book = ConvertFrom-Workbook (& $blobAt 0)
@@ -1308,6 +1350,11 @@ function Invoke-RecordCommand {
           elseif ($isModified) { $display.Add('[não consegui ler a versão anterior; só a nova é mostrada]') }
         }
       } else {
+        if ($null -ne $pdf -and -not $InputPath) {
+          if ($pdf.status -eq 'no-text') { Deny "$Id é PDF sem texto (escaneado). Não abrir como imagem: perguntar ao responsável se ele autoriza outro meio (OCR, com o texto em -InputPath) ou se fica como impossibilidade (Record -Kind impossible -Text '<motivo>')" }
+          if ($pdf.status -eq 'no-library') { Deny "falta Python 3 com pdfplumber (python -m pip install pdfplumber) para o caderno ler PDF e marcar o riscado. Pedir ao responsável que instale ou, se não der, extrair com outra ferramenta e repetir com -InputPath$(if ($pairName) { ' e -OldInputPath' })" }
+          Deny "o caderno não conseguiu ler este PDF ($($pdf['detail'])). Extrair com outra ferramenta e repetir com -InputPath$(if ($pairName) { ' e -OldInputPath' }), ou Record -Kind impossible com o motivo"
+        }
         $texts[$label] = Read-InputText $InputPath 'a extração'
         if ($isModified) {
           if (-not $OldInputPath) { Deny 'binário modificado: informar também -OldInputPath, com o texto da versão anterior' }
@@ -1334,6 +1381,7 @@ function Invoke-RecordCommand {
       foreach ($t in $texts.Keys) { $display.Add("--- $t (texto extraído)"); $n = 0; foreach ($l in (Split-Lines $texts[$t])) { $n++; Add-DisplayLine $display ' ' "$n" $l } }
       Write-PassFile $nb.passId "material/$Id.txt" (($display -join "`n") + "`n")
       Move-SharedStudy $nb $change
+      $change['strikeMarked'] = $isPdfRead
       $change.extracted = $true; $change.notes = @(); $change.study = $null; $change.imported = $false; $change.status = 'pending'
     }
     'impossible' {

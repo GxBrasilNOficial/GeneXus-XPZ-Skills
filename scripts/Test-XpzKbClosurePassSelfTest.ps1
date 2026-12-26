@@ -32,7 +32,9 @@
    13. Comparação de binário que não reduz o texto é recusada; com -Text, é aceita.
    14. A confirmação e o Status do confronto entregam as seções do roteiro, e o próximo passo
        lembra que o texto do registro precisa de ok próprio.
-   15. Trecho de documento extraído traz o aviso de texto riscado.
+   15. PDF - lido pelo próprio caderno, com o riscado marcado; escaneado manda perguntar ao
+       responsável; o que ele não lê vem de fora, com aviso de que o riscado não aparece.
+       Sem pdfplumber, a leitura não é testada e o self-test avisa.
 #>
 
 Set-StrictMode -Version Latest
@@ -92,6 +94,30 @@ function Read-Piece {
     text = $Stdout
   }
 }
+function Write-StruckPdf {
+  # PDF mínimo de uma página; o traço passa sobre $Middle quando $Strike.
+  param([string]$Path, [string]$Middle, [bool]$Strike)
+  $ops = [System.Collections.Generic.List[string]]::new()
+  if ($Middle) {
+    foreach ($n in 1..40) { $ops.Add("BT /F1 10 Tf 50 $(800 - 15 * $n) Td (Art. $n $(if ($n -eq 2) { "$Middle em vigor" } else { 'texto oficial' })) Tj ET") }
+    # Sublinhado em "Art. 3": abaixo da linha de base, não é riscado.
+    # Courier 10: cada letra ocupa 6 pontos; "Art. 2 " tem 7 letras.
+    if ($Strike) { $ops.Add("$(50 + 7 * 6) 772.5 $($Middle.Length * 6) 0.5 re f"); $ops.Add("50 753.5 36 0.5 re f") }
+  }
+  $stream = $ops -join "`n"
+  $objects = @(
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>'
+    ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >>' + $(if ($Strike) { ' /Annots [<< /Type /Annot /Subtype /StrikeOut /Rect [50 723 86 735] >> << /Type /Annot /Subtype /Link /Rect [0 0 9 9] /Contents <FEFF006> >> << /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI <FFFE69> >> >>]' }) + ' >>')
+    "<< /Length $($stream.Length) >>`nstream`n$stream`nendstream", '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>')
+  $body = "%PDF-1.4`n"; $offsets = @()
+  for ($i = 0; $i -lt $objects.Count; $i++) { $offsets += $body.Length; $body += "$($i + 1) 0 obj`n$($objects[$i])`nendobj`n" }
+  $at = $body.Length
+  $body += "xref`n0 6`n0000000000 65535 f `n" + (($offsets | ForEach-Object { '{0:d10} 00000 n ' -f $_ }) -join "`n") + "`ntrailer << /Size 6 /Root 1 0 R >>`nstartxref`n$at`n%%EOF`n"
+  [System.IO.File]::WriteAllBytes($Path, [System.Text.Encoding]::ASCII.GetBytes($body))
+}
+& python -c 'import pdfplumber' 2>$null
+$hasPdfReader = $LASTEXITCODE -eq 0
+
 function Write-Workbook {
   # Planilha mínima: linhas de texto; um valor que começa com ~ sai riscado.
   param([string]$Path, [string]$Sheet, [object[]]$Rows)
@@ -430,6 +456,7 @@ try {
   Set-XpzPrePushSelfTestFile $r5 'Objeto.xml' (& $body 'OBJETO' 'x')
   Set-XpzPrePushSelfTestFile $r5 $oldRecordRel (& $body 'SEGREDO' 'x')
   [System.IO.File]::WriteAllBytes((Join-Path $r5 'nota-v1.pdf'), [byte[]](0, 1, 1))
+  Write-StruckPdf (Join-Path $r5 'lei-v1.pdf') 'prazo de dez dias' $false
   $sheetRows = @(, @('Codigo', 'Nome', 'Uso')) + @(1..60 | ForEach-Object { , @("C$_", "NOME-$_ do codigo", 'sim') })
   Write-Workbook (Join-Path $r5 'tabela-v1.xlsx') 'Aba v1' $sheetRows
   [void](New-XpzPrePushSelfTestCommit -Root $r5 -Message 'base')
@@ -443,6 +470,8 @@ try {
   Set-XpzPrePushSelfTestFile $r5 'copia.sql' (& $body 'CODIGO' 'y')
   Set-XpzPrePushSelfTestFile $r5 'ObjetoNovo.xml' (& $body 'OBJETO' 'y')
   Set-XpzPrePushSelfTestFile $r5 'Parecido.md' ((& $body 'SEGREDO' 'x').Replace('SEGREDO linha 1 ', 'PROPRIO linha 1 '))
+  Write-StruckPdf (Join-Path $r5 'lei-v2.pdf') 'prazo de dez dias' $true
+  Write-StruckPdf (Join-Path $r5 'vazio.pdf') '' $false
   foreach ($k in 2..3) { [System.IO.File]::WriteAllBytes((Join-Path $r5 "nota-v$k.pdf"), [byte[]](0, 1, $k)) }
   $zipDir = Join-Path $r5 'Temp/zip'
   Set-XpzPrePushSelfTestFile $r5 'Temp/zip/igual.xsd' (& $body 'IGUAL' 'x').Replace("`n", "`r`n")
@@ -450,7 +479,7 @@ try {
   [System.IO.Compression.ZipFile]::CreateFromDirectory($zipDir, (Join-Path $r5 'pacote.zip'))
   [void](New-XpzPrePushSelfTestCommit -Root $r5 -Message 'delta')
   $o6 = Invoke-Pass $r5 'Open' @('-Phase1JsonPath', (Write-Phase1 $r5 'base-ref'))
-  Assert-True ($o6.exit -eq 0 -and $o6.json.binariesWithoutText -eq 3) "ZIP lido pelo script não deveria pedir extração: $($o6.stdout)"
+  Assert-True ($o6.exit -eq 0 -and $o6.json.binariesWithoutText -eq 5) "ZIP lido pelo script não deveria pedir extração: $($o6.stdout)"
   $idOf = @{}
   foreach ($c in (([System.IO.File]::ReadAllText((Join-Path $r5 "Temp/xpz-pre-push/fechamento/$($o6.json.passId)/caderno.json"))) | ConvertFrom-Json).changes) { $idOf[$c.path] = $c.id }
   $texts = @{}
@@ -458,13 +487,26 @@ try {
   $external = New-Study $r5
   for ($guard = 0; $guard -lt 40 -and $current -match 'mudança M\d+ de'; $guard++) {
     $p = Read-Piece $current
-    if ($current -match 'próprio caderno lê') {
+    if ($current -match 'o caderno lê o texto' -and $p.path -eq 'vazio.pdf') {
+      if ($hasPdfReader) { Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id)) 'escaneado.*Não abrir como imagem: perguntar ao responsável' 'PDF sem texto' }
+      $r = Invoke-Pass $r5 'Record' @('-Kind', 'impossible', '-Id', $p.id, '-Text', 'escaneado')
+    } elseif ($current -match 'o caderno lê o texto' -and $p.path -eq 'lei-v2.pdf') {
+      if ($hasPdfReader) {
+        Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', (Write-Input $r5 'n.txt' 'x'))) 'sem -InputPath' 'PDF com texto trazido de fora'
+        Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-PreviousPath', 'nota-v1.pdf')) 'não é PDF que o caderno leia' 'par que não é PDF legível'
+        $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-PreviousPath', 'lei-v1.pdf')
+      } else {
+        Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id)) 'pdfplumber' 'PDF sem o leitor instalado'
+        $r = Invoke-Pass $r5 'Record' @('-Kind', 'impossible', '-Id', $p.id, '-Text', 'sem leitor')
+      }
+    } elseif ($current -match 'próprio caderno lê') {
       Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-InputPath', (Write-Input $r5 'n.txt' 'x'))) 'sem -InputPath' 'planilha com texto trazido de fora'
       Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-PreviousPath', 'nota-v1.pdf')) 'não é planilha' 'par que não é planilha'
       $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id)
       Assert-True ($r.stdout -match 'C40 \| NOME-40 do codigo \| sim') "planilha sem par deveria vir inteira, uma linha por linha: $($r.stdout)"
       $r = Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id, '-PreviousPath', 'tabela-v1.xlsx')
-    } elseif ($current -match 'arquivo a extrair') {
+    } elseif ($current -match 'o caderno lê o texto') {
+      if ($p.path -eq 'nota-v2.pdf') { Assert-Refused (Invoke-Pass $r5 'Record' @('-Kind', 'extraction', '-Id', $p.id)) '-InputPath' 'PDF que o caderno não lê' }
       $new = Write-Input $r5 'n.txt' (& $body 'NOTA' "VALOR-$($p.path)")
       $old = Write-Input $r5 'o.txt' (& $body 'NOTA' 'VALOR-VELHO')
       if ($p.path -eq 'nota-v2.pdf') {
@@ -503,6 +545,10 @@ try {
   Assert-True ($texts['pacote.zip'] -match 'igual\.xsd: mesmo conteúdo de v2/igual\.xsd' -and $texts['pacote.zip'] -match 'SO-NO-ZIP') 'ZIP deveria citar o igual e mostrar o diferente.'
   Assert-True ($texts['copia.sql'] -match 'CODIGO linha 100 ' -and $texts['ObjetoNovo.xml'] -match 'OBJETO linha 100 ') 'código e XML novos deveriam vir inteiros.'
   Assert-True ($texts['Parecido.md'] -match 'SEGREDO linha 100 ' -and $texts['Parecido.md'] -notmatch 'Revisao-Fechamento') 'registro de fechamento não pode servir de par.'
+  if ($hasPdfReader) {
+    $law = $texts['lei-v2.pdf']
+    Assert-True ($law -match '(?m)^\+.*Art\. 2 \[riscado: prazo de dez dias\] em vigor' -and $law -match '(?m)^-.*Art\. 2 prazo de dez dias em vigor' -and $law -match '\[riscado: Art\. 5\] texto oficial' -and $law -notmatch 'riscado: Art\. 3' -and $law -notmatch 'Art\. 20 ' -and $law -match 'o que está em \[riscado' -and $law -match 'texto riscado: páginas 1') "PDF deveria trazer só a diferença, com o riscado marcado: $law"
+  } else { 'AVISO: pdfplumber ausente; a leitura de PDF não foi testada' }
   Assert-True ($texts['nota-v2.pdf'] -match 'não mostra texto riscado' -and $texts['tabela-v2.xlsx'] -notmatch 'não mostra texto riscado') 'o aviso de texto riscado deveria acompanhar só o trecho de documento extraído.'
   Assert-True ($texts['nota-v2.pdf'] -match 'VALOR-VELHO' -and $texts['nota-v2.pdf'] -match 'VALOR-nota-v2' -and $texts['nota-v2.pdf'] -notmatch 'NOTA linha 100 ') 'binário novo com par deveria trazer só a diferença do texto.'
   $sheet = $texts['tabela-v2.xlsx']
