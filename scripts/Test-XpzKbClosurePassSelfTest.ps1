@@ -561,6 +561,31 @@ try {
   if ($hasPdfReader) {
     $law = $texts['lei-v2.pdf']
     Assert-True ($law -match '(?m)^\+.*Art\. 2 \[riscado: prazo de dez dias\] em vigor' -and $law -match '(?m)^-.*Art\. 2 prazo de dez dias em vigor' -and $law -match '\[riscado: Art\. 5\] texto oficial' -and $law -match 'Art\. 7 \[riscado: texto oficial\]' -and $law -match '\[riscado: Art\. 8\] texto oficial' -and $law -notmatch 'riscado: Art\. 3' -and $law -notmatch 'Art\. 20 ' -and $law -match 'o que está em \[riscado' -and $law -match 'texto riscado: páginas 1') "PDF deveria trazer só a diferença, com o riscado marcado: $law"
+    # Página girada: a anotação acompanha o giro e a origem da página.
+    $rotated = Write-Input $r5 'girada.py' @'
+import sys
+objects = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>"]
+x0, y0, x1, y1 = 20, 30, 615, 872
+turns = {0: ("1 0 0 1", lambda x, y: (x0 + x, y0 + y)), 90: ("0 1 -1 0", lambda x, y: (x1 - y, y0 + x)),
+         180: ("-1 0 0 -1", lambda x, y: (x1 - x, y1 - y)), 270: ("0 -1 1 0", lambda x, y: (x0 + y, y1 - x))}
+for turn, (matrix, at) in turns.items():
+    lines = "".join("BT /F1 10 Tf %s %d %d Tm (%s) Tj ET " % (matrix, *at(50, 500 - 15 * n), t) for n, t in enumerate(("ACIMA giro%d" % turn, "RISCADO vigente", "ABAIXO vigente")))
+    quad = " ".join("%d %d" % at(x, y) for x, y in ((50, 494), (92, 494), (50, 482), (92, 482)))
+    objects.append("<< /Length %d >> stream\n%s\nendstream" % (len(lines), lines))
+    objects.append("<< /Type /Page /Parent 2 0 R /Rotate %d /MediaBox [%d %d %d %d] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R /Annots [<< /Type /Annot /Subtype /StrikeOut /Rect [0 0 9 9] /QuadPoints [%s] >>] >>" % (turn, x0, y0, x1, y1, len(objects), quad))
+objects[1] = "<< /Type /Pages /Count 4 /Kids [5 0 R 7 0 R 9 0 R 11 0 R] >>"
+body, offsets = "%PDF-1.4\n", []
+for n, o in enumerate(objects, 1):
+    offsets.append(len(body))
+    body += "%d 0 obj %s endobj\n" % (n, o)
+end = len(body)
+body += "xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + "".join("%010d 00000 n \n" % o for o in offsets)
+open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % (len(objects) + 1, end)).encode())
+'@
+    $rotatedPdf = Join-Path $r5 'Temp/girada.pdf'
+    & $python.Source -B $rotated $rotatedPdf
+    $turned = ((& $python.Source -B -X utf8 (Join-Path $PSScriptRoot 'Read-XpzPdfText.py') $rotatedPdf) | ConvertFrom-Json).text
+    Assert-True ($turned -eq (-join @(0, 90, 180, 270 | ForEach-Object { "ACIMA giro$_`n[riscado: RISCADO] vigente`nABAIXO vigente`n" }))) "anotação em página girada deveria riscar só a palavra marcada: $turned"
     # Rodapé: sai o número da página e o cabeçalho fixo; número solto que não segue as páginas fica.
     $probe = "import importlib,sys; sys.path.insert(0, sys.argv[1]); m = importlib.import_module('Read-XpzPdfText'); pages = [[('NT 2025 v1', .05), ('corpo %d' % i, .5), ('Pag %d / 5' % i, .95), (str(i), .96)] for i in range(1, 6)]; pages[1] += [('55', .9)]; pages[2] += [('3', .9)]; pages[3].insert(0, ('4', .9)); kept, gone = m.without_running_lines(pages); print([[t for t, _ in p] for p in kept], kept[2][-1][1], kept[3][0][1], gone)"
     $kept = [string](& $python.Source -B -c $probe $PSScriptRoot)

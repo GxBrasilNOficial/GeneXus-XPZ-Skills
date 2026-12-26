@@ -22,6 +22,13 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 
 
+def shown_point(page, x, y):
+    """Ponto do arquivo em (x, top) da página como ela é mostrada, onde estão as letras."""
+    x0, y0, x1, y1 = page.page_obj.mediabox
+    x, y = {90: (y - y0, x1 - x), 180: (x1 - x, y1 - y), 270: (y1 - y, x - x0)}.get(page.rotation, (x - x0, y - y0))
+    return float(page.mediabox[0] + x), float(page.mediabox[1] + page.height - y)
+
+
 def struck_marks(page):
     """Traços que podem riscar texto: (y, x0, x1) por altura, e (x0, x1, y0, y1) das anotações."""
     from pdfminer.pdftypes import resolve1
@@ -43,8 +50,8 @@ def struck_marks(page):
                 x0, y0, x1, y1 = (float(resolve1(v)) for v in resolve1(note["Rect"]))
                 quads = [x0, y0, x1, y0, x0, y1, x1, y1]
             for i in range(0, len(quads), 8):
-                xs, ys = quads[i:i + 8:2], quads[i + 1:i + 8:2]
-                notes.append((min(xs), max(xs), float(page.height) - max(ys), float(page.height) - min(ys)))
+                xs, tops = zip(*(shown_point(page, quads[j], quads[j + 1]) for j in range(i, i + 8, 2)))
+                notes.append((min(xs), max(xs), min(tops), max(tops)))
     return marks, notes
 
 
