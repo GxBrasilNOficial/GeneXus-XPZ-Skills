@@ -63,8 +63,8 @@
   Open: encerra a passada aberta (ou todas, se houver mais de uma) e começa outra.
 
 .PARAMETER RecordName
-  Open: caminhos do delta que o responsável identificou como registro de fechamento,
-  separados por '|'.
+  Open: caminhos que o responsável identificou como registro de fechamento, dentro ou
+  fora do delta, separados por '|'.
 
 .PARAMETER Id
   Next/Record: identificador da mudança (ex.: M012).
@@ -97,16 +97,18 @@
   Record -Kind extraction: caminho, no repositório, do arquivo de que o binário novo é
   uma versão mais nova.
   Planilha .xlsx/.xlsm e PDF com texto: o próprio script lê as duas versões; não informar
-  -InputPath nem -OldInputPath. No PDF, o texto riscado sai como [riscado: ...]; isso usa
-  Python 3 com pdfplumber. Sem eles, vale o texto extraído por outra ferramenta.
+  -InputPath nem -OldInputPath (esta, só se a versão anterior do PDF não puder ser lida;
+  nunca há recusa por a comparação não reduzir o texto). No PDF, o texto riscado sai como
+  [riscado: ...]; isso usa Python 3 com pdfplumber. Sem eles, vale o texto extraído por
+  outra ferramenta.
 
 .PARAMETER SameAs
   Record -Kind study: mudança já estudada cujo estudo vale também para esta.
 
 .PARAMETER Text
   Record: texto curto (motivo, título da parte ou assunto da suspeita). Em notes, a
-  própria nota, no lugar de -InputPath. Em extraction, motivo para receber o texto novo
-  inteiro quando a comparação com a versão anterior não o reduz.
+  própria nota, no lugar de -InputPath. Em extraction com -InputPath, motivo para receber
+  o texto novo inteiro quando ele passa de 8 mil caracteres e a comparação não o reduz.
 
 .EXAMPLE
   Invoke-XpzKbClosurePass.ps1 Status -RepoRoot C:\KBs\Gx_Exemplo
@@ -201,6 +203,8 @@ function Get-Delta {
     $entries.Add([pscustomobject]@{ path = $tokens[$i + 1]; oldMode = $f[0]; newMode = $f[1]; oldBlob = $f[2]; newBlob = $f[3]; status = $f[4].Substring(0, 1) })
   }
   $records = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+  # Também os de fora do delta: nenhum deles pode servir de par.
+  foreach ($k in $KnownRecords) { if ($k) { [void]$records.Add($k) } }
   foreach ($e in $entries) {
     if ([regex]::IsMatch($e.path, $RecordPattern) -or $KnownRecords -contains $e.path) { [void]$records.Add($e.path) }
   }
@@ -601,6 +605,9 @@ function Format-WorkbookCells {
     for ($i = 0; $i -lt $s.rows.Count; $i++) { if ($s.rows[$i].Count -gt $most) { $most = $s.rows[$i].Count; $head = $i } }
     if ($head -lt 0) { continue }
     $header = $s.rows[$head]
+    # Título repetido leva o número da coluna: sem isso, valor que muda de coluna não aparece.
+    $titles = @{}; $repeated = @($header.Values | ForEach-Object { & $short $_ } | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    foreach ($column in $header.Keys) { $title = & $short $header[$column]; $titles[$column] = if ($repeated -contains $title) { "$title (coluna $column)" } else { $title } }
     $data = @(for ($i = $head + 1; $i -lt $s.rows.Count; $i++) { $s.rows[$i] })
     # Chave: a primeira coluna que não se repete e quase nunca falta.
     $key = 0
@@ -612,7 +619,7 @@ function Format-WorkbookCells {
     foreach ($v in $header.Values) { "coluna: $v" }
     foreach ($r in $data) {
       $id = if ($key -and $r.ContainsKey($key)) { $r[$key] } else { @($r.Values)[0] }
-      foreach ($column in $r.Keys) { "$(& $short $id) | $(if ($header.ContainsKey($column)) { & $short $header[$column] } else { "coluna $column" }): $($r[$column])" }
+      foreach ($column in $r.Keys) { "$(& $short $id) | $(if ($titles.ContainsKey($column)) { $titles[$column] } else { "coluna $column" }): $($r[$column])" }
     }
   }
   return @($out) -join "`n"
@@ -685,7 +692,7 @@ function New-FileChanges {
   if ($File.status -eq 'A' -and $null -ne $newText -and $null -ne $Pair) {
     $pairText = ConvertFrom-Blob (Invoke-GitBytes -Arguments @('cat-file', 'blob', $Pair.blob))
     $w = if ($null -ne $pairText) { ConvertTo-PairMaterial $pairText $newText "[arquivo novo, parecido com $($Pair.path): só a diferença entre os dois é mostrada. Se aquele não for a versão anterior deste, abrir este arquivo inteiro]" }
-    if ($null -ne $w) { return [pscustomobject]@{ unit = 'arquivo novo'; lines = $w.lines; hash = (Get-Sha256 "+`n$newText"); binary = $false; comparedWith = "diferença em relação a $($Pair.path)" } }
+    if ($null -ne $w) { return [pscustomobject]@{ unit = 'arquivo novo'; lines = $w.lines; hash = (Get-Sha256 "+`n$newText"); binary = $false; comparedWith = "diferença em relação a $($Pair.path)"; pairBlob = $Pair.blob } }
   }
   if ($null -eq $oldText -or $null -eq $newText) {
     return [pscustomobject]@{ unit = 'binário'; lines = @(); hash = "$($File.oldBlob)|$($File.newBlob)"; binary = $true; oldBytes = $oldBytes; newBytes = $newBytes }
@@ -759,6 +766,15 @@ function Get-OpenPass {
 }
 function Get-Now { return (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz') }
 
+function Get-PathBlob {
+  # Conteúdo do caminho no HEAD ou, se não estiver lá, na base; vazio se não existir.
+  param($Range, [string]$Path)
+  foreach ($sha in @($Range.headSha, $Range.baseSha)) {
+    $blob = (Invoke-GitText -Arguments @('rev-parse', '--verify', '--quiet', "${sha}:$Path") -OkExit @(0, 1, 128)).Trim()
+    if ($blob) { return $blob }
+  }
+  return ''
+}
 function Get-VersionState {
   param($Nb)
   $base = Resolve-Commit $Nb.baseRef
@@ -1103,6 +1119,14 @@ function Invoke-OpenCommand {
 
   $known = @(@($p1.closureReview.recordsInRange) + @("$RecordName".Split('|')) | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim().Replace('\', '/') })
   if ($source) { $known += @($source.records) }
+  $unknownRecords = @()
+  if ($known.Count) {
+    # Com a caixa exata do Git, para a exclusão valer também fora do delta.
+    $tree = @(foreach ($sha in @($p1.headSha, $p1.baseSha)) { (Invoke-GitText -Arguments @('ls-tree', '-r', '-z', '--name-only', $sha)).Split([char]0) })
+    $found = @($tree | Where-Object { $_ -and $known -contains $_ } | Sort-Object -Unique -CaseSensitive)
+    $unknownRecords = @($known | Where-Object { $found -notcontains $_ } | Sort-Object -Unique)
+    $known = @($found + $unknownRecords)
+  }
   $delta = Get-Delta $p1.baseSha $p1.headSha $p1.closureReview.recordPattern $known
   $passId = '{0}-{1}' -f (Get-Date).ToString('yyyyMMdd-HHmmss'), [guid]::NewGuid().ToString('N').Substring(0, 4)
   $dir = Get-PassDir $passId
@@ -1137,7 +1161,7 @@ function Invoke-OpenCommand {
           id = $changeId; path = $file.path; gitStatus = $file.status; unit = $c.unit; hash = $c.hash
           binary = $c.binary; extracted = $false; blobFiles = $blobFiles; workbook = $isWorkbook
           comparedWith = $(if ($c.PSObject.Properties['comparedWith']) { $c.comparedWith } else { $null })
-          strikeMarked = $false
+          strikeMarked = $false; pairBlob = $(if ($c.PSObject.Properties['pairBlob']) { $c.pairBlob } else { $null })
           status = 'pending'; imported = $false; reason = $null; notes = @(); study = $null
         })
     }
@@ -1153,6 +1177,13 @@ function Invoke-OpenCommand {
     foreach ($c in $changes) {
       $s = $byKey["$($c.path)`n$($c.unit)"]
       if ($null -eq $s -or $s.hash -ne $c.hash) { continue }
+      # Estudo feito sobre uma diferença só vale se o outro arquivo dela também for o mesmo.
+      $isDiff = 'diferença em relação a '
+      if ("$($s['comparedWith'])".StartsWith($isDiff) -or "$($c.comparedWith)".StartsWith($isDiff)) {
+        $pairNow = if ($c.binary) { Get-PathBlob $p1 $s.comparedWith.Substring($isDiff.Length) } else { $c.pairBlob }
+        if (-not $s['pairBlob'] -or $s['pairBlob'] -ne $pairNow) { continue }
+        $c.pairBlob = $pairNow
+      }
       if ($c.binary -and $s.extracted) {
         [System.IO.File]::Copy((Join-Path (Get-PassDir $source.passId) "material/$($s.id).txt"), (Join-Path $dir "material/$($c.id).txt"))
         $c.extracted = $true; $c.comparedWith = $s['comparedWith']; $c.strikeMarked = [bool]$s['strikeMarked']
@@ -1170,6 +1201,7 @@ function Invoke-OpenCommand {
   $local = @(Get-LocalChanges @($delta.files | ForEach-Object { $_.path }))
   $warnings = [System.Collections.Generic.List[string]]::new()
   if ($local.Count) { $warnings.Add("arquivos do delta com alteração local: $($local -join '; '). A passada lê os commits; as Fases 1, 2a e 2b leem o disco. Declarar no parecer") }
+  if ($unknownRecords.Count) { $warnings.Add("registro de fechamento informado e não encontrado no intervalo: $($unknownRecords -join '; '). Conferir o caminho, a partir da raiz") }
   if ($delta.renameUnresolved) {
     $newDocs = @($delta.files | Where-Object { $_.status -eq 'A' -and (Get-DeliveryRank $_.path) -ge 3 } | ForEach-Object { $_.path })
     if ($newDocs.Count) { $warnings.Add("registro de fechamento removido sem destino identificado pelo Git; confirmar com o responsável, só pelo nome, se algum destes é o registro: $($newDocs -join '; '). Se for, Open -Replace -RecordName '<caminho>'") }
@@ -1348,7 +1380,8 @@ function Invoke-RecordCommand {
       $pdf = if ($change.path -like '*.pdf') { Read-PdfText (Join-Path (Get-PassDir $nb.passId) $change.blobFiles[0]) }
       $isPdfRead = $null -ne $pdf -and $pdf.status -eq 'ok'
       if ($isPdfRead) {
-        if ($InputPath -or $OldInputPath) { Deny "$Id é PDF com texto, e o próprio caderno o lê: repetir sem -InputPath e -OldInputPath$(if ($change.gitStatus -eq 'A') { '; se for versão nova de outro PDF, só com -PreviousPath' })" }
+        $refusal = "$Id é PDF com texto, e o próprio caderno o lê: repetir sem -InputPath e -OldInputPath$(if ($change.gitStatus -eq 'A') { '; se for versão nova de outro PDF, só com -PreviousPath' })"
+        if ($InputPath) { Deny $refusal }
         $oldPdf = $null
         if ($isModified) { $oldPdf = Read-PdfText (Join-Path (Get-PassDir $nb.passId) $change.blobFiles[1]) }
         elseif ($pairName) {
@@ -1356,16 +1389,26 @@ function Invoke-RecordCommand {
           $pairFile = Join-Path (Get-PassDir $nb.passId) "binarios/$Id-par.pdf"
           [System.IO.File]::WriteAllBytes($pairFile, (Invoke-GitBytes -Arguments @('cat-file', 'blob', "${commit}:$pairName")))
           $oldPdf = Read-PdfText $pairFile
-          if ($oldPdf.status -ne 'ok') { Deny "$pairName não é PDF que o caderno leia: conferir o caminho ou repetir sem -PreviousPath" }
+          if ($oldPdf.status -ne 'ok' -and -not $OldInputPath) { Deny "$pairName não é PDF que o caderno leia: conferir o caminho, repetir sem -PreviousPath ou, se houver o texto dele extraído por outro meio, juntar -OldInputPath" }
+        }
+        $oldText = $null
+        if ($null -ne $oldPdf -and $oldPdf.status -eq 'ok') {
+          if ($OldInputPath) { Deny "$refusal. O caderno também lê a versão anterior" }
+          $oldText = $oldPdf.text
+          if (@($oldPdf.pagesWithoutText).Count) { $display.Add("[versão anterior com páginas sem texto, talvez escaneadas: $(@($oldPdf.pagesWithoutText) -join ', '). O que só elas têm aparece aqui como novo; dizer no estudo]") }
+        } elseif ($OldInputPath) {
+          if (-not $pairName) { Deny $refusal }
+          $oldText = Read-InputText $OldInputPath 'a extração'
+          $display.Add('[texto da versão anterior trazido de fora: nela o riscado pode não aparecer, e diferença de quebra de linha pode ser só da extração]')
         }
         $display.Add("[PDF de $($pdf.pages) página(s); texto riscado: $(if (@($pdf.struckPages).Count) { "páginas $(@($pdf.struckPages) -join ', ')" } else { 'nenhum' })]")
         if (@($pdf.pagesWithoutText).Count) { $display.Add("[páginas sem texto, talvez escaneadas: $(@($pdf.pagesWithoutText) -join ', '). Não abrir como imagem; dizer no estudo que não foram lidas]") }
-        if (@($pdf.runningLines).Count) { $display.Add("[cabeçalho e rodapé repetidos, omitidos: $(@($pdf.runningLines) -join ' / ')]") }
+        if (@($pdf.runningLines).Count) { $display.Add("[cabeçalho e rodapé repetidos: mostrados uma vez só, no início; # é o número que muda com a página]") }
         $texts[$label] = $pdf.text
-        if ($null -ne $oldPdf -and $oldPdf.status -eq 'ok') {
-          $texts['VERSÃO ANTERIOR'] = $oldPdf.text
-          $w = ConvertTo-PairMaterial $oldPdf.text $pdf.text "[PDF: só a diferença em relação a: $pairName]" $equalNote
-        } elseif ($isModified) { $display.Add('[não consegui ler a versão anterior; só a nova é mostrada]') }
+        if ($null -ne $oldText) {
+          $texts['VERSÃO ANTERIOR'] = $oldText
+          $w = ConvertTo-PairMaterial $oldText $pdf.text "[PDF: só a diferença em relação a: $pairName]" $equalNote
+        } elseif ($isModified) { $display.Add('[não consegui ler a versão anterior; só a nova é mostrada. Se o responsável autorizar outro meio de extrair o texto dela, repetir com -OldInputPath]') }
       } elseif ($change['workbook']) {
         if ($InputPath -or $OldInputPath) { Deny "$Id é planilha, e o próprio caderno a lê: repetir sem -InputPath e -OldInputPath$(if ($change.gitStatus -eq 'A') { '; se for versão nova de outra planilha, só com -PreviousPath' })" }
         $blobAt = { param([int]$Index) [System.IO.File]::ReadAllBytes((Join-Path (Get-PassDir $nb.passId) $change.blobFiles[$Index])) }
@@ -1412,6 +1455,7 @@ function Invoke-RecordCommand {
         if ($pairName) { $display.Add("[texto inteiro: a comparação com $pairName não o reduz$(if ($discarded) { ": $discarded" })]") }
       }
       $change['comparedWith'] = $(if ($null -ne $w -and $change.gitStatus -eq 'A') { "diferença em relação a $pairName" } else { $null })
+      $change['pairBlob'] = $(if ($change.comparedWith) { Get-PathBlob $nb $pairName } else { $null })
       if ($null -ne $w) { $display.AddRange([string[]]$w.lines); $texts.Clear() }
       foreach ($t in $texts.Keys) { $display.Add("--- $t (texto extraído)"); $n = 0; foreach ($l in (Split-Lines $texts[$t])) { $n++; Add-DisplayLine $display ' ' "$n" $l } }
       Write-PassFile $nb.passId "material/$Id.txt" (($display -join "`n") + "`n")

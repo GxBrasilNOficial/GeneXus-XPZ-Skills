@@ -8,7 +8,8 @@ contada em pagesWithoutText.
 
 Uso: python Read-XpzPdfText.py <arquivo.pdf>
 Saída: JSON em UTF-8 com status, pages, pagesWithoutText, struckPages, runningLines
-(cabeçalhos e rodapés repetidos, tirados do texto; # no lugar dos números) e text.
+(cabeçalhos e rodapés repetidos; # no lugar do número que muda com a página) e text. Eles
+saem das páginas e abrem o text uma vez só, para a comparação mostrar o que mudar neles.
   status: ok | no-text | no-library (falta pdfplumber) | unreadable (com detail, o motivo).
   Os dois últimos vêm sem os demais campos.
 EXIT: 0 sempre que houver JSON; 2 em uso incorreto.
@@ -147,7 +148,8 @@ def without_running_lines(pages):
             follows = [moving[k, i, n - number] > len(pages) / 2 for i, n in enumerate(numbers(text))]
             drop = at_edge(at) and k in running and all(a or b for a, b in zip(same, follows))
             if drop:
-                removed.add(k)
+                fate = iter(same)
+                removed.add(re.sub(r"\d+", lambda n: n.group() if next(fate) else "#", text))
             # O número da página sai uma vez só, o mais perto da borda: outro igual na mesma
             # página pode ser conteúdo.
             if drop and not all(same):
@@ -189,7 +191,7 @@ def main():
     blank = [n for n, page in enumerate(pages, 1) if not any(t.strip() for t, _ in page)]
     struck = [n for n, page in enumerate(pages, 1) if any("[riscado: " in t for t, _ in page)]
     pages, running = without_running_lines(pages)
-    lines = [t for page in pages for t, _ in page]
+    lines = [f"[cabeçalho ou rodapé: {t}]" for t in running] + [t for page in pages for t, _ in page]
     print(json.dumps({
         "status": "ok" if len(blank) < total else "no-text", "pages": total,
         "pagesWithoutText": blank, "struckPages": struck, "runningLines": running,

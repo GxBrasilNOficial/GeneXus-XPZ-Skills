@@ -461,12 +461,13 @@ try {
   Set-XpzPrePushSelfTestFile $r5 $oldRecordRel (& $body 'SEGREDO' 'x')
   [System.IO.File]::WriteAllBytes((Join-Path $r5 'nota-v1.pdf'), [byte[]](0, 1, 1))
   Write-StruckPdf (Join-Path $r5 'lei-v1.pdf') 'prazo de dez dias' $false
-  $sheetRows = @(, @('Codigo', 'Nome', 'Uso')) + @(1..60 | ForEach-Object { , @("C$_", "NOME-$_ do codigo", 'sim') })
+  $sheetRows = @(, @('Codigo', 'Nome', 'Uso', 'Marca', 'Marca')) + @(1..60 | ForEach-Object { , @("C$_", "NOME-$_ do codigo", 'sim', $(if ($_ -eq 20) { 'VIGE' } else { '' }), '') })
   Write-Workbook (Join-Path $r5 'tabela-v1.xlsx') 'Aba v1' $sheetRows
   [void](New-XpzPrePushSelfTestCommit -Root $r5 -Message 'base')
   & git -C $r5 branch base-ref
   # Linha inserida no meio, um valor mudado e um riscado.
   $newRows = @($sheetRows[0..30]) + @(, @('NOVO', 'LINHA-INSERIDA', '~nao')) + @($sheetRows[31..60])
+  $newRows[20] = @('C20', $newRows[20][1], 'sim', '', 'VIGE')
   $newRows[50] = @($newRows[50][0], $newRows[50][1], 'MUDOU')
   Write-Workbook (Join-Path $r5 'tabela-v2.xlsx') 'Aba v2' $newRows
   Set-XpzPrePushSelfTestFile $r5 'v2/igual.xsd' (& $body 'IGUAL' 'x')
@@ -570,6 +571,9 @@ turns = {0: ("1 0 0 1", lambda x, y: (x0 + x, y0 + y)), 90: ("0 1 -1 0", lambda 
          180: ("-1 0 0 -1", lambda x, y: (x1 - x, y1 - y)), 270: ("0 -1 1 0", lambda x, y: (x0 + y, y1 - x))}
 for turn, (matrix, at) in turns.items():
     lines = "".join("BT /F1 10 Tf %s %d %d Tm (%s) Tj ET " % (matrix, *at(50, 500 - 15 * n), t) for n, t in enumerate(("ACIMA giro%d" % turn, "RISCADO vigente", "ABAIXO vigente")))
+    lines += "BT /F1 10 Tf %s %d %d Tm (Prazo de 10 dias) Tj ET" % (matrix, *at(50, (x1 - x0 if turn % 180 else y1 - y0) - 20))
+    if str(turn) in sys.argv[2:]:
+        lines = ""
     quad = " ".join("%d %d" % at(x, y) for x, y in ((50, 494), (92, 494), (50, 482), (92, 482)))
     objects.append("<< /Length %d >> stream\n%s\nendstream" % (len(lines), lines))
     objects.append("<< /Type /Page /Parent 2 0 R /Rotate %d /MediaBox [%d %d %d %d] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R /Annots [<< /Type /Annot /Subtype /StrikeOut /Rect [0 0 9 9] /QuadPoints [%s] >>] >>" % (turn, x0, y0, x1, y1, len(objects), quad))
@@ -585,20 +589,67 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
     $rotatedPdf = Join-Path $r5 'Temp/girada.pdf'
     & $python.Source -B $rotated $rotatedPdf
     $turned = ((& $python.Source -B -X utf8 (Join-Path $PSScriptRoot 'Read-XpzPdfText.py') $rotatedPdf) | ConvertFrom-Json).text
-    Assert-True ($turned -eq (-join @(0, 90, 180, 270 | ForEach-Object { "ACIMA giro$_`n[riscado: RISCADO] vigente`nABAIXO vigente`n" }))) "anotação em página girada deveria riscar só a palavra marcada: $turned"
+    Assert-True ($turned.EndsWith(": Prazo de 10 dias]`n" + (-join @(0, 90, 180, 270 | ForEach-Object { "ACIMA giro$_`n[riscado: RISCADO] vigente`nABAIXO vigente`n" }))) -and $turned.Split("`n").Count -eq 14) "anotação em página girada deveria riscar só a palavra marcada: $turned"
     # Rodapé: sai o número da página e o cabeçalho fixo; número solto que não segue as páginas fica.
     $probe = "import importlib,sys; sys.path.insert(0, sys.argv[1]); m = importlib.import_module('Read-XpzPdfText'); pages = [[('NT 2025 v1', .05), ('corpo %d' % i, .5), ('Pag %d / 5' % i, .95), (str(i), .96)] for i in range(1, 6)]; pages[1] += [('55', .9)]; pages[2] += [('3', .9)]; pages[3].insert(0, ('4', .9)); kept, gone = m.without_running_lines(pages); print([[t for t, _ in p] for p in kept], kept[2][-1][1], kept[3][0][1], gone)"
     $kept = [string](& $python.Source -B -c $probe $PSScriptRoot)
-    Assert-True ($kept -eq "[['corpo 1'], ['corpo 2', '55'], ['corpo 3', '3'], ['4', 'corpo 4'], ['corpo 5']] 0.9 0.9 ['#', 'NT # v#', 'Pag # / #']") "rodapé deveria sair sem levar número do texto: $kept"
+    Assert-True ($kept -eq "[['corpo 1'], ['corpo 2', '55'], ['corpo 3', '3'], ['4', 'corpo 4'], ['corpo 5']] 0.9 0.9 ['#', 'NT 2025 v1', 'Pag # / 5']") "rodapé deveria sair sem levar número do texto: $kept"
   } else { 'AVISO: Python ou pdfplumber ausente; a leitura de PDF não foi testada' }
   Assert-True ($texts['nota-v2.pdf'] -match 'não mostra texto riscado' -and $texts['tabela-v2.xlsx'] -notmatch 'não mostra texto riscado') 'o aviso de texto riscado deveria acompanhar só o trecho de documento extraído.'
   Assert-True ($texts['nota-v2.pdf'] -match 'VALOR-VELHO' -and $texts['nota-v2.pdf'] -match 'VALOR-nota-v2' -and $texts['nota-v2.pdf'] -notmatch 'NOTA linha 100 ') 'binário novo com par deveria trazer só a diferença do texto.'
   $sheet = $texts['tabela-v2.xlsx']
-  Assert-True ($sheet -match 'C49 \| Uso: MUDOU' -and $sheet -match 'NOVO \| Nome: LINHA-INSERIDA' -and $sheet -match '\[riscado: nao\]' -and $sheet -notmatch 'NOME-10 do' -and $sheet -notmatch 'NOME-60 do') "planilha com par deveria trazer só as células mudadas, com riscado marcado: $sheet"
+  Assert-True ($sheet -match 'C49 \| Uso: MUDOU' -and $sheet -match 'NOVO \| Nome: LINHA-INSERIDA' -and $sheet -match 'C20 \| Marca \(coluna 5\): VIGE' -and $sheet -match '\[riscado: nao\]' -and $sheet -notmatch 'NOME-10 do' -and $sheet -notmatch 'NOME-60 do') "planilha com par deveria trazer só as células mudadas, com riscado marcado: $sheet"
   [void](Invoke-Pass $r5 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r5 'parte.md' 'x')))
   $v5 = (Invoke-Pass $r5 'Next' @('-View', 'verdict')).stdout
   Assert-True ($v5 -match "$($idOf['v2/muda.xsd']) v2/muda\.xsd: diferença em relação a v1/muda\.xsd" -and $v5 -match 'pacote\.zip: ZIP com 1' -and $v5 -match 'nota-v2\.pdf: diferença em relação a nota-v3\.pdf') "os pares deveriam sair no parecer: $v5"
   Assert-True ($v5 -match "sem consulta externa:[\s\S]*$($idOf['copia.sql']) copia\.sql" -and $v5 -notmatch 'sem consulta externa:[\s\S]*ObjetoNovo') 'consulta só ao caderno não conta como externa.'
+
+  # ---------- Registro fora do delta, reaproveitamento com par mudado e PDF anterior ilegível ----------
+  $r6 = New-XpzPrePushSelfTestRepo -Slug 'closure6'; $repos.Add($r6)
+  Set-XpzPrePushSelfTestFile $r6 '.gitignore' "Temp/`n"
+  Set-XpzPrePushSelfTestFile $r6 'Atas/velha.md' (& $body 'RESERVADO' 'x')
+  [System.IO.File]::WriteAllBytes((Join-Path $r6 'par.bin'), [byte[]](0, 1))
+  Write-StruckPdf (Join-Path $r6 'muda.pdf') '' $false
+  if ($hasPdfReader) { & $python.Source -B $rotated (Join-Path $r6 'norma-v1.pdf') 270 }
+  [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'base')
+  & git -C $r6 branch base-ref
+  Set-XpzPrePushSelfTestFile $r6 'Nova.md' (& $body 'RESERVADO' 'y')
+  [System.IO.File]::WriteAllBytes((Join-Path $r6 'novo.bin'), [byte[]](0, 2))
+  Write-StruckPdf (Join-Path $r6 'muda.pdf') 'prazo de dez dias' $false
+  if ($hasPdfReader) { & $python.Source -B $rotated (Join-Path $r6 'norma-v2.pdf') }
+  [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'delta')
+  $p6 = Write-Phase1 $r6 'base-ref'
+  $idAt = { param($Pass, [string]$Path) @(([System.IO.File]::ReadAllText((Join-Path $r6 "Temp/xpz-pre-push/fechamento/$($Pass.json.passId)/caderno.json")) | ConvertFrom-Json).changes | Where-Object path -eq $Path)[0].id }
+  # Pelo arquivo do trecho: o Next só entrega na ordem.
+  $shown = { param($Pass, [string]$Path) [System.IO.File]::ReadAllText((Join-Path $r6 "Temp/xpz-pre-push/fechamento/$($Pass.json.passId)/material/$(& $idAt $Pass $Path).txt")) }
+  $o7 = Invoke-Pass $r6 'Open' @('-Phase1JsonPath', $p6)
+  Assert-True ((& $shown $o7 'Nova.md') -match 'parecido com Atas/velha\.md') 'sem o aviso do responsável, o arquivo parecido serviria de par.'
+  $o7 = Invoke-Pass $r6 'Open' @('-Phase1JsonPath', $p6, '-Replace', '-RecordName', 'atas/velha.md|Atas/errada.md')
+  Assert-True (@($o7.json.recordsByNameOnly) -ccontains 'Atas/velha.md' -and "$($o7.json.warnings)" -match 'não encontrado no intervalo: Atas/errada\.md') "registro fora do delta deveria ser reconhecido, e o caminho errado, avisado: $($o7.stdout)"
+  Assert-True ((& $shown $o7 'Nova.md') -notmatch 'velha') 'registro fora do delta não pode servir de par.'
+  $id6 = & $idAt $o7 'novo.bin'
+  $pair6 = @('-Kind', 'extraction', '-Id', $id6, '-InputPath', (Write-Input $r6 'n.txt' (& $body 'NOTA' 'NOVO')), '-OldInputPath', (Write-Input $r6 'o.txt' (& $body 'NOTA' 'VELHO')), '-PreviousPath')
+  Assert-Refused (Invoke-Pass $r6 'Record' ($pair6 + 'Atas/velha.md')) 'registro de fechamento' 'registro fora do delta como versão anterior'
+  [void](Invoke-Pass $r6 'Record' ($pair6 + 'par.bin'))
+  [void](Complete-Piece $r6 (Read-Piece (Invoke-Pass $r6 'Next').stdout) (New-Study $r6 'COMPARADO'))
+  if ($hasPdfReader) {
+    $pdf6 = @('-Kind', 'extraction', '-Id', (& $idAt $o7 'muda.pdf'))
+    [void](Invoke-Pass $r6 'Record' $pdf6)
+    Assert-True ((& $shown $o7 'muda.pdf') -match 'não consegui ler a versão anterior.*-OldInputPath') 'versão anterior ilegível deveria ser avisada.'
+    [void](Invoke-Pass $r6 'Record' ($pdf6 + @('-OldInputPath', (Write-Input $r6 'o.txt' ((1..40 | ForEach-Object { "Art. $_ texto oficial" }) -join "`n")))))
+    $out6 = & $shown $o7 'muda.pdf'
+    Assert-True ($out6 -match 'trazido de fora' -and $out6 -match '(?m)^\+.*Art\. 2 prazo de dez dias em vigor' -and $out6 -notmatch 'Art\. 20 ') "o texto trazido de fora deveria servir de versão anterior: $out6"
+    $pdf6 = @('-Kind', 'extraction', '-Id', (& $idAt $o7 'norma-v2.pdf'), '-PreviousPath', 'norma-v1.pdf')
+    Assert-Refused (Invoke-Pass $r6 'Record' ($pdf6 + @('-OldInputPath', (Write-Input $r6 'o.txt' 'x')))) 'também lê a versão anterior' 'texto de fora para versão anterior legível'
+    [void](Invoke-Pass $r6 'Record' $pdf6)
+    Assert-True ((& $shown $o7 'norma-v2.pdf') -match 'versão anterior com páginas sem texto, talvez escaneadas: 4') 'página sem texto na versão anterior deveria ser avisada.'
+  }
+  $o8 = Invoke-Pass $r6 'Open' @('-Phase1JsonPath', $p6, '-Replace', '-ImportFrom', $o7.json.passId)
+  Assert-True ($o8.json.importedToConfirm -eq 1 -and @($o8.json.recordsByNameOnly) -ccontains 'Atas/velha.md') "sem mudança, o estudo deveria ser aproveitado: $($o8.stdout)"
+  [System.IO.File]::WriteAllBytes((Join-Path $r6 'par.bin'), [byte[]](0, 9))
+  [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'par mudou')
+  $o9 = Invoke-Pass $r6 'Open' @('-Phase1JsonPath', (Write-Phase1 $r6 'base-ref'), '-Replace', '-ImportFrom', $o8.json.passId)
+  Assert-True ($o9.exit -eq 0 -and $o9.json.importedToConfirm -eq 0) "estudo comparado com arquivo que mudou não deveria ser aproveitado: $($o9.stdout)"
 
   'XPZ_KB_CLOSURE_PASS_SELFTEST_OK'
 }
