@@ -1258,6 +1258,8 @@ function Invoke-OpenCommand {
     foreach ($c in $changes) {
       $s = $byKey["$($c.path)`n$($c.unit)"]
       if ($null -eq $s -or $s.hash -ne $c.hash) { continue }
+      # Estudo de cópia, que só viu o nome do par, não vale quando o trecho deixa de ser esse.
+      if ("$($s['comparedWith'])".StartsWith('mesmo conteúdo de ') -and $s.comparedWith -cne $c.comparedWith) { continue }
       # Estudo feito sobre uma diferença só vale se o outro arquivo dela também for o mesmo.
       $isDiff = 'diferença em relação a '
       if ("$($s['comparedWith'])".StartsWith($isDiff) -or "$($c.comparedWith)".StartsWith($isDiff)) {

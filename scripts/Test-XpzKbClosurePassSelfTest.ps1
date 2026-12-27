@@ -693,6 +693,7 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
       'Revisao-Fechamento-1.3-Perguntas-e-Respostas.md' = 'CONCLUSAO-SECRETA c'; 'outro-nome.md' = "CONCLUSAO-SECRETA antiga`r`n" })
   # Entrada igual a arquivo do delta: só citada enquanto os dois forem iguais.
   Set-XpzPrePushSelfTestFile $r7 'manual.txt' 'MANUAL-NO-ZIP'
+  foreach ($name in 'nota.txt', 'z-copia.txt') { Set-XpzPrePushSelfTestFile $r7 $name 'NOTA-COPIADA' }
   Write-Zip (Join-Path $r7 'com-copia.zip') ([ordered]@{ 'manual.txt' = 'MANUAL-NO-ZIP' })
   Write-Zip (Join-Path $r7 'so-registro.zip') ([ordered]@{ $record7 = 'CONCLUSAO-SECRETA' })
   Write-Zip (Join-Path $r7 'ata.zip') ([ordered]@{ 'Atas/reuniao.md' = 'CONCLUSAO-SECRETA nova'; 'outra/reuniao.md' = 'HOMONIMO' })
@@ -720,7 +721,7 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
   $warned = 0
   $study7 = New-Study $r7
   $current = (Invoke-Pass $r7 'Next').stdout
-  for ($guard = 0; $guard -lt 12 -and $current -match 'mudança M\d+ de'; $guard++) {
+  for ($guard = 0; $guard -lt 16 -and $current -match 'mudança M\d+ de'; $guard++) {
     $p = Read-Piece $current
     if ($current -match 'Record -Kind extraction') {
       Assert-True ($current -match "não extrair nem abrir: $([regex]::Escape($record7))") "$($p.path) deveria dizer que entrada não extrair: $current"
@@ -734,13 +735,15 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
   Assert-True ($warned -eq 2 -and $current -match 'todas as mudanças têm estudo') "percurso dos ZIPs deveria chegar ao fim com dois avisos; obtido $warned`: $current"
   $second7 = & $open7 @('-Replace', '-ImportFrom', $first7.json.passId, '-RecordName', 'Atas/reuniao.md')
   $zips = & $shown7 $second7
-  Assert-True ($zips['ata.zip'] -match 'HOMONIMO' -and $zips['ata.zip'] -notmatch 'CONCLUSAO-SECRETA' -and $second7.json.importedToConfirm -eq 6) "registro apontado pelo responsável deveria sair só pelo nome dentro do ZIP, sem aproveitar o estudo dele: $($second7.stdout) $($zips['ata.zip'])"
+  Assert-True ($zips['ata.zip'] -match 'HOMONIMO' -and $zips['ata.zip'] -notmatch 'CONCLUSAO-SECRETA' -and $second7.json.importedToConfirm -eq 8) "registro apontado pelo responsável deveria sair só pelo nome dentro do ZIP, sem aproveitar o estudo dele: $($second7.stdout) $($zips['ata.zip'])"
   Set-XpzPrePushSelfTestFile $r7 'manual.txt' 'MANUAL-MUDADO'
+  Set-XpzPrePushSelfTestFile $r7 'nota.txt' 'NOTA-MUDADA'
   [void](New-XpzPrePushSelfTestCommit -Root $r7 -Message 'manual mudou')
   $p7 = Write-Phase1 $r7 'base-ref'
   $third7 = & $open7 @('-Replace', '-ImportFrom', $second7.json.passId)
-  $after = (& $shown7 $third7)['com-copia.zip']
-  Assert-True ($zips['com-copia.zip'] -match 'mesmo conteúdo de manual\.txt' -and $after -match 'MANUAL-NO-ZIP' -and $third7.json.importedToConfirm -eq 4) "estudo de ZIP cujo trecho mudou não deveria ser aproveitado: $($third7.stdout) $after"
+  $third = & $shown7 $third7
+  $after = "$($third['com-copia.zip']) $($third['z-copia.txt'])"
+  Assert-True ($zips['com-copia.zip'] -match 'mesmo conteúdo de manual\.txt' -and $after -match 'MANUAL-NO-ZIP' -and $zips['z-copia.txt'] -match 'mesmo conteúdo de nota\.txt' -and $after -match 'NOTA-COPIADA' -and $third7.json.importedToConfirm -eq 4) "estudo de ZIP ou de cópia cujo trecho mudou não deveria ser aproveitado: $($third7.stdout) $after"
 
   'XPZ_KB_CLOSURE_PASS_SELFTEST_OK'
 }
