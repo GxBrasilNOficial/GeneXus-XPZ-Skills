@@ -1,10 +1,18 @@
 # Plano de melhoria — criação e manutenção de API Objects nas skills XPZ
 
-> **Aviso sobre as premissas:** este documento é um embrião de plano, não uma fonte de verdade incontestável nem uma especificação fechada. Toda premissa, decisão, evidência antiga e hipótese aqui registrada precisa ser revista quando a implementação efetiva começar, diante do estado atual dos repositórios, da KB-alvo e de testes reproduzíveis. Se houver conflito, prevalecem a evidência atual e a documentação normativa aplicável — não este rascunho.
+> **Aviso:** este é um plano inicial e não normativo. Antes da implementação, revalidar as premissas e evidências atuais conforme [`AGENTS.md`](AGENTS.md).
 >
 > **Estado:** proposta inicial para orientar estudo e conversa. Nenhuma ideia abaixo, por estar escrita aqui, autoriza mudança de skill, script, KB, importação, build, teste com efeito colateral ou publicação.
 >
 > **Referência temporal:** 2026-12-27. Esta versão foi preparada a partir de leitura documental do repositório XPZ. A revisão atual do `Genexus-Open-API-Builder` e a revalidação empírica em KB ainda são etapas futuras.
+
+## Retomada da frente
+
+- **O que esta sessão fez:** releu a evolução recente das skills XPZ e registrou neste plano as evidências, lacunas e linhas candidatas. Não reestudou o estado atual do `Genexus-Open-API-Builder`, não inspecionou uma KB atual e não executou teste, importação ou build.
+- **O que já existia:** a frente de 2026-07 criou e comprovou uma listagem `API` → `Procedure` → `SDT`; a documentação correspondente foi registrada como concluída. O histórico em [`IdeiasImplementadas_202607.md`](../historico/IdeiasImplementadas_202607.md) e os moldes atuais são o ponto de partida, não evidência de que todas as versões/perfis atuais estão validados.
+- **Próximo passo recomendado:** em uma sessão dedicada, fazer uma comparação somente de leitura do estado atual do `Genexus-Open-API-Builder` com as skills XPZ atuais. Registrar decisão por decisão: fonte e data, se já está coberta no XPZ, diferença encontrada, evidência que falta e proposta. Apresentar o resultado antes de editar qualquer contrato normativo.
+- **Depois da comparação:** fechar com o usuário o escopo (criar/manter, formato de entrada, perfis de endpoint e segurança); só então escolher uma KB de teste com versão e environment confirmados. A KB OnlineShopSS e o endpoint `GET /categories` são referências históricas, não uma seleção atual nem autorização para repetir operações.
+- **Limite de autorização:** a aprovação desta versão cobre criar e commitar o plano. Ela não autoriza mudanças de skill/script, operações em KB, import, build, testes com efeitos colaterais ou push.
 
 ## 1. Propósito e fronteira
 

@@ -44,6 +44,12 @@
 - Esta raiz é a base metodológica e operacional compartilhada das skills de `XPZ`/XML de GeneXus.
 - Regras locais desta raiz devem ser tratadas como regras do repositório; não promovê-las automaticamente a regra universal fora desta base sem evidência documental correspondente.
 
+## Planos de melhoria
+
+- `planos-de-melhoria/` guarda planos duráveis de evolução das skills XPZ; eles orientam investigação e retomada, mas não substituem os documentos normativos nem autorizam implementação.
+- Antes de trabalhar nessa subpasta, ler também `planos-de-melhoria/AGENTS.md` e o plano específico. Revalidar premissas e evidências atuais antes de implementar qualquer proposta.
+- Quando uma decisão for aprovada e comprovada, registrar o contrato no documento normativo responsável; manter no plano o estado da frente, as perguntas abertas e as referências, sem duplicar o contrato final.
+
 ## Trabalho nas skills XPZ
 
 - Esta raiz contém a documentação metodológica de múltiplas skills (xpz-reader, xpz-builder, xpz-codex-apply-patch-alternative, xpz-sync, xpz-doc-builder, xpz-daemon, xpz-kb-parallel-setup, xpz-kb-parallel-pre-push, xpz-msbuild-import-export, xpz-msbuild-build, xpz-index-triage, xpz-llm-delegate, xpz-skills-setup e xpz-mcp-integrations-setup) e outros artefatos compartilhados.
