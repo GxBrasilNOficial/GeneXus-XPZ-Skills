@@ -3770,6 +3770,16 @@ A entrada permanece aqui só pelos resíduos: decisões de escopo do painel (`sc
 
 **Ideia:** automatizar o **smoke de 2 fases** (anônimo→401; usuário sem papel→403; com papel→200) + OAuth + reversibilidade num **gate `.ps1`**, em vez do checklist manual. **Não cabe como gate `9-*`** (que é preflight estático pré-import): é um **teste HTTP de runtime pós-deploy**, outra categoria — por isso ficou como evolução futura (decisão D2 da frente original). **Gatilho:** quando houver demanda real de automatizar a prova de enforcement (e uma forma estável de subir/consultar o app headless no fluxo).
 
+## Criação e manutenção de API Objects nas skills XPZ
+
+**Importância** — média (a cobertura anterior foi validada para um perfil específico; ampliar a criação e manutenção pode reduzir trabalho manual, mas a dimensão da lacuna ainda será delimitada).
+**Maturidade** — ideia (entrada, perfis de endpoint, segurança e critérios de prova permanecem em aberto).
+**Plano ativo:** [Criação e manutenção de API Objects nas skills XPZ](planos-de-melhoria/api-object-xpz.md)
+
+**Origem:** estudo de melhoria solicitado após a frente de criação/alteração de API concluída em 2026-07-01. Este plano não reclassifica aquela entrega como incompleta.
+
+**Próximo passo:** comparar, em leitura somente, as decisões atuais do `Genexus-Open-API-Builder` com os contratos vigentes das skills XPZ; apresentar diferenças e evidências pendentes antes de propor alterações. A automação do smoke GAM permanece uma subfrente distinta, registrada acima.
+
 ## `Get-Help` não enxerga o comment-based help da maioria dos scripts (falta linha em branco após `#requires`)
 
 **Complemento em 2026-10-12 — exemplos canônicos corrigidos.** A revisão identificou 24 moldes rastreados `*.example.ps1` ainda com `#requires -Version 7.4` colado ao bloco de ajuda: 22 em `xpz-kb-parallel-setup/examples/`, um em `xpz-builder/examples/` e um em `xpz-kb-parallel-pre-push/examples/`. A separação por linha em branco recuperou sinopse, descrição e parâmetros documentados em todos os 24, confirmados individualmente por `Get-Help -Full` no PowerShell 7.6.6. Dos 26 exemplos rastreados nessas pastas, `Test-KbPowerShellRuntime.example.ps1` já tinha ajuda visível e permaneceu correto; `Notify-TaskComplete.example.ps1` não contém `.SYNOPSIS` e não foi alterado. Parse dos 25 exemplos com ajuda sem erros, código executável e interfaces preservados, UTF-8 sem BOM e LF. Complemento registrado no CHANGELOG trilíngue; nenhuma nova validação de recorrência ou atualização de wrappers já materializados nas pastas paralelas foi executada. O escopo anterior de 250 mais cinco permanece como registro da primeira correção, não como contagem deste complemento.
