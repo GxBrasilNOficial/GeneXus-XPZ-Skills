@@ -13,7 +13,7 @@ sugestão.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
 > - **Invariantes críticas:** acionamento sempre humano; nunca enviar payload sensível sem passar por `Resolve-LlmDelegateAuthorization.ps1`; nunca rotular parecer solo/família única como `revisão por pares` (piso ≥ 2 famílias distintas + recibo); usar comando atômico com `-MessagePath <arquivo>` (evita limite ~32 KB e hang de stdin).
-> - **Mapa de seções críticas (após 46 KB):** `## Forma canônica de invocação dos adapters`, `## MANUSCRITO/PROMPT PARA REVISORES`, `## WORKFLOW (uma delegação)`, `## LIMITE CONHECIDO — ...` (stdin, ~32 KB, HTTP 429, worktree), `## BACKENDS`.
+> - **Mapa de seções críticas (após 46 KB):** `## Forma canônica de invocação dos adapters`, `## MANUSCRITO/PROMPT PARA REVISORES`, `## WORKFLOW (uma delegação)`, `## LIMITE CONHECIDO — ...` (stdin, ~32 KB, HTTP 429, ambiente isolado, worktree), `## BACKENDS`.
 
 Os motores de delegação (backends) ativos são: o **opencode** (backend #1, agêntico), o
 **Codex** (backend #2, `codex exec`, usando o default da própria ferramenta quando `-Model` é omitido), o **Claude Code**
@@ -70,6 +70,9 @@ Regra prática para o agente consumidor:
    `targetModelKey` (não usa a ferramenta corrente como família do piso), **não** entra no `ReviewersJson` do dispatcher CLI (leak nativo) e não substitui sozinho
    o piso se for o único criador no painel.
 5. Rodar o gate de autorização por destino e o piso de diversidade antes de consultar revisores.
+   Se o harness roda comandos em ambiente isolado (ou não se sabe), checar também, nesse mesmo
+   ambiente, se os CLIs escolhidos são utilizáveis; se algum falhar, não despachar o painel dali.
+   Ver `## LIMITE CONHECIDO — AMBIENTE ISOLADO DO HARNESS (CLI CADASTRADO ≠ CLI UTILIZÁVEL)`.
 6. Antes do recibo final, rodar `Resolve-LlmDelegatePeerReviewCloseout.ps1` com `-PreferredReviewersSnapshotJson` (envelope completo do `Resolve-` no início da rodada) quando havia preferidos. Se a rodada
    começou sem lista resolvida e o usuário escolheu revisores manualmente, o
    closeout deve bloquear enquanto a oferta de salvar essa seleção não tiver sido feita. Se
@@ -585,7 +588,9 @@ Para descobrir os revisores disponíveis, a ordem é: **(1)** `capabilities.json
 sanitizado machine-level) → **(2)** `Resolve-*ModelLocality` por backend → **(3)** `opencode models`
 (catálogo opencode). `Get-Command` e sondas de presença (`--version`/`--help`) são **só
 diagnóstico auxiliar de último recurso**, nunca prova de assinatura/preferência (não as use como
-caminho principal).
+caminho principal). Isso vale para **descobrir** revisores. Para confirmar que um CLI já escolhido pode ser
+iniciado no ambiente do despacho, usar os `Resolve-*Exe`: `installed: true` no manifesto não prova isso. Ver
+`## LIMITE CONHECIDO — AMBIENTE ISOLADO DO HARNESS (CLI CADASTRADO ≠ CLI UTILIZÁVEL)`.
 
 **Frescor do `capabilities.json`** é pelo campo **`generatedAt`** (carimbo real do manifesto —
 **não** `updatedAt`, que pertence ao `preferred-reviewers.json`). Os três artefatos têm carimbos
@@ -1002,6 +1007,54 @@ gravado **apenas no log próprio** do opencode (`~/.local/share/opencode/log/<ts
 - **Jobs com watcher** (`Watch-OpenCodeJob.ps1`, inclusive anexado depois de `-NoWatcher`): a mesma classificação promove `result.json` v2 com `limite-uso` / `limite-taxa` (reasons `provider-usage-limit` / `provider-rate-limit`) ou timeout do observador (`opencode-watch-timeout`, `-WatchTimeoutSec` default 0). `-NoWatcher` sozinho **não** detecta nem promove result. `-WatchTimeoutSec > 0` é incompatível com `-NoWatcher`. Anexação manual: passar `-ExpectedStartTimeUtc` (ISO-Z do StartTime do runner) para o kill por identidade; o `Start-OpenCodeJob` já injeta esse valor. Exit **20** = este run promoveu result; **21** = recusa de clobber (`result.json` já existia); aceite feliz continua `watcherExitCode=0`. Guard: `Test-OpenCodeWatchJobLimitSelfTest.ps1` (token `OK: Test-OpenCodeWatchJobLimitSelfTest.ps1`; cobre clobber/timeout não verificável, `limite-uso` via stderr do job e kill com identidade verificada).
 - **Painel síncrono:** rate e usage no throw do Invoke continuam caindo no circuito `quota` do dispatcher (`$quotaFailurePattern` **intocado por esta frente**; o ajuste `quota(?!tion)` é da frente do Grok e exclui apenas `quotation`). Jobs **não** passam por esse circuito.
 - <!-- backend-parity: ignore --> **Não adianta redisparar nem aumentar o timeout** no caso de **uso/cota** — só reseta no ciclo de uso (semanal no ollama-cloud) ou com upgrade/extra usage. Limite de **taxa** é fenômeno curto (não re-tentar imediatamente). Fatias já entregues além do opencode: Claude Code, Codex e **Antigravity `public-review`** (Reason tipado `quota`/`unauthenticated` no adapter); o **Grok** classifica `quota`/`unauthenticated` no support e preserva o marcador no texto do `BLOCK`, sem estado estruturado. Restam `Invoke-Gemini` e `Invoke-Copilot` — `999-ideias-pendentes.md`.
+
+## LIMITE CONHECIDO — AMBIENTE ISOLADO DO HARNESS (CLI CADASTRADO ≠ CLI UTILIZÁVEL)
+
+O harness pode rodar comandos num ambiente isolado, diferente do terminal do usuário: pastas
+redirecionadas, acesso local restrito ou rede bloqueada. Caso de 2026-12-27, no Codex Desktop:
+`%LOCALAPPDATA%` apontava para a pasta do isolamento e o painel terminou sem nenhum parecer, com falhas
+de descoberta e de DNS. Reproduzido no mesmo dia só com a variável redirecionada: a lista de preferidos
+resolve e o manifesto diz `installed: true`, mas os resolvedores do Codex e do opencode bloqueiam.
+
+**Checagem antes do despacho.** Quando o harness roda comandos isolados, ou quando não se sabe, executar
+o `Resolve-*Exe` de cada CLI escolhido, inclusive dos fallbacks, no **mesmo ambiente** em que o painel
+será despachado. É local: não envia prompt, não chama modelo e não mostra credencial. Um comando por CLI,
+a partir da raiz do repositório, trocando o par `*CliSupport.ps1`/função conforme o backend:
+
+```text
+pwsh -NoProfile -Command ". ./scripts/CodexCliSupport.ps1; Resolve-CodexExe"
+```
+
+- **Algum falhou:** não despachar o painel nesse ambiente. Repetir a mesma checagem fora do isolamento,
+  se o ambiente permitir. Se lá também falhar, tratar o CLI como indisponível e seguir a curadoria normal.
+- **Todos passaram:** os CLIs foram localizados e respondem localmente, e só. Nem o resolvedor nem
+  `--version` provam conexão com a API ou login. Se o harness informa que a rede está bloqueada, não
+  despachar dali revisor externo.
+- **Harness sem isolamento:** o fluxo não muda; a checagem é opcional.
+
+**Como ler a falha** (relatar só o que a evidência mostra):
+
+| Evidência | Classificação |
+|---|---|
+| `BLOCK` de pasta ou executável não encontrado, ou não funcional | falha de descoberta neste ambiente |
+| acesso negado a arquivo, log ou pasta do CLI | bloqueio de acesso local |
+| `ENOTFOUND`, erro de DNS ou de conexão | falha de rede neste ambiente |
+| código de saída diferente de zero e stderr vazio | causa não determinada |
+
+O texto «Instale/atualize a app», emitido por resolvedores, não prova falta de instalação: conferir antes se
+o caminho citado é redirecionado. Não atribuir à instalação do usuário uma falha medida só no isolamento.
+
+**Tentativa não é consulta.** No `panel-summary.json`, `success: true` e `dispatchAttempted: true` indicam
+que a rodada correu, não que alguém respondeu. `processCreated: true` indica processo iniciado; `null`
+significa desconhecido. Parecer recebido exige `state=responded`, ainda sujeito à reclassificação para
+`noResponse`.
+
+**Recuperação fora do isolamento.** Usar o mecanismo de aprovação do próprio harness. Manter a classificação
+do payload e o `Resolve-LlmDelegateAuthorization.ps1`; `allow` nesse gate não substitui a aprovação do
+ambiente. Ao pedir autorização, citar o material (arquivos e sensibilidade) e cada destino (modelo e
+serviço). A liberação da checagem local não autoriza o envio. Se houver recusa, respeitá-la, dizer o que
+ficou sem autorização e não contornar por outra rota. Não alterar launchers, configurações do usuário nem
+variáveis de ambiente como solução automática.
 
 ## OPENCODE — REVISOR LEAST-PRIVILEGE "SEM EXECUÇÃO/ESCRITA" (ATIVO)
 
