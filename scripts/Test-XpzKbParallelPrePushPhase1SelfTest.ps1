@@ -116,6 +116,19 @@ try {
   $o1 = Invoke-Orch -Root $r1.Root -BaseRef $r1.Base
   Assert-True ($o1.exit -eq 0) "1: exit 0 esperado; obtido $($o1.exit). stdout=$($o1.stdout)"
   Assert-True ($o1.json.pushReadiness -eq 'ready') "1: pushReadiness ready esperado; obtido $($o1.json.pushReadiness)"
+  Assert-True ($null -eq (@($o1.json.gates | Where-Object { $_.id -eq 'K8' })[0]).detail) '1: K8 ok nao deveria trazer detail.'
+  Assert-True ($null -ne $o1.json.skillsBase -and [string]$o1.json.skillsBase.headSha -match '^([0-9a-f]{40,64})?$') "1: skillsBase esperado; obtido $($o1.json.skillsBase | ConvertTo-Json -Compress)"
+
+  # --- 1b: K8 warn -> detail so com as linhas que nao estao OK, sem lista fixa de chaves ---
+  $r1b = New-OrchBase
+  Set-XpzPrePushSelfTestFile -Root $r1b.Root -RelPath 'scripts/Test-FixKbSetupAudit.ps1' -Content @'
+param([switch]$AsJson)
+'{"sync/materializacao":"OK","sync/materializacao.evidencia":"EVID-OK","chave/nova":"COLISAO","chave/nova.evidencia":"EVID-NOVA","chave/nova.aviso":"AVISO-NOVO","wrappers/inventario":["INVENTORY_GAPS: Falta.ps1","INVENTORY_OK"],"setup_contract_signature_hash":"HASH-X","estado_operacional_sugerido":"atualizacao_metodologica_pendente"}'
+'@
+  [void](New-XpzPrePushSelfTestCommit -Root $r1b.Root -Message '1b: setup-audit pendente')
+  $o1b = Invoke-Orch -Root $r1b.Root -BaseRef $r1b.Base
+  $k8_1b = @($o1b.json.gates | Where-Object { $_.id -eq 'K8' })[0]
+  Assert-True ($k8_1b.status -eq 'warn' -and (@($k8_1b.detail) -join '|') -eq 'chave/nova: COLISAO -- EVID-NOVA|chave/nova.aviso: AVISO-NOVO|wrappers/inventario: INVENTORY_GAPS: Falta.ps1') "1b: detail do K8 inesperado: $(@($k8_1b.detail) -join '|')"
 
   # --- 2: K8 red -> blocked ---
   $r2 = New-OrchBase
@@ -364,6 +377,7 @@ try {
 
   # --- 20b: registro pendente sem commits a revisar -> nextStep manda parar, sem abrir passada ---
   $head20 = ((& git -C $r20.Root rev-parse HEAD) | Out-String).Trim()
+  Assert-True ([string]$o20.json.closureReview.nextStep -match 'pergunta literal indicada pelo caderno') '20: a pergunta final deveria ser a do caderno.'
   Assert-True ([string]$o20.json.closureReview.nextStep -match 'Open -Phase1JsonPath') '20b: com commits, nextStep deveria mandar abrir a passada.'
   $o20b = Invoke-Orch -Root $r20.Root -BaseRef $head20
   $next20b = [string]$o20b.json.closureReview.nextStep

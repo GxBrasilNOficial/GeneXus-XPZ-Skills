@@ -31,6 +31,11 @@
   CONTRATO DE SAIDA: JSON de maquina por padrao no stdout. -AsText da saida humana;
   -AsJson e no-op (JSON ja e o default). EXIT CODE: 0 ready, 2 warn, 1 blocked.
 
+  Fora do ok, o detail do K8 traz as linhas da auditoria que nao estao OK, com a
+  evidencia; nem toda linha listada e a causa do estado. skillsBase informa o commit
+  da base das skills e se ela tem alteracao local, para separar mudanca da KB de
+  mudanca da ferramenta; nao altera pushReadiness.
+
   Alem dos gates, a saida traz baseSha/headSha (hashes completos) e o bloco
   closureReview: deteccao, SO POR NOME, de registros de fechamento de versao
   (layerToken closureRecordPattern) no intervalo ou pendentes na arvore. Quando
@@ -167,6 +172,41 @@ function Format-GateDetailForText {
   } catch {
     return [string]$Detail
   }
+}
+
+function Get-SetupAuditDetail {
+  # Linhas da auditoria de setup que nao estao OK, sem lista fixa de chaves: chave nova entra sozinha.
+  param($Audit)
+  $props = @{}
+  foreach ($p in $Audit.PSObject.Properties) { $props[$p.Name] = $p.Value }
+  foreach ($p in $Audit.PSObject.Properties) {
+    $isNotice = $p.Name -match '[./]aviso$'
+    if (-not $isNotice) {
+      # Evidencia sai junto da linha dona; cobertura e mascara so interessam quando ha aviso.
+      if ($p.Name -match '\.(evidencia|detecao|cobertura|acao_recomendada)$|^(setup_contract_|estado_operacional_sugerido$|error$|indice/mascara$)') { continue }
+    }
+    foreach ($value in @($p.Value)) {
+      if (-not $isNotice -and [string]$value -match '^(OK|INVENTORY_OK|APTO|ADOTADO|NAO_ADOTADO|SEM_EVIDENCIA|not-versioned)$') { continue }
+      $evidence = [string]$props["$($p.Name).evidencia"]
+      $line = "$($p.Name): $value"
+      if (-not [string]::IsNullOrWhiteSpace($evidence)) { $line += " -- $evidence" }
+      if ($line.Length -gt 600) { $line = $line.Substring(0, 600) + '...' }
+      $line
+    }
+  }
+}
+
+function Get-SkillsBaseState {
+  # Informativo: nunca derruba a rodada nem muda pushReadiness.
+  $root = Split-Path -Parent $PSScriptRoot
+  $state = [pscustomobject]@{ path = $root; headSha = $null; hasLocalChanges = $null }
+  try {
+    $sha = [string](& git -C $root rev-parse HEAD 2>$null)
+    if ($LASTEXITCODE -eq 0) { $state.headSha = $sha.Trim() }
+    $changed = @(& git -C $root status --porcelain 2>$null)
+    if ($LASTEXITCODE -eq 0) { $state.hasLocalChanges = $changed.Count -gt 0 }
+  } catch { }
+  return $state
 }
 
 function Resolve-LocalWrapper {
@@ -455,7 +495,10 @@ if (-not $k8w.ok) {
     $st = if ($estado -in $vermelhos) { 'block' } elseif ($estado -in $verdes) { 'ok' } else { 'warn' }
     $msgK8 = "estado_operacional_sugerido=$estado (resolvedBy=$($k8w.resolvedBy))"
     if ($erroK8) { $msgK8 += " -- $erroK8" }
-    Add-Gate 'K8' $st $msgK8
+    $detailK8 = $null
+    if ($st -ne 'ok') { $detailK8 = @(Get-SetupAuditDetail $j) }
+    if (-not $detailK8) { $detailK8 = $null }
+    Add-Gate 'K8' $st $msgK8 $detailK8
   } catch {
     Add-Gate 'K8' 'block' "setup desatualizado: wrapper de auditoria de setup nao emitiu contrato estruturado (-AsJson) -- atualize via xpz-kb-parallel-setup (resolvedBy=$($k8w.resolvedBy))"
   }
@@ -546,7 +589,7 @@ if ($closureDetected) {
   } elseif ($ahead -eq 0) {
     $closureNextStep = 'fechamento de versao detectado, sem commits a revisar (commitsAhead=0): nao abrir conteudo de registro de fechamento; rodar scripts/Invoke-XpzKbClosurePass.ps1 Status: com passada aberta, seguir o nextStep dele; sem passada, nao seguir para a Fase 2 nem abrir uma, e responder conforme Intervalo sem commits em xpz-kb-parallel-pre-push/fechamento-de-versao.md, informando tambem os avisos e bloqueios desta saida'
   } else {
-    $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha e salvar esta saida em Temp/; rodar scripts/Invoke-XpzKbClosurePass.ps1 Status: com passada aberta, seguir o nextStep dele; sem passada, Open -Phase1JsonPath com esta saida; estudar cada mudanca do delta pelo Next e gravar com Record (o orcamento da Fase 2c nao se aplica no fechamento; registros de fechamento entram so por nome e sao lidos no confronto); nao entregar o parecer com mudanca sem estudo, salvo impossibilidade concreta; resumo de contexto nao e sessao nova: rodar Status e continuar; terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
+    $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha e salvar esta saida em Temp/; rodar scripts/Invoke-XpzKbClosurePass.ps1 Status: com passada aberta, seguir o nextStep dele; sem passada, seguir tambem o nextStep dele, que distingue revisao nova de conferencia depois do encerramento; em revisao nova, Open -Phase1JsonPath com esta saida; estudar cada mudanca do delta pelo Next e gravar com Record (o orcamento da Fase 2c nao se aplica no fechamento; registros de fechamento entram so por nome e sao lidos no confronto); nao entregar o parecer com mudanca sem estudo, salvo impossibilidade concreta; resumo de contexto nao e sessao nova: rodar Status e continuar; no parecer, terminar a resposta com a pergunta literal indicada pelo caderno e aguardar confirmacao'
   }
 }
 $closureReview = [pscustomobject]@{
@@ -567,6 +610,7 @@ $pushReadiness = if ($hasBlock.Count -gt 0) { 'blocked' }
                  elseif ($hasWarn.Count -gt 0) { 'warn' }
                  else { 'ready' }
 
+$skillsBase = Get-SkillsBaseState
 $result = [pscustomobject]@{
   range         = $range
   baseRef       = $BaseRef
@@ -580,6 +624,7 @@ $result = [pscustomobject]@{
   commitsBehind = $behind
   gates         = $gates
   closureReview = $closureReview
+  skillsBase    = $skillsBase
 }
 
 if ($AsText) {
@@ -588,6 +633,7 @@ if ($AsText) {
   "Range: $range   commitsAhead=$ahead  commitsBehind=$behind  fetch=$fetchStatus  config=$configFound"
   "baseSha: $baseSha"
   "headSha: $headSha"
+  "Base das skills: $($skillsBase.headSha)  alteracao local=$($skillsBase.hasLocalChanges)"
   ""
   foreach ($g in $gates) {
     $sigil = switch ($g.status) { 'block' { '[BLOCK]  ' } 'unknown' { '[UNKNOWN]' } 'warn' { '[WARN]   ' } default { '[OK]     ' } }

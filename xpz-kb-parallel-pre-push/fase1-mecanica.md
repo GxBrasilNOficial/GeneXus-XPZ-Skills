@@ -18,11 +18,12 @@ pwsh -File <repo-skills>\scripts\Invoke-XpzKbParallelPrePushPhase1.ps1 -RepoRoot
 
 ## Contrato de saída
 
-JSON de máquina por padrão no stdout, com os campos: `range`, `baseRef`, `baseSha`, `headSha`, `repoRoot`, `pushReadiness`, `fetchStatus`, `configFound`, `commitsAhead`, `commitsBehind`, `gates[]` (cada gate: `id`, `status`, `message`, `detail`) e `closureReview`.
+JSON de máquina por padrão no stdout, com os campos: `range`, `baseRef`, `baseSha`, `headSha`, `repoRoot`, `pushReadiness`, `fetchStatus`, `configFound`, `commitsAhead`, `commitsBehind`, `gates[]` (cada gate: `id`, `status`, `message`, `detail`), `closureReview` e `skillsBase`.
 
 - **`baseSha` / `headSha`**: hashes completos de `BaseRef` e `HEAD` (`null` se a ref não resolver), resolvidos após o fetch e antes dos demais gates, e conferidos no fim. As operações do orquestrador sobre commits usam esses hashes; K1–K4/K11 recebem o hash da base, mas ainda usam `HEAD`, e vários gates leem o disco. Por isso, não troque de branch nem faça commit na pasta durante a Fase 1: uma troca desfeita antes do fim não é detectada. São os hashes que o [roteiro de fechamento](fechamento-de-versao.md) manda registrar.
 - **`closureReview`**: sinal informativo de fechamento de versão; **não** altera `pushReadiness` nem o exit code. Detecta, **só pelo nome** (sem ler conteúdo), caminhos que casam o token `closureRecordPattern` no intervalo (`recordsInRange`) ou pendentes na árvore de trabalho, inclusive não rastreados (`recordsInWorkingTree`); num renome, o caminho de origem também conta. Com `detected=true`, traz `nextStep` mandando ler o roteiro de fechamento antes da Fase 2. Com `commitsAhead=0`, o `nextStep` manda parar: conforme «Intervalo sem commits» do [roteiro](fechamento-de-versao.md#primeira-passada-no-delta), salvo passada já aberta no caderno; ou, com G0 ou G1 em `unknown`, informando a falha. `detected=false` não descarta fechamento: o pedido do usuário continua sendo gatilho. `patternWarning` é nulo no caso normal; quando `closureRecordPattern` vem vazio, com tipo que não é texto ou com regex inválida na config (chave ausente não conta), traz o aviso, e o motor usa o padrão da casa. Se os registros da KB tiverem nome fora desse padrão, `detected=false` não é confiável e a omissão de trecho no G4 não os protege; ver o passo 3 do [`SKILL.md`](SKILL.md).
 
+- **`skillsBase`**: `path`, `headSha` e `hasLocalChanges` da base das skills de onde o orquestrador rodou (`null` no que o Git não informar). Só informa: ajuda a separar mudança da KB de mudança da ferramenta quando o K8 muda sem nada ter mudado na KB.
 - **`fetchStatus`**: `skipped` (com `-SkipFetch`) | `ok` (fetch bem-sucedido) | `failed` (fetch falhou → gate G0 `unknown`, com a mensagem do Git em `detail` e o próximo passo em `message`). `skipped` e `ok` **não** são erro e, por si sós, não adicionam gate G0.
 - **`configFound`**: `true`/`false` — se o `kb-parallel-pre-push.config.json` foi lido.
 
@@ -77,6 +78,8 @@ K8 lê `estado_operacional_sugerido` do `Test-XpzSetupAudit.ps1 -AsJson` e mapei
 - **verdes → `ok`**: `materializado_e_indice_validado`, `wrappers_atualizados`, `pronto_para_primeira_materializacao`.
 - **vermelhos → `block`** (fail-closed): `runtime_powershell_bloqueado`, `auditoria_incompleta`.
 - **qualquer outro estado → `warn`**.
+
+Fora do `ok`, o `detail` do K8 lista as linhas da auditoria que não estão OK, com a evidência. São linhas a conferir: nem toda linha listada é a causa do estado.
 
 K9 lê `status`/`reason` e o contrato de máscara do `Test-XpzKbIndexGate.ps1 -AsJson`: `status='OK'` exige `sourceMaskDegraded` booleano; campo ausente, tipo inválido, `true` sem `sourceMaskDegradedWarning` ou `false` com aviso → `block` com “setup desatualizado”. `status='OK'` válido → `ok`; quando `sourceMaskDegraded=true`, a mensagem registra a cobertura parcial da máscara. `status` diferente de `OK` → `block` com o `reason`.
 
