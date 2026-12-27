@@ -71,7 +71,7 @@ Regra prática para o agente consumidor:
    o piso se for o único criador no painel.
 5. Rodar o gate de autorização por destino e o piso de diversidade antes de consultar revisores.
    Se o harness roda comandos em ambiente isolado (ou não se sabe), checar também, nesse mesmo
-   ambiente, se os CLIs escolhidos são utilizáveis; se algum titular falhar, não despachar o painel dali.
+   ambiente, se os CLIs titulares são utilizáveis; se algum falhar, não despachar o painel dali.
    Ver `## LIMITE CONHECIDO — AMBIENTE ISOLADO DO HARNESS (CLI CADASTRADO ≠ CLI UTILIZÁVEL)`.
 6. Antes do recibo final, rodar `Resolve-LlmDelegatePeerReviewCloseout.ps1` com `-PreferredReviewersSnapshotJson` (envelope completo do `Resolve-` no início da rodada) quando havia preferidos. Se a rodada
    começou sem lista resolvida e o usuário escolheu revisores manualmente, o
@@ -1017,20 +1017,22 @@ de descoberta e de DNS. Reproduzido no mesmo dia só com a variável redireciona
 resolve e o manifesto diz `installed: true`, mas os resolvedores do Codex e do opencode bloqueiam.
 
 **Checagem antes do despacho.** Quando o harness roda comandos isolados, ou quando não se sabe, executar
-o `Resolve-*Exe` de cada CLI escolhido, inclusive dos fallbacks, no **mesmo ambiente** em que o painel
-será despachado. É local: não envia prompt, não chama modelo e não mostra credencial. Um comando por CLI,
+o `Resolve-*Exe` de cada CLI **titular**, no **mesmo ambiente** em que o painel será despachado. É local: não envia prompt, não chama modelo e não mostra credencial. Um comando por CLI,
 a partir da raiz do repositório, trocando o par `*CliSupport.ps1`/função conforme o backend:
 
 ```text
 pwsh -NoProfile -Command ". ./scripts/CodexCliSupport.ps1; Resolve-CodexExe"
 ```
 
+Reservas não entram na checagem: se uma for acionada e não iniciar, o disparador registra a falha e tenta
+a próxima.
+
+- **Rede sabidamente bloqueada:** não despachar dali nenhum revisor externo, qualquer que seja o resultado
+  da checagem.
 - **Algum titular falhou:** não despachar o painel nesse ambiente. Repetir a mesma checagem fora do isolamento,
   se o ambiente permitir. Se lá também falhar, tratar o CLI como indisponível e seguir a curadoria normal.
-- **Só reserva falhou:** registrar a indisponibilidade e seguir com os titulares.
 - **Todos passaram:** os CLIs foram localizados e respondem localmente, e só. Nem o resolvedor nem
-  `--version` provam conexão com a API ou login. Se o harness informa que a rede está bloqueada, não
-  despachar dali revisor externo.
+  `--version` provam conexão com a API ou login.
 - **Harness sem isolamento:** o fluxo não muda; a checagem é opcional.
 
 **Como ler a falha** (relatar só o que a evidência mostra):
