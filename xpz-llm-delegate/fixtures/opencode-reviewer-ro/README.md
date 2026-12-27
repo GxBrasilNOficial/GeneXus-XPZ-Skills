@@ -57,7 +57,8 @@ Self-test determinístico/fake-exe não prova sozinho o comportamento de uma ver
   `opencode run --format json --agent fixture-agent-missing` na 2.6.7 (timestamp e sessionID
   sanitizados; a captura usou `--standalone` para não prender no serviço de fundo). Com
   `--format json` o stderr fica vazio e o exit é 1. Sem `--format json` o stdout fica vazio e
-  o stderr traz `Error: Agent not found:` com cor ANSI, também com exit 1 (revalidado na 2.6.7).
+  o stderr traz `Error: Agent not found:`, também com exit 1; na captura redirecionada da 2.6.7
+  não houve cor ANSI.
   O pós-check reconhece esse erro pelo evento
   JSONL `type=error` e pela mensagem `error.message` iniciada por `Agent not found:`. O accessor
   `Get-OpenCodeReviewerRoFallbackWarningPattern` cobre somente o aviso legado
