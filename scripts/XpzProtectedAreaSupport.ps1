@@ -143,8 +143,14 @@ function Get-XpzTransferAreaState {
 
     $legacyExists = Test-Path -LiteralPath $legacyPath -PathType Container
     $legacyFileCount = 0
+    $legacyUnmarked = @()
     if ($legacyExists) {
-        $legacyFileCount = @(Get-ChildItem -LiteralPath $legacyPath -File -Recurse -Force | Where-Object { $_.Name -ne '.gitkeep' }).Count
+        $legacyFiles = @(Get-ChildItem -LiteralPath $legacyPath -File -Recurse -Force | Where-Object { $_.Name -ne '.gitkeep' })
+        $legacyFileCount = $legacyFiles.Count
+        # Sem o prefixo antigo nao ha sinal de consumo; o usuario precisa confirmar antes da migracao.
+        $legacyUnmarked = @($legacyFiles |
+            Where-Object { $_.Extension -eq '.xpz' -and $_.Name -notlike 'processado_*' } |
+            ForEach-Object { [IO.Path]::GetRelativePath($legacyPath, $_.FullName) })
     }
 
     $archiveExists = Test-Path -LiteralPath $archivePath -PathType Container
@@ -177,6 +183,7 @@ function Get-XpzTransferAreaState {
         LegacyPath      = $legacyPath
         LegacyExists    = $legacyExists
         LegacyFileCount = $legacyFileCount
+        LegacyUnmarkedXpz = $legacyUnmarked
     }
 }
 

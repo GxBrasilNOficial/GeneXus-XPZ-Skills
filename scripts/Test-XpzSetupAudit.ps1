@@ -782,6 +782,23 @@ if (-not $transferAreas.Ready) {
     $transferAreaEvidence = $transferAreas.Reason
 }
 $transferAreaGitIgnore = Get-XpzTransferAreaGitIgnoreState -ParallelKbRoot $transferAreas.Root
+# O agente pode receber o SKILL.md truncado; premissa e ordem seguem na propria saida.
+$transferAreaConfirm = $null
+$transferAreaPlan = $null
+if (-not $transferAreas.Ready) {
+    if ($transferAreas.LegacyExists) {
+        $unmarked = @($transferAreas.LegacyUnmarkedXpz)
+        $transferAreaConfirm = "a migracao assume que os $($transferAreas.LegacyFileCount) arquivo(s) de XpzExportadosPelaIDE ja foram sincronizados; $($unmarked.Count) .xpz sem prefixo processado_"
+        if ($unmarked.Count -gt 0) {
+            $transferAreaConfirm += " (nao prova pendencia; perguntar ao usuario): $(@($unmarked | Select-Object -First 20) -join ' | ')"
+            if ($unmarked.Count -gt 20) { $transferAreaConfirm += " | ... mais $($unmarked.Count - 20)" }
+        }
+    }
+    $transferAreaPlan = 'antes de propor o plano, ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md; ordem: 1) confirmar a premissa com o usuario; 2) .gitignore; 3) Invoke-XpzTransferAreaMigration, primeiro sem -Apply; 4) wrappers locais; 5) AGENTS.md, README.md e monitor; 6) export da IDE para a entrada nova; 7) reauditar'
+    if ($transferAreas.Collision) {
+        $transferAreaPlan = 'nao migrar: preservar as duas pastas e decidir com o usuario; ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md'
+    }
+}
 
 $suggestedState = switch ($true) {
     ($powerShellRuntimeStatus -ne 'OK') { 'runtime_powershell_bloqueado'; break }
@@ -817,6 +834,8 @@ Emit-Line -Key 'powershell/runtime.detecao' -Value $powerShellRuntimeDetection['
 Emit-Line -Key 'areas-xpz/estrutura' -Value $transferAreaStatus
 Emit-Line -Key 'areas-xpz/estrutura.evidencia' -Value $transferAreaEvidence
 Emit-Line -Key 'areas-xpz/gitignore' -Value $transferAreaGitIgnore
+if ($transferAreaConfirm) { Emit-Line -Key 'areas-xpz/confirmar' -Value $transferAreaConfirm }
+if ($transferAreaPlan) { Emit-Line -Key 'areas-xpz/roteiro' -Value $transferAreaPlan }
 if (-not [string]::IsNullOrWhiteSpace($transferAreas.Notice)) {
     Emit-Line -Key 'areas-xpz/aviso' -Value $transferAreas.Notice
 }

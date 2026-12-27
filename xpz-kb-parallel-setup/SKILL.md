@@ -8,8 +8,8 @@ description: Prepara e valida a estrutura inicial da pasta paralela da KB para c
 Define e valida a estrutura inicial da pasta paralela da KB usada ao redor de uma Knowledge Base GeneXus. Essa estrutura não substitui a pasta nativa da KB; ela concentra os `XPZ` exportados pela IDE, os XMLs materializados pelo fluxo oficial, o índice derivado para triagem e os artefatos locais preparados para importação posterior.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
-> - **Invariantes críticas:** nunca gravar na pasta nativa da KB nem manualmente em `ObjetosDaKbEmXml`; nunca assumir o tipo de um diretório em `ObjetosDaKbEmXml` sem verificar GUID no XML; nunca manter lote ativo na raiz de `ObjetosGeradosParaImportacaoNaKbNoGenexus` (usar `NomeCurto_GUID_YYYYMMDD`); nunca triar, copiar ou apagar arquivos ao migrar `XpzExportadosPelaIDE` (renomear a pasta inteira); nunca declarar `tudo certo` / `wrappers_atualizados` sem concluir verificações de naming e aderência.
-> - **Mapa de seções críticas (após 46 KB):** `## RESPONSABILIDADES`, `## WRAPPERS LOCAIS ESPERADOS`, `## CAPACIDADE DE IMPORTAÇÃO HEADLESS`, `## ESTADOS DE CONCLUSAO DO SETUP`, `## WORKFLOW`, `## CONSTRAINTS`.
+> - **Invariantes críticas:** nunca gravar na pasta nativa da KB nem manualmente em `ObjetosDaKbEmXml`; nunca assumir o tipo de um diretório em `ObjetosDaKbEmXml` sem verificar GUID no XML; nunca manter lote ativo na raiz de `ObjetosGeradosParaImportacaoNaKbNoGenexus` (usar `NomeCurto_GUID_YYYYMMDD`); nunca triar, copiar ou apagar arquivos ao migrar `XpzExportadosPelaIDE` (renomear a pasta inteira); nunca propor essa migração sem informar a premissa de que tudo nela já foi sincronizado e listar os `.xpz` de `areas-xpz/confirmar`; nunca declarar `tudo certo` / `wrappers_atualizados` sem concluir verificações de naming e aderência.
+> - **Mapa de seções críticas (após 46 KB):** `## RESPONSABILIDADES`, `## WRAPPERS LOCAIS ESPERADOS`, `## CAPACIDADE DE IMPORTAÇÃO HEADLESS`, `## ESTADOS DE CONCLUSAO DO SETUP`, `## WORKFLOW`, `## CONSTRAINTS`; e, com `areas-xpz/estrutura` diferente de `OK`, `### Migração das áreas de XPZ`, que deve ser lida antes de montar o plano.
 
 ---
 
@@ -132,6 +132,7 @@ Consolidar **todos** os itens abaixo que a auditoria tiver identificado; omitir 
 | Origem tipica | Item no plano | Ação preferida | Aprovacao antes de gravar |
 |---|---|---|---|
 | `setup_apto`, `setup_apto_com_metadata_pendente` ou passo 34 após `AUDIT_REQUIRED` | `last_setup_audit_run_at` ou `setup_contract_signature_*` ausente, vazio ou defasado após auditoria OK; inclui contrato de setup atualizado | `Set-*KbSetupAuditTimestamp.ps1`; rerodar freshness e index gate | Sim, se regra local exigir |
+| `areas-xpz/estrutura` ≠ OK ou `areas-xpz/gitignore: pending` | Áreas de XPZ a criar ou migrar, com a premissa e os arquivos de `areas-xpz/confirmar` | Seguir `areas-xpz/roteiro` e a seção «Migração das áreas de XPZ»; os wrappers `legacy_xpz_transfer_areas` e `managed_sync_contract_missing` vêm depois da migração | Sim, com confirmação da premissa |
 | `INVENTORY_GAPS` / scripts AUSENTE em 8.h | Wrappers ou gates ausentes previstos | `atualizar_bootstrap_local` a partir dos `.example.ps1` | Sim |
 | `INVENTORY_SHORT_NAMING` | Naming curto de wrapper | Renome canonico em lote (8.c exceção 2) | Sim, confirmacao em lote |
 | `INVENTORY_LEGACY_ORPHANS` | Script legado lado a lado com canonico | Remocao segura + atualizar referencias (8.f.1) | Sim |
@@ -164,7 +165,7 @@ Não prometer no plano consolidado o que pertence a outra frente, salvo menciona
 
 Quando o usuário aprovar o pacote, executar na ordem abaixo salvo bloqueio concreto:
 
-1. `Test-*KbPowerShellRuntime.ps1` presente e OK (se estava ausente).
+1. `Test-*KbPowerShellRuntime.ps1` presente e OK (se estava ausente); em seguida, `.gitignore` e migração das áreas de XPZ, se pendentes.
 2. Casos deterministicos de wrapper (`corrigir_wrapper_local`) que desbloqueiam gates.
 3. `atualizar_bootstrap_local` para scripts AUSENTE e renomes SHORT_NAMING.
 4. Limpeza de legados orfaos e alinhamento de prefixos verbais (8.f / 8.f.1).
@@ -716,9 +717,9 @@ A saída integral da auditoria fica em um arquivo em `Temp\` da pasta paralela e
 
 ### Migração das áreas de XPZ
 
-A auditoria mostra a situação em `areas-xpz/estrutura` (`OK`, `PENDENTE` ou `COLISAO`), `areas-xpz/gitignore` e, se houver, `areas-xpz/aviso`. `PENDENTE` e `COLISAO` levam a `atualizacao_metodologica_pendente`.
+A auditoria mostra a situação em `areas-xpz/estrutura` (`OK`, `PENDENTE` ou `COLISAO`), `areas-xpz/gitignore` e, se houver, `areas-xpz/aviso`. Com pendência, traz também `areas-xpz/confirmar` (a premissa e os `.xpz` sem o prefixo antigo) e `areas-xpz/roteiro` (a ordem). `PENDENTE` e `COLISAO` levam a `atualizacao_metodologica_pendente`.
 
-A correção entra no plano consolidado e só é aplicada com aprovação. O plano informa a premissa: tudo que está em `XpzExportadosPelaIDE` já foi sincronizado. Se o usuário souber de algum `.xpz` ainda não consumido, combinar antes o destino dele.
+A correção entra no plano consolidado e só é aplicada com aprovação. O plano informa a premissa: tudo que está em `XpzExportadosPelaIDE` já foi sincronizado. Listar os `.xpz` de `areas-xpz/confirmar` e perguntar se algum ainda não foi consumido; a falta do prefixo não prova pendência. Havendo algum, combinar antes o destino dele.
 
 1. Parar o monitor da KB, se houver, e esperar o sync em curso.
 2. Se `areas-xpz/gitignore` vier `pending`, propor as entradas das duas pastas (`<pasta>/*` e `!<pasta>/.gitkeep`) antes de qualquer `git add`.
