@@ -729,12 +729,14 @@ A correção entra no plano consolidado e só é aplicada com aprovação. O pla
 pwsh -NoProfile -Command ". '<repo>\scripts\XpzProtectedAreaSupport.ps1'; Invoke-XpzTransferAreaMigration -ParallelKbRoot '<raiz>' | ConvertTo-Json"
 ```
 
+   Com `.xpz` sem o prefixo antigo, a saída os lista em `NeedsUserConfirmation`, e `-Apply` sozinho devolve `needs-confirmation` sem alterar nada. Mostrar os nomes ao usuário e só acrescentar `-UserConfirmedAllSynced` depois do sim dele; é proibido usá-lo por inferência de nome ou data. `NextSteps` traz o que falta, inclusive as linhas do `.gitignore`.
+
 4. Atualizar, a partir dos moldes, os wrappers locais acusados no inventário: `managed_sync_contract_missing` (`Update-*KbFromXpz.ps1`) e `legacy_xpz_transfer_areas` (`Test-*KbStructure.ps1`).
 5. Trocar o nome antigo em `AGENTS.md`, `README.md` e demais consumidores locais, inclusive o monitor.
 6. Orientar o usuário a apontar o export da IDE para `XpzExportadosParaSincronizacao`.
 7. Repetir a auditoria.
 
-`-Apply` renomeia a pasta legada inteira para `XpzJaSincronizados`, preservando nomes, subpastas e conteúdo, e cria o que faltar, com `.gitkeep`. Resultado `applied`; repetir dá `up-to-date`. Com `collision` ou `blocked`, nada é alterado. Em instalação nova, a mesma chamada cria as duas pastas, e a pasta segue para `pronto_para_primeira_materializacao`: a primeira exportação e o primeiro sync não dependem de índice.
+`-Apply` renomeia a pasta legada inteira para `XpzJaSincronizados`, preservando nomes, subpastas e conteúdo, e cria o que faltar, com `.gitkeep`. Resultado `applied`; repetir dá `up-to-date`. Com `needs-confirmation`, `collision` ou `blocked`, nada é alterado. Em instalação nova, a mesma chamada cria as duas pastas, e a pasta segue para `pronto_para_primeira_materializacao`: a primeira exportação e o primeiro sync não dependem de índice.
 
 Depois da adoção, `.xpz` em uma `XpzExportadosPelaIDE` recriada só gera aviso; não é movido nem selecionado.
 

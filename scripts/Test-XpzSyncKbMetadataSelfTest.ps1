@@ -278,7 +278,10 @@ exit 0
     [IO.File]::WriteAllText((Join-Path $mig.Legacy 'sub\b.xpz'), 'b')
     $plan = Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root
     Assert-Cycle ($plan.Status -eq 'planned' -and (Test-Path $mig.Legacy) -and -not (Test-Path $mig.Archive)) 'plano de migracao nao pode alterar pastas'
-    Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'applied') 'migracao deveria ser aplicada'
+    Assert-Cycle (@($plan.NeedsUserConfirmation).Count -eq 1 -and $plan.NeedsUserConfirmation[0] -eq 'sub\b.xpz' -and ($plan.NextSteps -join ' ') -match 'UserConfirmedAllSynced') 'plano deveria listar so o .xpz sem prefixo'
+    $held = Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply
+    Assert-Cycle ($held.Status -eq 'needs-confirmation' -and (Test-Path $mig.Legacy) -and -not (Test-Path $mig.Archive) -and -not (Test-Path $mig.Inbox)) 'sem confirmacao, -Apply nao pode alterar pastas'
+    Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply -UserConfirmedAllSynced).Status -eq 'applied') 'migracao confirmada deveria ser aplicada'
     Assert-Cycle (-not (Test-Path $mig.Legacy) -and [IO.File]::ReadAllText((Join-Path $mig.Archive 'sub\b.xpz')) -eq 'b' -and (Test-Path (Join-Path $mig.Archive 'processado_a.xpz'))) 'nomes, subpastas e conteudo deveriam ser preservados'
     Assert-Cycle ((Test-Path (Join-Path $mig.Inbox '.gitkeep')) -and (Test-Path (Join-Path $mig.Archive '.gitkeep'))) 'as duas areas deveriam ter .gitkeep'
     Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'up-to-date') 'repetir o setup nao deveria ter acao'
@@ -289,6 +292,11 @@ exit 0
     [IO.Directory]::Delete($mig.Inbox, $true)
     Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'collision') 'legada + arquivo sem entrada deveria ser colisao'
     Assert-Cycle ((Test-Path (Join-Path $mig.Legacy 'novo.xpz')) -and (Test-Path (Join-Path $mig.Archive 'processado_a.xpz')) -and -not (Test-Path $mig.Inbox)) 'colisao deveria preservar as duas pastas'
+
+    $marked = New-TestKb -Name 'marked' -WithoutAreas
+    [void][IO.Directory]::CreateDirectory($marked.Legacy)
+    [IO.File]::WriteAllText((Join-Path $marked.Legacy 'processado_a.xpz'), 'a')
+    Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $marked.Root -Apply).Status -eq 'applied') 'so com prefixo antigo, a migracao nao precisa de confirmacao'
 
     # --- Precondicao: falta de uma pasta para o sync sem criar nada nem tocar no acervo.
     $pre = New-TestKb -Name 'pre' -WithoutAreas

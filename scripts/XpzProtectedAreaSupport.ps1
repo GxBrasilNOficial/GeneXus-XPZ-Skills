@@ -244,10 +244,14 @@ function Invoke-XpzTransferAreaMigration {
         Cria ou migra as areas de XPZ. Sem -Apply, so devolve o plano.
         Premissa da migracao: tudo na pasta antiga ja foi sincronizado. A pasta e
         renomeada inteira; nada e triado, copiado, apagado nem sobrescrito.
+        Havendo .xpz sem o prefixo antigo, -Apply devolve needs-confirmation e nada muda
+        ate receber -UserConfirmedAllSynced, que so vale depois da resposta do usuario
+        sobre os arquivos de NeedsUserConfirmation.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$ParallelKbRoot,
         [switch]$Apply,
+        [switch]$UserConfirmedAllSynced,
         [int]$LockTimeoutMilliseconds = 60000
     )
 
@@ -268,6 +272,7 @@ function Invoke-XpzTransferAreaMigration {
         $actions = [System.Collections.Generic.List[string]]::new()
         $status = 'planned'
         $rename = $false
+        $toConfirm = @()
 
         foreach ($path in @($state.InboxPath, $state.ArchivePath, $state.LegacyPath)) {
             $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -294,6 +299,17 @@ function Invoke-XpzTransferAreaMigration {
                 $actions.Add("criar $($script:XpzInboxFolderName)")
             }
             if ($actions.Count -eq 0) { $status = 'up-to-date' }
+            if ($rename -and -not $UserConfirmedAllSynced) { $toConfirm = @($state.LegacyUnmarkedXpz) }
+            if ($Apply -and $toConfirm.Count -gt 0) { $status = 'needs-confirmation' }
+        }
+
+        $gitIgnore = Get-XpzTransferAreaGitIgnoreState -ParallelKbRoot $state.Root
+        $next = [System.Collections.Generic.List[string]]::new()
+        if ($toConfirm.Count -gt 0) {
+            $next.Add("mostrar ao usuario os $($toConfirm.Count) .xpz de NeedsUserConfirmation e perguntar se todos podem ser tratados como ja sincronizados; so com o sim dele, usar -Apply -UserConfirmedAllSynced")
+        }
+        if ($gitIgnore -eq 'pending') {
+            $next.Add("propor no .gitignore, antes de qualquer git add: $($script:XpzInboxFolderName)/* | !$($script:XpzInboxFolderName)/.gitkeep | $($script:XpzArchiveFolderName)/* | !$($script:XpzArchiveFolderName)/.gitkeep")
         }
 
         if ($Apply -and $status -eq 'planned') {
@@ -313,10 +329,12 @@ function Invoke-XpzTransferAreaMigration {
         return [pscustomobject]@{
             Status      = $status
             Actions     = @($actions)
+            NeedsUserConfirmation = @($toConfirm)
+            NextSteps   = @($next)
             InboxPath   = $state.InboxPath
             ArchivePath = $state.ArchivePath
             Notice      = $state.Notice
-            GitIgnore   = (Get-XpzTransferAreaGitIgnoreState -ParallelKbRoot $state.Root)
+            GitIgnore   = $gitIgnore
         }
     } finally {
         Exit-XpzTransferAreaLock -Mutex $mutex

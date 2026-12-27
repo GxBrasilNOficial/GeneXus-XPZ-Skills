@@ -794,7 +794,7 @@ if (-not $transferAreas.Ready) {
             if ($unmarked.Count -gt 20) { $transferAreaConfirm += " | ... mais $($unmarked.Count - 20)" }
         }
     }
-    $transferAreaPlan = 'antes de propor o plano, ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md; ordem: 1) confirmar a premissa com o usuario; 2) .gitignore; 3) Invoke-XpzTransferAreaMigration, primeiro sem -Apply; 4) wrappers locais; 5) AGENTS.md, README.md e monitor; 6) export da IDE para a entrada nova; 7) reauditar'
+    $transferAreaPlan = 'antes de propor o plano, ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md; ordem: 1) confirmar a premissa com o usuario; 2) .gitignore; 3) Invoke-XpzTransferAreaMigration, primeiro sem -Apply (com .xpz sem prefixo, -Apply exige -UserConfirmedAllSynced, so depois do sim do usuario); 4) wrappers locais; 5) AGENTS.md, README.md e monitor; 6) export da IDE para a entrada nova; 7) reauditar'
     if ($transferAreas.Collision) {
         $transferAreaPlan = 'nao migrar: preservar as duas pastas e decidir com o usuario; ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md'
     }
