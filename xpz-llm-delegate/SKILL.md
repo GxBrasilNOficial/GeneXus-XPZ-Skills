@@ -646,17 +646,17 @@ parecer recorrente ou se ele confirmar explicitamente.
 
 O modo normal é o padrão e aceita o contexto próprio de cada harness sem exigir prova de ausência de memória. O agente pode oferecer o modo cego quando útil; sua ativação exige pedido ou concordância explícita do usuário. Sem escolha, segue em modo normal, sem pergunta obrigatória. Esta é a matriz normativa única para filtrar titulares e fallbacks antes da composição do painel e antes de pedir autorização para envio. As colunas de papel no painel, transporte do prompt e modo cego são eixos separados.
 
-Todas as versões locais abaixo foram lidas em 2026-10-24 com `--version` e ajuda do CLI, exceto OpenCode, revalidado em 2026-12-26, Grok, revalidado em 2026-12-11, e Antigravity, revalidado em 2026-12-25. A medição da ajuda identifica opções observadas, mas não prova isolamento geral de memória/histórico.
+As versões locais abaixo foram lidas com `--version` e ajuda do CLI, na data indicada em cada linha. A medição da ajuda identifica opções observadas, mas não prova isolamento geral de memória/histórico.
 
 | Backend | Papel no painel | Transporte do prompt | Despacho normal | Modo cego delegado nesta entrega | CLI local medido |
 |---|---|---|---|---|---|
-| opencode | semantic-only (`reviewer-ro`) | stdin | disponível | indisponível | `2.6.7`; `run --help` lista `--continue`, `--session`, `--fork`, `--worktree`, `--title`, `--archived` e `--auto`; `session --help` lista gerenciamento de sessões; nenhuma rota cega nas ajudas consultadas |
-| Codex | git-capable | stdin | disponível | disponível somente para `public` | `codex-cli 0.164.0-alpha.11.1`; `codex exec --help` mostra `--ephemeral` e overrides `-c` usados pelo adapter |
-| Claude Code | semantic-only no painel | stdin | disponível | indisponível | `2.1.296`; `--no-session-persistence` trata persistência, não comprova cegueira |
-| GitHub Copilot CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `1.0.86`; `--enable-memory` não comprova isolamento por chamada |
-| Gemini CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `0.54.0`; ajuda mostra retomada/arquivo de sessão, sem rota cega documentada |
-| Antigravity CLI | semantic-only (`public-review`) | argv (limite ~30000 caracteres) | disponível somente para `public` | indisponível | `1.6.4`; modo somente leitura/scratch não comprova isolamento de memória |
-| Grok CLI | semantic-only (v1) | file-prompt (`--prompt-file`; sem teto argv) | disponível somente para `public` | indisponível | `2.0.15`; `--permission-mode plan` + `--tools Read,Grep,Glob`/scratch não comprovam isolamento de memória; `--sandbox` residual |
+| opencode | semantic-only (`reviewer-ro`) | stdin | disponível | indisponível | `2.6.7` (2026-12-26); `run --help` lista `--continue`, `--session`, `--fork`, `--worktree`, `--title`, `--archived` e `--auto`; `session --help` lista gerenciamento de sessões; nenhuma rota cega nas ajudas consultadas |
+| Codex | git-capable | stdin | disponível | disponível somente para `public` | `codex-cli 0.164.0-alpha.11.1` (2026-10-24); `codex exec --help` mostra `--ephemeral` e overrides `-c` usados pelo adapter |
+| Claude Code | semantic-only no painel | stdin | disponível | indisponível | `2.1.296` (2026-10-24); `--no-session-persistence` trata persistência, não comprova cegueira |
+| GitHub Copilot CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `1.0.86` (2026-10-24); `--enable-memory` não comprova isolamento por chamada |
+| Gemini CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `0.54.0` (2026-10-24); ajuda mostra retomada/arquivo de sessão, sem rota cega documentada |
+| Antigravity CLI | semantic-only (`public-review`) | argv (limite ~30000 caracteres) | disponível somente para `public` | indisponível | `1.6.4` (2026-12-25); modo somente leitura/scratch não comprova isolamento de memória |
+| Grok CLI | semantic-only (v1) | file-prompt (`--prompt-file`; sem teto argv) | disponível somente para `public` | indisponível | `2.0.15` (2026-12-11); `--permission-mode plan` + `--tools Read,Grep,Glob`/scratch não comprovam isolamento de memória; `--sandbox` residual |
 
 `stdin`/`argv`/`file-prompt` descreve o transporte do adapter. `git-capable`/`semantic-only` descreve a execução que o revisor faz no painel pré-push. Uma sessão nova, modo `plan`, sandbox somente leitura, scratch ou flag de não persistência não equivalem por si sós a modo cego. Uma chamada delegada nova não recebe automaticamente o transcript do orquestrador nem pareceres anteriores; cada CLI ainda pode ter instruções ou memória próprias.
 
