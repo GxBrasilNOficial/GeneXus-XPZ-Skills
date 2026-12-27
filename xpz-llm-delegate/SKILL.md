@@ -71,7 +71,7 @@ Regra prática para o agente consumidor:
    o piso se for o único criador no painel.
 5. Rodar o gate de autorização por destino e o piso de diversidade antes de consultar revisores.
    Se o harness roda comandos em ambiente isolado (ou não se sabe), checar também, nesse mesmo
-   ambiente, se os CLIs escolhidos são utilizáveis; se algum falhar, não despachar o painel dali.
+   ambiente, se os CLIs escolhidos são utilizáveis; se algum titular falhar, não despachar o painel dali.
    Ver `## LIMITE CONHECIDO — AMBIENTE ISOLADO DO HARNESS (CLI CADASTRADO ≠ CLI UTILIZÁVEL)`.
 6. Antes do recibo final, rodar `Resolve-LlmDelegatePeerReviewCloseout.ps1` com `-PreferredReviewersSnapshotJson` (envelope completo do `Resolve-` no início da rodada) quando havia preferidos. Se a rodada
    começou sem lista resolvida e o usuário escolheu revisores manualmente, o
@@ -1025,8 +1025,9 @@ a partir da raiz do repositório, trocando o par `*CliSupport.ps1`/função conf
 pwsh -NoProfile -Command ". ./scripts/CodexCliSupport.ps1; Resolve-CodexExe"
 ```
 
-- **Algum falhou:** não despachar o painel nesse ambiente. Repetir a mesma checagem fora do isolamento,
+- **Algum titular falhou:** não despachar o painel nesse ambiente. Repetir a mesma checagem fora do isolamento,
   se o ambiente permitir. Se lá também falhar, tratar o CLI como indisponível e seguir a curadoria normal.
+- **Só reserva falhou:** registrar a indisponibilidade e seguir com os titulares.
 - **Todos passaram:** os CLIs foram localizados e respondem localmente, e só. Nem o resolvedor nem
   `--version` provam conexão com a API ou login. Se o harness informa que a rede está bloqueada, não
   despachar dali revisor externo.
@@ -1043,9 +1044,9 @@ pwsh -NoProfile -Command ". ./scripts/CodexCliSupport.ps1; Resolve-CodexExe"
 | código de saída diferente de zero e stderr vazio | causa não determinada |
 
 Os resolvedores do Codex e do opencode descartam o stderr de `--version`. Diante de um `BLOCK` genérico,
-localizar o candidato (no opencode, `Get-Command opencode -All`) e rodá-lo com `--version` no mesmo
-ambiente, sem suprimir o stderr. Classificar pelo que aparecer; sem candidato, é falha de descoberta; sem
-diagnóstico, manter «causa não determinada».
+localizar o candidato (no opencode, `Get-Command opencode -All`; no Codex, os `codex.exe` sob a pasta
+citada na mensagem) e rodá-lo com `--version` no mesmo ambiente, sem suprimir o stderr. Classificar pelo
+que aparecer; sem candidato, é falha de descoberta; sem diagnóstico, manter «causa não determinada».
 
 O texto «Instale/atualize a app», emitido por resolvedores, não prova falta de instalação: conferir antes se
 o caminho citado é redirecionado. Não atribuir à instalação do usuário uma falha medida só no isolamento.
