@@ -646,7 +646,7 @@ parecer recorrente ou se ele confirmar explicitamente.
 
 O modo normal é o padrão e aceita o contexto próprio de cada harness sem exigir prova de ausência de memória. O agente pode oferecer o modo cego quando útil; sua ativação exige pedido ou concordância explícita do usuário. Sem escolha, segue em modo normal, sem pergunta obrigatória. Esta é a matriz normativa única para filtrar titulares e fallbacks antes da composição do painel e antes de pedir autorização para envio. As colunas de papel no painel, transporte do prompt e modo cego são eixos separados.
 
-Todas as versões locais abaixo foram lidas em 2026-10-24 com `--version` e ajuda do CLI, exceto OpenCode, revalidado em 2026-12-26, e Grok, revalidado em 2026-12-11. A medição da ajuda identifica opções observadas, mas não prova isolamento geral de memória/histórico.
+Todas as versões locais abaixo foram lidas em 2026-10-24 com `--version` e ajuda do CLI, exceto OpenCode, revalidado em 2026-12-26, Grok, revalidado em 2026-12-11, e Antigravity, revalidado em 2026-12-25. A medição da ajuda identifica opções observadas, mas não prova isolamento geral de memória/histórico.
 
 | Backend | Papel no painel | Transporte do prompt | Despacho normal | Modo cego delegado nesta entrega | CLI local medido |
 |---|---|---|---|---|---|
