@@ -362,6 +362,18 @@ try {
   Assert-True (@($o20.json.closureReview.recordsInWorkingTree) -contains 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md') '20: registro deveria aparecer em recordsInWorkingTree.'
   Assert-True ($o20.json.pushReadiness -eq 'warn') "20: pushReadiness warn (so G3) esperado; obtido $($o20.json.pushReadiness)"
 
+  # --- 20b: registro pendente sem commits a revisar -> nextStep manda parar, sem abrir passada ---
+  $head20 = ((& git -C $r20.Root rev-parse HEAD) | Out-String).Trim()
+  Assert-True ([string]$o20.json.closureReview.nextStep -match 'Open -Phase1JsonPath') '20b: com commits, nextStep deveria mandar abrir a passada.'
+  $o20b = Invoke-Orch -Root $r20.Root -BaseRef $head20
+  $next20b = [string]$o20b.json.closureReview.nextStep
+  Assert-True ($o20b.json.commitsAhead -eq 0 -and $next20b -match 'Intervalo sem commits' -and $next20b -match 'Invoke-XpzKbClosurePass\.ps1 Status' -and $next20b -notmatch 'Open -Phase1JsonPath|pergunta literal') "20b: nextStep de intervalo vazio esperado; obtido $next20b"
+
+  # --- 20c: base ilegivel -> o zero nao e tratado como intervalo vazio ---
+  $o20c = Invoke-Orch -Root $r20.Root -BaseRef 'refs/heads/inexistente'
+  $next20c = [string]$o20c.json.closureReview.nextStep
+  Assert-True ($o20c.json.commitsAhead -eq 0 -and $next20c -match 'nao e confiavel' -and $next20c -notmatch 'Intervalo sem commits|Open -Phase1JsonPath|pergunta literal') "20c: nextStep de contagem nao confiavel esperado; obtido $next20c"
+
   # --- 21: contexto do registro com forma de achado ('texto:numero: texto') ---
   $closureRel = 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md'
   $closureLeakContent = "VAZOU-1 simples `n- 14:30: VAZOU-2 hora `nProc.xml:120: VAZOU-3 citacao `n"
@@ -487,6 +499,12 @@ try {
     Assert-True ($o26.json.pushReadiness -eq 'blocked' -and $o26.exit -eq 1) "26: blocked esperado com '$drift26'."
     Assert-True ($o26.json.headSha -eq $r26Head -and $o26.json.baseSha -eq $r26.Base) "26: hashes do inicio esperados com '$drift26'."
   }
+  # --- 26b: intervalo vazio e HEAD movido durante a execucao -> contagem nao confiavel ---
+  & git -C $r26.Root checkout -q --detach $r26Head 2>$null
+  Set-XpzPrePushSelfTestFile -Root $r26.Root -RelPath 'scripts/Test-FixKbSetupAudit.ps1' -Content ($stub26.Replace($drift26, 'commit --allow-empty -q -m drift'))
+  Set-XpzPrePushSelfTestFile -Root $r26.Root -RelPath $closureRel -Content "# Registro pendente`n"
+  $o26b = Invoke-Orch -Root $r26.Root -BaseRef $r26Head
+  Assert-True ($o26b.json.commitsAhead -eq 0 -and [string]$o26b.json.closureReview.nextStep -match 'nao e confiavel') "26b: nextStep de contagem nao confiavel esperado; obtido $($o26b.json.closureReview.nextStep)"
   Assert-True (@($o1.json.gates | Where-Object { $_.id -eq 'G0' }).Count -eq 0) '26: sem mudanca de ref, nao deve haver gate G0.'
 
   # --- 27: BaseRef movida so durante cada rev-list/diff e restaurada em seguida ---

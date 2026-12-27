@@ -34,7 +34,8 @@
   Alem dos gates, a saida traz baseSha/headSha (hashes completos) e o bloco
   closureReview: deteccao, SO POR NOME, de registros de fechamento de versao
   (layerToken closureRecordPattern) no intervalo ou pendentes na arvore. Quando
-  detectado, emite nextStep apontando o roteiro de fechamento. Nao altera
+  detectado, emite nextStep apontando o roteiro de fechamento; com commitsAhead=0,
+  manda parar (intervalo vazio, ou contagem nao confiavel com G0/G1 unknown). Nao altera
   pushReadiness. Linhas de contexto do G4 que ecoariam conteudo de registro de
   fechamento sao omitidas, para nao contaminar a primeira passada.
   closureRecordPattern vazio, de tipo nao texto ou com regex invalida cai no
@@ -525,18 +526,6 @@ foreach ($s in $statusAll) {
   if (Test-ClosureRecordPath -Path $p) { $closureInWorkingTree.Add((Normalize-GitPathForG4 -Path $p)) }
 }
 $closureDetected = ($closureInRange.Count + $closureInWorkingTree.Count) -gt 0
-$closureNextStep = $null
-if ($closureDetected) {
-  $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha e salvar esta saida em Temp/; rodar scripts/Invoke-XpzKbClosurePass.ps1 Status: com passada aberta, seguir o nextStep dele; sem passada, Open -Phase1JsonPath com esta saida; estudar cada mudanca do delta pelo Next e gravar com Record (o orcamento da Fase 2c nao se aplica no fechamento; registros de fechamento entram so por nome e sao lidos no confronto); nao entregar o parecer com mudanca sem estudo, salvo impossibilidade concreta; resumo de contexto nao e sessao nova: rodar Status e continuar; terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
-}
-$closureReview = [pscustomobject]@{
-  detected             = $closureDetected
-  recordPattern        = $closureRecordPattern
-  patternWarning       = $closurePatternWarning
-  recordsInRange       = @($closureInRange)
-  recordsInWorkingTree = @($closureInWorkingTree)
-  nextStep             = $closureNextStep
-}
 
 # ---- Referencias mudaram durante a execucao? ----
 # K1-K4/K11 ainda usam HEAD, e varios gates leem o disco; com BaseRef ou HEAD movidos,
@@ -545,6 +534,28 @@ $baseShaEnd = Resolve-CommitSha -Ref $BaseRef
 $headShaEnd = Resolve-CommitSha -Ref 'HEAD'
 if ($baseShaEnd -ne $baseSha -or $headShaEnd -ne $headSha) {
   Add-Gate 'G0' 'unknown' "BaseRef ou HEAD mudou durante a execucao (base $baseSha -> $baseShaEnd; head $headSha -> $headShaEnd) -- repita a rodada"
+}
+
+# ---- Proximo passo do fechamento ----
+$closureNextStep = $null
+if ($closureDetected) {
+  # Calculado depois da conferencia das referencias, que ainda pode acrescentar G0 unknown.
+  $unreliableCount = @($gates | Where-Object { $_.id -in @('G0', 'G1') -and $_.status -eq 'unknown' }).Count -gt 0
+  if ($ahead -eq 0 -and $unreliableCount) {
+    $closureNextStep = 'fechamento de versao detectado, mas a contagem de commits nao e confiavel (G0 ou G1 em unknown): commitsAhead=0 nao quer dizer intervalo vazio; informar a falha e parar, sem Fase 2 nem passada nova; nao abrir conteudo de registro de fechamento'
+  } elseif ($ahead -eq 0) {
+    $closureNextStep = 'fechamento de versao detectado, sem commits a revisar (commitsAhead=0): nao abrir conteudo de registro de fechamento; rodar scripts/Invoke-XpzKbClosurePass.ps1 Status: com passada aberta, seguir o nextStep dele; sem passada, nao seguir para a Fase 2 nem abrir uma, e responder conforme Intervalo sem commits em xpz-kb-parallel-pre-push/fechamento-de-versao.md, informando tambem os avisos e bloqueios desta saida'
+  } else {
+    $closureNextStep = 'fechamento de versao detectado: antes da Fase 2, ler xpz-kb-parallel-pre-push/fechamento-de-versao.md; nao abrir conteudo de registro de fechamento (de nenhuma versao) ate entregar o parecer da primeira passada; registrar baseSha/headSha e salvar esta saida em Temp/; rodar scripts/Invoke-XpzKbClosurePass.ps1 Status: com passada aberta, seguir o nextStep dele; sem passada, Open -Phase1JsonPath com esta saida; estudar cada mudanca do delta pelo Next e gravar com Record (o orcamento da Fase 2c nao se aplica no fechamento; registros de fechamento entram so por nome e sao lidos no confronto); nao entregar o parecer com mudanca sem estudo, salvo impossibilidade concreta; resumo de contexto nao e sessao nova: rodar Status e continuar; terminar a resposta com a pergunta literal do roteiro (secao Primeira passada no delta) e aguardar confirmacao antes do confronto'
+  }
+}
+$closureReview = [pscustomobject]@{
+  detected             = $closureDetected
+  recordPattern        = $closureRecordPattern
+  patternWarning       = $closurePatternWarning
+  recordsInRange       = @($closureInRange)
+  recordsInWorkingTree = @($closureInWorkingTree)
+  nextStep             = $closureNextStep
 }
 
 # ---- Consolidacao ----
