@@ -222,7 +222,7 @@ function Get-Slug {
 # esperar reset de ciclo por falha que nao e cota. Ancorar no sujeito esgotado (resource_exhausted,
 # credits/balance/saldo exhausted); "quota exhausted" ja casa pelo termo `quota(?!tion)`
 # (exclui "quotation").
-$quotaFailurePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$quotaFailurePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|(?:weekly|hit your) usage limit|limite de uso|sem quota|saldo insuficiente'
 $unavailableFailurePattern = '(?i)workspace-not-trusted'
 
 function Test-QuotaFailureMessage {

@@ -16,7 +16,7 @@ function Assert-True([bool] $Condition, [string] $Message) {
 
 . (Join-Path $PSScriptRoot 'AntigravityCliSupport.ps1')
 
-$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|(?:weekly|hit your) usage limit|limite de uso|sem quota|saldo insuficiente'
 Assert-True ($DispatcherQuotaProbePattern -ceq $dispatcherLiteral) 'DispatcherQuotaProbePattern e copia literal do dispatcher'
 
 function Invoke-CapturedPublicReview {

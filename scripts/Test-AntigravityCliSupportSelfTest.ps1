@@ -49,6 +49,7 @@ Assert-True ("Individual Quota Reached" -match $quotaFailurePattern) "Regex de c
 Assert-True ("429 Too Many Requests" -match $quotaFailurePattern) "Regex de cota reconhece 429 / Too Many Requests"
 Assert-True ("Payment Required" -match $quotaFailurePattern) "Regex de cota reconhece Payment Required"
 Assert-True ("insufficient coding plan balance" -match $quotaFailurePattern) "Regex de cota reconhece insufficient coding plan balance"
+Assert-True ("You've hit your usage limit" -match $quotaFailurePattern) "Regex de cota reconhece hit your usage limit"
 Assert-True ("weekly usage limit" -match $quotaFailurePattern) "Regex de cota reconhece weekly usage limit"
 Assert-True ("limite de uso" -match $quotaFailurePattern) "Regex de cota reconhece limite de uso"
 Assert-True ("sem quota" -match $quotaFailurePattern) "Regex de cota reconhece sem quota"
@@ -67,7 +68,7 @@ Assert-True (-not ("error 1402" -match $quotaFailurePattern)) "NAO trata 1402 co
 Assert-True (-not ("error 4020" -match $quotaFailurePattern)) "NAO trata 4020 como 402"
 
 # Paridade de string do probe (copia literal do dispatcher) — NAO usar para classificar cota.
-$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$dispatcherLiteral = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|(?:weekly|hit your) usage limit|limite de uso|sem quota|saldo insuficiente'
 Assert-True ($DispatcherQuotaProbePattern -ceq $dispatcherLiteral) "DispatcherQuotaProbePattern e copia literal do dispatcher"
 
 # Resolve tipado: auth vence cota; Detail de quota vem do raw; extrator nao e o corpo.

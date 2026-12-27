@@ -21,10 +21,10 @@
 Set-StrictMode -Version Latest
 
 # Classificacao de cota no adapter (estrito). Nao usar `quota` sem \b nem `exhausted` solto.
-$quotaFailurePattern = '(?i)\bquota\b|rate\s*limit|too\s*many\s*requests|\b429\b|\b402\b|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|Payment Required|insufficient coding plan balance|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$quotaFailurePattern = '(?i)\bquota\b|rate\s*limit|too\s*many\s*requests|\b429\b|\b402\b|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|Payment Required|insufficient coding plan balance|(?:weekly|hit your) usage limit|limite de uso|sem quota|saldo insuficiente'
 
 # Copia literal de Invoke-LlmDelegatePanelDispatch.ps1:$quotaFailurePattern — SO para shrink de Detail de auth.
-$DispatcherQuotaProbePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|weekly usage limit|limite de uso|sem quota|saldo insuficiente'
+$DispatcherQuotaProbePattern = '(?i)(^|[^0-9])(402|429)([^0-9]|$)|Payment Required|insufficient coding plan balance|quota(?!tion)|rate limit|resource_exhausted|(?:credits?|balance|saldo)\s+exhausted|too many requests|(?:weekly|hit your) usage limit|limite de uso|sem quota|saldo insuficiente'
 
 $DetailWindowRadiusChars = 200
 $DetailMaxChars = 400

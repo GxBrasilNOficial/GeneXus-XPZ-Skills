@@ -151,6 +151,10 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     if ($args[$i] -eq '-c') { $cfg = [string]$args[$i + 1] }
 }
 $null = [Console]::In.ReadToEnd()
+if ($env:PANEL_FAKE_CODEX_USAGE_LIMIT) {
+    [Console]::Error.WriteLine("ERROR: You've hit your usage limit. Try again at 5:00 PM.")
+    exit 1
+}
 if ($o) {
     $req = $o -replace '\.lastmsg\.txt$', '.request.json'
     $receiptMode = [string]$env:PANEL_FAKE_CODEX_RECEIPT_MODE
@@ -750,6 +754,17 @@ Conteúdo com acentuação pt-BR: revisão, dedução, ação. Avalie e emita pa
         else { $env:PANEL_FAKE_CODEX_RECEIPT_MODE = $prevReceiptMode }
         if ($null -eq $prevRewriteFail) { Remove-Item Env:\XPZ_TEST_CODEX_INVOKE_FAIL_REWRITE -ErrorAction SilentlyContinue }
         else { $env:XPZ_TEST_CODEX_INVOKE_FAIL_REWRITE = $prevRewriteFail }
+    }
+
+    # Limite de uso do Codex (texto da CLI, sem 'quota' nem 429) -> quota, nao error
+    $env:PANEL_FAKE_CODEX_USAGE_LIMIT = '1'
+    try {
+        $r = Invoke-Harness -Reviewers @(@{ backend = 'codex'; invokeArgs = @{ model = 'gpt-5.5' } }) `
+            -Sensitivity 'public' -Extra @{ CodexConfigPath = $cxCfg }
+        $rv = Get-Reviewer $r.json 0
+        Assert-True ($rv.state -eq 'quota' -and [int]$r.json.quotaCount -eq 1) "codex usage limit: esperado quota; got $($rv.state) quotaCount=$($r.json.quotaCount)"
+    } finally {
+        Remove-Item Env:\PANEL_FAKE_CODEX_USAGE_LIMIT -ErrorAction SilentlyContinue
     }
 
     # (c) strip XPZ_CODEX_ no Parallel: path/RoundId com 429 nas sentinelas NAO vira quota
