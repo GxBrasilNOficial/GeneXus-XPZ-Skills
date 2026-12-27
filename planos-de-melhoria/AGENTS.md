@@ -15,6 +15,16 @@
 - Cada plano deve informar estado, data da última revisão e próximo passo concreto; registrar também o que ainda não foi revalidado. Handoff entre sessões é um uso possível, mas não substitui esse estado rastreável.
 - Alterações em planos devem ser localizadas, preservar UTF-8 sem BOM e LF e ser revisadas após a gravação. Commit, push e encerramento da frente permanecem decisões distintas.
 
+## Organização e diagramação dos planos
+
+- Use um único título `#`. Logo abaixo, mantenha um bloco inicial curto com a natureza não normativa do plano, o estado, a data da última revisão e o próximo passo concreto. O objetivo pode ficar nesse bloco ou na primeira seção, conforme a clareza; não duplique o mesmo estado em vários lugares.
+- Depois do bloco inicial, dê contexto suficiente para a retomada: objetivo e fronteira, o que já foi confirmado e o que continua sem validação. Se houver histórico, ponha a situação atual e a próxima ação primeiro; mantenha apenas o histórico necessário para explicar decisões ou evidências.
+- Em planos novos ou ao rever a estrutura, prefira títulos de seção `##` descritivos e sem numeração. Use `###` para subdivisões e não pule níveis. Numere somente fases ou passos cuja ordem seja significativa (por exemplo, rodadas de investigação). Preserve uma organização existente que continue legível; não reestruture um plano apenas para uniformizá-lo.
+- Monte o sumário conforme a frente. Quando pertinentes, considere seções para contexto/evidências, propostas ou alternativas, sequência e validação, decisões em aberto e referências; nenhum plano precisa incluir seções que não ajudem o leitor.
+- Identifique com clareza decisões aprovadas, comportamento medido, regras documentadas, inferências, hipóteses e perguntas em aberto. Não misture evidência atual e registro histórico como se tivessem o mesmo peso.
+- Prefira parágrafos curtos e listas para passos, critérios e pendências. Use tabelas quando uma comparação de campos ou opções ficar realmente mais legível; não transforme narrativa em tabelas extensas. Ligue a fonte junto da afirmação, preferencialmente com caminho relativo e âncora de seção; uma seção final de referências é opcional quando facilitar a consulta.
+- Preserve espaçamento Markdown legível, com linhas em branco ao redor de títulos, listas, tabelas e blocos de código. Use blocos de código apenas para exemplos literais necessários, identificando a linguagem quando aplicável. Inclua diagramas ou tabelas somente quando tornarem uma relação ou sequência mais clara que texto curto.
+
 ## Frente de API Object
 
 - Para a frente inicial, comece por [`api-object-xpz.md`](api-object-xpz.md). A coleta desta versão cobriu documentalmente o repositório XPZ, mas não reestudou o estado atual de `Genexus-Open-API-Builder` nem revalidou a KB usada no ensaio de 2026-07.
