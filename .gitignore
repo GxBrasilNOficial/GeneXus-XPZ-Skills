@@ -10,6 +10,8 @@
 !/historico/**
 historico/**/bin/
 historico/**/obj/
+!/planos-de-melhoria/
+!/planos-de-melhoria/**
 !/scripts/
 scripts/**/__pycache__/
 scripts/**/*.pyc
