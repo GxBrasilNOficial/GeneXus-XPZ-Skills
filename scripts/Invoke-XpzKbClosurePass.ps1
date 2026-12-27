@@ -18,7 +18,7 @@
             reconhece). Informa o tamanho.
     Next    Entrega o próximo trecho, em texto. Sem gravação, devolve o mesmo. -Id
             reabre uma mudança já estudada; -View mostra estudos, notas, parecer ou
-            suspeitas confrontadas já gravados. Estudos aproveitados de outra passada
+            suspeitas já gravados. Estudos aproveitados de outra passada
             vêm no fim, numa lista só, com o que os commits mudaram desde então.
     Record  Grava estudo, notas, texto extraído, parte do parecer, confirmação do
             confronto ou encerramento. Durante o estudo, já devolve o trecho seguinte.
@@ -45,6 +45,9 @@
   seguinte, o JSON vem numa linha só e o texto do trecho logo abaixo. Do mesmo modo, a
   confirmação do confronto, e o Status com o confronto em andamento, trazem abaixo do JSON
   as seções «Confrontar com o registro anterior» e «Registrar as decisões» do roteiro.
+  O verdict-final confere, só pelo nome, se já existe o registro da versão em revisão e
+  escolhe a pergunta final do parecer. Sem registro, Record -Kind confront grava a
+  confirmação do responsável para seguir às decisões, sem comparação.
   Recusa sai em JSON com
   status=refused. EXIT: 0 ok, 1 recusa ou erro.
 
@@ -66,6 +69,8 @@
 .PARAMETER RecordName
   Open: caminhos que o responsável identificou como registro de fechamento, dentro ou
   fora do delta, separados por '|'.
+  Record -Kind verdict-final: caminho esperado, a partir da raiz, do registro da versão em
+  revisão, mesmo que ainda não exista. Registro de versão anterior não serve.
 
 .PARAMETER Id
   Next/Record: identificador da mudança (ex.: M012).
@@ -157,7 +162,10 @@ $segmentChars = 1500
 $stopAfterStatus = 3
 $guideFirst = 'antes de abrir o registro, ler as seções do roteiro reproduzidas abaixo; '
 $guideAgain = 'o confronto já está em andamento e as seções do roteiro estão reproduzidas abaixo; '
+$guideFirstNoRecord = 'antes de tratar as dúvidas, ler as seções do roteiro reproduzidas abaixo; '
+$guideAgainNoRecord = 'as decisões já estão em andamento e as seções do roteiro estão reproduzidas abaixo; '
 $literalQuestion = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
+$noRecordQuestion = 'Não há registro anterior desta versão. Posso seguir para as decisões desta primeira passada e, no fim, propor o texto do registro?'
 
 $RepoRoot = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($RepoRoot))
 $passesRoot = Join-Path $RepoRoot 'Temp/xpz-pre-push/fechamento'
@@ -1069,14 +1077,46 @@ function Get-CoverageLines {
   "- Estudadas sem consulta externa: $(if ($alone.Count) { '' } else { 'nenhuma' })"
   foreach ($g in $alone) { "  - $(& $label $g)" }
 }
-function Get-VerdictText {
+function Test-NoRecord {
+  # O registro da versão em revisão não existia quando o parecer foi concluído.
   param($Nb)
+  return [bool]($Nb['expectedRecord'] -and -not $Nb['expectedRecord'].exists)
+}
+function Get-FinalQuestion { param($Nb) if (Test-NoRecord $Nb) { return $noRecordQuestion } else { return $literalQuestion } }
+function Get-ExpectedRecord {
+  # Confere só pelo nome, no disco e no HEAD, se o registro da versão em revisão existe.
+  param($Nb, [string]$Path)
+  $hint = "caminho esperado do registro da versão em revisão, a partir da raiz, mesmo que ainda não exista (padrão: Revisoes/Revisao-Fechamento-<versaoKB>-Perguntas-e-Respostas.md)"
+  if ([string]::IsNullOrWhiteSpace($Path)) { Deny "verdict-final exige -RecordName com o $hint" }
+  $rel = $Path.Trim().Replace('\', '/')
+  if ($rel.Contains('|') -or [System.IO.Path]::IsPathRooted($rel) -or $rel.Split('/') -contains '..') { Deny "-RecordName inválido em verdict-final: informar um só $hint" }
+  $names = @((Invoke-GitText -Arguments @('ls-tree', '-r', '-z', '--name-only', 'HEAD')).Split([char]0) | Where-Object { $_ })
+  $folder = [System.IO.Path]::GetDirectoryName((Join-Path $RepoRoot $rel))
+  if (Test-Path -LiteralPath $folder -PathType Container) {
+    $names += @(Get-ChildItem -LiteralPath $folder -File | ForEach-Object { [System.IO.Path]::GetRelativePath($RepoRoot, $_.FullName).Replace('\', '/') })
+  }
+  return [ordered]@{
+    path = $rel; exists = ($names -contains $rel)
+    otherRecords = @($names | Where-Object { $_ -ne $rel -and ([regex]::IsMatch($_, $Nb.recordPattern) -or @($Nb.records) -contains $_) } | Sort-Object -Unique)
+  }
+}
+function Get-OpenDoubts {
+  # As dúvidas dos estudos que o parecer mostra como abertas, resumidas.
+  param($Nb)
+  foreach ($g in @(Get-StudyGroups $Nb)) {
+    foreach ($d in @($g.change.study.doubts)) { "$($g.change.id) $($g.change.path): $(if ($d.Length -gt 200) { $d.Substring(0, 200) + '…' } else { $d })" }
+  }
+}
+function Get-VerdictText {
+  # Sem -WithQuestion, para consulta: o parecer não está sendo reapresentado.
+  param($Nb, [bool]$WithQuestion = $true)
   $out = [System.Collections.Generic.List[string]]::new()
   $out.Add('## Cobertura da primeira passada'); $out.Add('')
   foreach ($l in (Get-CoverageLines $Nb)) { $out.Add($l) }
   foreach ($p in @($Nb.verdict.parts)) { $out.Add(''); if ($p.title) { $out.Add("## $($p.title)"); $out.Add('') }; $out.Add($p.text.TrimEnd()) }
-  $textOut = $out -join "`n"
-  if (-not $textOut.EndsWith($literalQuestion)) { $textOut += "`n`n$literalQuestion" }
+  $textOut = ($out -join "`n").TrimEnd()
+  foreach ($q in @($literalQuestion, $noRecordQuestion)) { if ($textOut.EndsWith($q)) { $textOut = $textOut.Substring(0, $textOut.Length - $q.Length).TrimEnd() } }
+  if ($WithQuestion) { $textOut += "`n`n$(Get-FinalQuestion $Nb)" }
   return $textOut + "`n"
 }
 
@@ -1143,6 +1183,9 @@ function Get-ConfrontGuide {
 function Get-NextStep {
   param($Nb, [string]$Version, [bool]$Stop)
   $s = Get-Summary $Nb
+  if ($Version -eq 'codeChanged' -and (Test-ConfrontPhase $Nb)) {
+    return "o código mudou (HEAD ou base) depois de o responsável confirmar a etapa de decisões. O parecer e as decisões valem só para o headSha $($Nb.headSha), não para o HEAD atual: não reapresentar o parecer como válido. Perguntar ao responsável qual das duas saídas: (1) encerrar com a limitação: ler Next -View verdict e Next -View suspicions, propor o texto do registro com o headSha revisado, o que mudou depois e a passada nova como pendência (resposta ainda não gravada no caderno entra direto nesse texto) e, com o ok dele e o registro gravado, Record -Kind close; (2) refazer a Fase 1 e abrir passada nova: $(Get-ImportHint $Nb)"
+  }
   if ($Version -eq 'codeChanged') {
     return "o código mudou desde a abertura (HEAD ou base): não reapresentar parecer nem abrir registro. Refazer a Fase 1 e abrir passada nova: $(Get-ImportHint $Nb)"
   }
@@ -1150,9 +1193,11 @@ function Get-NextStep {
   $note = if ($Version -eq 'recordsOnly') { ' (só registros de fechamento mudaram: conferir o delta documental, como no roteiro)' } else { '' }
   if ($s.pending -gt $s.importedToConfirm) { return "estudar o próximo trecho: Next$note" }
   if ($s.pending -gt 0) { return "conferir de uma vez os estudos aproveitados: Next$note" }
+  $noRecord = Test-NoRecord $Nb
+  if ($noRecord -and (Test-ConfrontPhase $Nb)) { return "seguir para as decisões, sem comparação, porque não havia registro desta versão (no roteiro, pular os passos 1 e 3), a partir do que já está gravado (Next -View verdict; Next -View suspicions): reconferir no fonte cada dúvida; gravar cada uma com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro novo ($($Nb.expectedRecord.path)), com o intervalo, o parecer e as decisões, e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
   if (Test-ConfrontPhase $Nb) { return "seguir o confronto na ordem do roteiro, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
-  if ($Nb.verdict.completedAt) { return "reapresentar o parecer gravado (Next -View verdict), terminando com a pergunta literal, e aguardar; com a confirmação, Record -Kind confront antes de abrir o registro$note" }
-  return "todas as mudanças têm estudo. Percorrer os estudos (Next -View studies), reabrir o que liga uma mudança a outra (Next -Id) e gravar o parecer por partes (Record -Kind verdict-part), continuando da última gravada: $(@($Nb.verdict.parts).Count). Se a ferramenta carregou memória com decisões da versão em revisão, declarar no parecer quais assuntos ela trouxe. Por fim, repetir as Fases 1, 2a e 2b, gravar o resultado como parte e Record -Kind verdict-final$note"
+  if ($Nb.verdict.completedAt) { return "reapresentar o parecer gravado (Next -View verdict), sem acrescentar exemplo nem conclusão que não esteja nele, terminando com a pergunta literal «$(Get-FinalQuestion $Nb)», e aguardar; com a confirmação, Record -Kind confront $(if ($noRecord) { 'para liberar as decisões (não há registro a abrir nem a criar agora)' } else { 'antes de abrir o registro' })$note" }
+  return "todas as mudanças têm estudo. Percorrer os estudos (Next -View studies), reabrir o que liga uma mudança a outra (Next -Id) e gravar o parecer por partes (Record -Kind verdict-part), continuando da última gravada: $(@($Nb.verdict.parts).Count). Se a ferramenta carregou memória com decisões da versão em revisão, declarar no parecer quais assuntos ela trouxe. Por fim, repetir as Fases 1, 2a e 2b, gravar o resultado como parte e Record -Kind verdict-final -RecordName '<caminho esperado do registro da versão em revisão, mesmo que ainda não exista>'$note"
 }
 
 # ---- Comandos ----
@@ -1160,7 +1205,8 @@ function Invoke-StatusCommand {
   $nb = Get-OpenPass
   if ($null -eq $nb) {
     $last = @(Get-Passes) | Select-Object -Last 1
-    $step = 'nenhuma passada aberta: rodar a Fase 1 (ou usar a saída dela, se acabou de rodar) e Open -Phase1JsonPath <arquivo>'
+    $step = if ($last -and $last.confrontedAt) { "nenhuma passada aberta; a última ($($last.passId)) foi encerrada depois das decisões. Fase 1 repetida só para conferir o commit ou o push não pede passada nova: informar o resultado e parar. Só para nova revisão pedida pelo responsável: rodar" } else { 'nenhuma passada aberta: rodar' }
+    $step += ' a Fase 1 (ou usar a saída dela, se acabou de rodar) e Open -Phase1JsonPath <arquivo>'
     if ($last) { $step += ". Para aproveitar estudos da última passada após uma correção: -ImportFrom $($last.passId)$(if ($last.verdict.issuedAt) { ' -ImportAuthorized, só com autorização do responsável' })" }
     [ordered]@{ status = 'ok'; openPass = $false; lastPass = $(if ($last) { $last.passId } else { $null }); nextStep = $step } | ConvertTo-Json -Depth 6
     return
@@ -1174,10 +1220,11 @@ function Invoke-StatusCommand {
     status = 'ok'; openPass = $true; passId = $nb.passId; openedAt = $nb.openedAt; lastRecordAt = $nb.lastRecordAt
     baseSha = $nb.baseSha; headSha = $nb.headSha; version = $version
     changes = (Get-Summary $nb); verdictParts = @($nb.verdict.parts).Count; verdictComplete = [bool]$nb.verdict.completedAt
+    expectedRecord = $(if ($nb['expectedRecord']) { [ordered]@{ path = $nb.expectedRecord.path; existedAtVerdict = $nb.expectedRecord.exists } } else { $null })
     confrontConfirmed = [bool]$nb.confrontedAt; suspicionsRecorded = @($nb.suspicions).Count
     statusWithoutRecord = [int]$nb.statusCount; stop = $stop
     ifNotYours = 'se esta conversa não reconhece a passada, perguntar uma vez ao responsável se continua (Record -Kind continue -Text ...) ou começa outra (Fase 1 e Open -Replace)'
-    nextStep = $(if ($guide) { $guideAgain }) + (Get-NextStep $nb $version $stop)
+    nextStep = $(if ($guide) { if (Test-NoRecord $nb) { $guideAgainNoRecord } else { $guideAgain } }) + (Get-NextStep $nb $version $stop)
   }
   $result | ConvertTo-Json -Depth 6 -Compress:([bool]$guide)
   if ($guide) { ''; $guide }
@@ -1302,7 +1349,7 @@ function Invoke-OpenCommand {
     importedHeadSha = $importedHead; importReview = $null
     salt = [guid]::NewGuid().ToString('N'); statusCount = 0; lastRecordAt = $null; continuations = @()
     changes = $changes.ToArray(); verdict = [ordered]@{ parts = @(); completedAt = $null; issuedAt = $null }
-    confrontedAt = $null; suspicions = @()
+    expectedRecord = $null; confrontedAt = $null; suspicions = @()
   }
   Save-Notebook $nb
   # As abertas só são encerradas depois que a nova está gravada por inteiro.
@@ -1332,7 +1379,9 @@ function Write-CurrentPiece {
 function Invoke-NextCommand {
   $nb = Get-OpenPass
   if ($null -eq $nb) { Deny 'nenhuma passada aberta; ver Status' }
-  if ((Get-VersionState $nb) -eq 'codeChanged') { Deny "o código mudou desde a abertura da passada; refazer a Fase 1 e abrir passada nova: $(Get-ImportHint $nb)" }
+  $outdated = (Get-VersionState $nb) -eq 'codeChanged'
+  # Com as decisões em andamento, o que já está gravado continua legível para fechar o registro.
+  if ($outdated -and -not ($View -in @('verdict', 'suspicions') -and (Test-ConfrontPhase $nb))) { Deny "o código mudou desde a abertura da passada; refazer a Fase 1 e abrir passada nova: $(Get-ImportHint $nb)" }
   switch ($View) {
     'studies' {
       $lines = [System.Collections.Generic.List[string]]::new()
@@ -1358,7 +1407,8 @@ function Invoke-NextCommand {
     'verdict' {
       $lines = [System.Collections.Generic.List[string]]::new()
       if (-not $nb.verdict.completedAt) { $lines.Add('[parecer ainda não concluído]') }
-      foreach ($l in (Split-Lines (Get-VerdictText $nb))) { for ($p = 0; $p -eq 0 -or $p -lt $l.Length; $p += $segmentChars) { $lines.Add($l.Substring($p, [Math]::Min($segmentChars, $l.Length - $p))) } }
+      if ($outdated) { $lines.Add("[só para consulta: vale para o headSha $($nb.headSha), não para o HEAD atual; não reapresentar como parecer]") }
+      foreach ($l in (Split-Lines (Get-VerdictText $nb (-not $outdated)))) { for ($p = 0; $p -eq 0 -or $p -lt $l.Length; $p += $segmentChars) { $lines.Add($l.Substring($p, [Math]::Min($segmentChars, $l.Length - $p))) } }
       Write-Pages "parecer da passada $($nb.passId)" $lines.ToArray(); return
     }
     'suspicions' {
@@ -1570,6 +1620,8 @@ function Invoke-RecordCommand {
     'verdict-final' {
       if ($pending) { Deny "parecer recusado: $pending mudança(s) sem estudo; ver Next" }
       if (@($nb.verdict.parts).Count -eq 0) { Deny 'nenhuma parte do parecer gravada' }
+      # Depois da confirmação, o registro pode ter sido criado por esta própria revisão.
+      if (-not ($nb.confrontedAt -and $nb['expectedRecord'])) { $nb['expectedRecord'] = Get-ExpectedRecord $nb $RecordName }
       $nb.localChanges = @(Get-LocalChanges @($nb.changes | ForEach-Object { $_.path }))
       $nb.verdict.completedAt = Get-Now
       if (-not $nb.verdict.issuedAt) { $nb.verdict.issuedAt = $nb.verdict.completedAt }
@@ -1599,15 +1651,24 @@ function Invoke-RecordCommand {
   $summary = Get-Summary $nb
   # Depois de nota, o trecho seguinte é o da mesma mudança; depois de estudo, o da próxima.
   $follow = $null -ne $change -and ($Kind -eq 'notes' -or $summary.pending -gt 0)
-  $version = if ($null -ne $change) { Get-VersionState $nb } else { 'same' }
+  $version = if ($null -ne $change -or $Kind -eq 'confront') { Get-VersionState $nb } else { 'same' }
   if ($version -eq 'codeChanged') { $follow = $false }
   if ($guide -and -not (Test-ConfrontPhase $nb)) { $guide = $null }
-  $step = if ($nb.closedAt) { 'passada encerrada' } elseif ($follow) { if ($summary.pending -gt $summary.importedToConfirm) { 'estudar o trecho abaixo' } else { 'conferir de uma vez os estudos aproveitados, abaixo' } } else { Get-NextStep $nb $version $false }
-  if ($guide) { $step = $guideFirst + $step }
+  $step = if ($nb.closedAt -and $nb.confrontedAt) { 'passada encerrada; isso não declara a versão fechada. Antes de dar a revisão por terminada: listar, com git status, os arquivos que ela alterou, inclusive o registro, sem misturar os que não são dela, e, se houver, pedir ao responsável autorização para o commit, com a mensagem proposta. Correção de gate em block é agora, com autorização própria. Depois do commit, repetir a Fase 1 e informar o resultado, sem abrir passada nova' } elseif ($nb.closedAt) { 'passada encerrada' } elseif ($follow) { if ($summary.pending -gt $summary.importedToConfirm) { 'estudar o trecho abaixo' } else { 'conferir de uma vez os estudos aproveitados, abaixo' } } else { Get-NextStep $nb $version $false }
+  if ($guide) { $step = $(if (Test-NoRecord $nb) { $guideFirstNoRecord } else { $guideFirst }) + $step }
+  $openDoubts = @(if ($Kind -eq 'verdict-final') { Get-OpenDoubts $nb })
+  if ($openDoubts.Count) { $step = "conferir openDoubts, que saem no parecer como abertas: se outra mudança já respondeu alguma, regravar sem ela o estudo dono da dúvida e repetir verdict-final; depois, $step" }
   $result = [ordered]@{ status = 'ok'; passId = $nb.passId; recorded = $Kind; id = $(if ($Id) { $Id } else { $null }); changes = $summary; nextStep = $step }
-  if ($Kind -eq 'study' -and -not $SameAs -and (Get-DeliveryRank $change.path) -le 1 -and @(Get-ExternalConsults $change.study).Count -eq 0) {
-    $result.warning = "$Id é código e o estudo não registra consulta fora do caderno (chamadores, regras, definições); se faltou, consultar e regravar. Sem isso, sai no parecer como estudada sem consulta externa"
+  if ($Kind -eq 'verdict-final') { $result.expectedRecord = $nb.expectedRecord; $result.openDoubts = $openDoubts }
+  $isCodeStudy = $Kind -eq 'study' -and -not $SameAs -and (Get-DeliveryRank $change.path) -le 1
+  $warnings = @()
+  if ($isCodeStudy -and @($change.study.doubts | Where-Object { $_ -notmatch '(?i)caso real' }).Count) {
+    $warnings += "$Id é código e tem dúvida sem o caso real: seguir o caminho da ação do usuário até o efeito, com as condições que envolvem cada chamada, e regravar com «caso real: ...»; sem esse caminho, escrever «caso real não confirmado» e não dar exemplo"
   }
+  if ($isCodeStudy -and @(Get-ExternalConsults $change.study).Count -eq 0) {
+    $warnings += "$Id é código e o estudo não registra consulta fora do caderno (chamadores, regras, definições); se faltou, consultar e regravar. Sem isso, sai no parecer como estudada sem consulta externa"
+  }
+  if ($warnings.Count) { $result.warning = $warnings -join '. ' }
   $result | ConvertTo-Json -Depth 6 -Compress:($follow -or $guide)
   if ($guide) { ''; $guide }
   if ($follow) { ''; Write-CurrentPiece $nb $(if ($Kind -eq 'notes') { $change } else { $null }) }

@@ -36,6 +36,10 @@
    15. PDF - lido pelo próprio caderno, com o riscado marcado; escaneado manda perguntar ao
        responsável; o que ele não lê vem de fora, com aviso de que o riscado não aparece.
        Sem Python ou sem pdfplumber, a leitura não é testada e o self-test avisa.
+   16. Versão sem registro - o verdict-final exige o caminho esperado, troca a pergunta e libera
+       as decisões sem confronto; registro de outra versão não conta; dúvidas abertas voltam no
+       verdict-final; dúvida em código sem caso real é avisada; se o código mudar durante as
+       decisões, dá para reler o gravado e encerrar com a limitação, e o close pede o commit.
 #>
 
 Set-StrictMode -Version Latest
@@ -49,6 +53,7 @@ $recordPattern = '(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.
 $recordRel = 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md'
 $oldRecordRel = 'Revisoes/Revisao-Fechamento-9998-Perguntas-e-Respostas.md'
 $question = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
+$noRecordQuestion = 'Não há registro anterior desta versão. Posso seguir para as decisões desta primeira passada e, no fim, propor o texto do registro?'
 
 function Assert-True {
   param([bool]$Cond, [string]$Message)
@@ -313,11 +318,14 @@ try {
 
   # ---------- Parecer, reapresentação e confronto ----------
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'confront')) 'não foi concluído' 'confronto antes do parecer'
-  Assert-True ((Invoke-Pass $root 'Record' @('-Kind', 'verdict-final')).exit -eq 0) 'parecer deveria ser concluído.'
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final')) 'exige -RecordName' 'parecer sem o caminho do registro'
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', '../fora.md')) 'inválido' 'registro fora da raiz'
+  $vf = Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)
+  Assert-True ($vf.exit -eq 0 -and $vf.json.expectedRecord.exists -and @($vf.json.openDoubts).Count -eq 0) "parecer deveria ser concluído: $($vf.stdout)"
   $s5 = Invoke-Pass $root 'Status'
   Assert-True ($s5.json.verdictComplete -and $s5.json.nextStep -match '^reapresentar') 'com parecer pronto, Status manda reapresentar.'
   $v = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
-  Assert-True ($v.Contains('PARTE-UM') -and $v.Contains($question) -and $v -match 'pode continuar') 'parecer reapresentado com partes, continuação e pergunta literal.'
+  Assert-True ($v.Contains('PARTE-UM') -and $v.Contains($question) -and -not $v.Contains($noRecordQuestion) -and $v -match 'pode continuar') 'parecer reapresentado com partes, continuação e pergunta literal.'
 
   Set-XpzPrePushSelfTestFile $root $recordRel "SEGREDO-NOVO`nmais`n"
   $headRecord = New-XpzPrePushSelfTestCommit -Root $root -Message 'só registro'
@@ -355,7 +363,7 @@ try {
   Assert-True (($studiedNew -join '|') -eq 'Guia.md') "só Guia.md deveria exigir estudo novo; obtido $($studiedNew -join '|')"
 
   [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $root 'parte.md' 'SEGUNDO PARECER')))
-  [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-final'))
+  [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel))
   $v2 = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
   Assert-True ($v2 -match 'Conferência: SÓ O GUIA MUDOU') 'a justificativa da conferência deveria sair no parecer.'
   Assert-True ($v2 -match 'sem consulta externa:' -and $v2 -match '(?m)^  - M\d+ Guia\.md') 'mudança sem consulta externa deveria constar no parecer.'
@@ -414,8 +422,55 @@ try {
   Assert-Refused (Invoke-Pass $r3 'Record' @('-Kind', 'impossible', '-Id', 'M001')) 'motivo concreto' 'impossibilidade sem motivo'
   [void](Invoke-Pass $r3 'Record' @('-Kind', 'impossible', '-Id', 'M001', '-Text', 'nenhuma ferramenta abre o formato'))
   [void](Invoke-Pass $r3 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r3 'parte.md' 'x')))
-  [void](Invoke-Pass $r3 'Record' @('-Kind', 'verdict-final'))
+  [void](Invoke-Pass $r3 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel))
   Assert-True ((Invoke-Pass $r3 'Next' @('-View', 'verdict')).stdout -match 'PARCIAL[\s\S]*nenhuma ferramenta abre') 'impossibilidade deveria tornar o parecer parcial, com o motivo.'
+
+  # ---------- Versão sem registro: decisões sem confronto ----------
+  $r6 = New-XpzPrePushSelfTestRepo -Slug 'closure6'; $repos.Add($r6)
+  Set-XpzPrePushSelfTestFile $r6 '.gitignore' "Temp/`n"
+  Set-XpzPrePushSelfTestFile $r6 $oldRecordRel "SEGREDO-DE-OUTRA-VERSAO`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'base')
+  & git -C $r6 branch base-ref
+  Set-XpzPrePushSelfTestFile $r6 'a.sql' "select 1;`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'delta')
+  [void](Invoke-Pass $r6 'Open' @('-Phase1JsonPath', (Write-Phase1 $r6 'base-ref')))
+  $doubtJson = '{"whatChanged":"x","why":"y","whoIsAffected":"z","whatCouldBreak":"w","consulted":["busca por chamadores"],"doubts":["DUVIDA-1__"]}'
+  $w1 = Complete-Piece $r6 (Read-Piece (Invoke-Pass $r6 'Next').stdout) (Write-Input $r6 'duvida.json' ($doubtJson.Replace('__', ' sem caminho')))
+  Assert-True ($w1.json.warning -match 'caso real não confirmado') "dúvida em código sem caso real deveria ser avisada: $($w1.stdout)"
+  $w2 = Complete-Piece $r6 (Read-Piece (Invoke-Pass $r6 'Next' @('-Id', 'M001')).stdout) (Write-Input $r6 'duvida.json' ($doubtJson.Replace('__', '; caso real não confirmado')))
+  Assert-True ($null -eq $w2.json.PSObject.Properties['warning']) "dúvida com a situação do caso real não pede aviso: $($w2.stdout)"
+  [void](Invoke-Pass $r6 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r6 'parte.md' "PARTE-R6`n`n$question")))
+  $f6 = Invoke-Pass $r6 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)
+  Assert-True ($f6.exit -eq 0 -and -not $f6.json.expectedRecord.exists -and (@($f6.json.expectedRecord.otherRecords) -join '|') -eq $oldRecordRel) "registro de outra versão não conta como o da versão em revisão: $($f6.stdout)"
+  Assert-True (@($f6.json.openDoubts).Count -eq 1 -and $f6.json.openDoubts[0] -match 'M001 a\.sql: DUVIDA-1' -and $f6.json.nextStep -match '^conferir openDoubts') "o verdict-final deveria devolver as dúvidas abertas: $($f6.stdout)"
+  $v6 = (Invoke-Pass $r6 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($v6.Contains($noRecordQuestion) -and -not $v6.Contains($question) -and $v6 -notmatch 'SEGREDO') "sem registro, só a pergunta alternativa deveria aparecer: $v6"
+  $w6 = (Invoke-Pass $r6 'Status').json
+  Assert-True ($w6.nextStep.Contains($noRecordQuestion) -and -not $w6.nextStep.Contains($question) -and -not $w6.expectedRecord.existedAtVerdict) 'o Status deveria indicar a pergunta alternativa.'
+  $sus6 = @('-Kind', 'suspicion', '-Text', 'rodada 1: a', '-InputPath', (Write-Input $r6 'sus.md' 'DECISAO-1'))
+  Assert-Refused (Invoke-Pass $r6 'Record' $sus6) 'não foi confirmado' 'decisão antes da confirmação, sem registro'
+  $c6 = Invoke-Pass $r6 'Record' @('-Kind', 'confront', '-Text', 'sim')
+  Assert-True ($c6.exit -eq 0 -and $c6.json.nextStep -match 'pular os passos 1 e 3' -and $c6.json.nextStep -notmatch 'comparar cada dúvida' -and $c6.stdout -match 'Registrar e encerrar\.') "a confirmação sem registro deveria entregar o roteiro das decisões: $($c6.stdout)"
+  Assert-True ([System.Text.Encoding]::UTF8.GetByteCount($c6.stdout) -lt 9900) 'a entrega das seções sem registro deveria caber na saída das ferramentas.'
+  Assert-True ((Invoke-Pass $r6 'Record' $sus6).exit -eq 0) 'decisão sem confronto deveria ser aceita depois da confirmação.'
+  Set-XpzPrePushSelfTestFile $r6 $recordRel "registro novo`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'só o registro novo')
+  $t6out = Invoke-Pass $r6 'Status'; $t6 = $t6out.json
+  Assert-True ($t6.version -eq 'recordsOnly' -and $t6.nextStep -match 'pular os passos 1 e 3' -and $t6.nextStep -match 'Record -Kind close' -and $t6out.stdout -match '(?m)^## Registrar as decisões') "registro criado na revisão não muda a etapa: $($t6out.stdout)"
+  Assert-True ((Invoke-Pass $r6 'Record' @('-Kind', 'verdict-final')).json.expectedRecord.exists -eq $false) 'depois da confirmação, o registro criado pela revisão não vira registro anterior.'
+  Set-XpzPrePushSelfTestFile $r6 'a.sql' "select 2;`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'correção no meio')
+  $m6 = (Invoke-Pass $r6 'Status').json
+  Assert-True ($m6.version -eq 'codeChanged' -and $m6.nextStep -match 'Record -Kind close' -and $m6.nextStep -match 'ImportAuthorized' -and $m6.nextStep -match 'não reapresentar') "código mudado nas decisões deveria mostrar as duas saídas: $($m6.nextStep)"
+  $o6 = (Invoke-Pass $r6 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($o6 -match 'PARTE-R6' -and $o6 -match 'só para consulta' -and -not $o6.Contains($noRecordQuestion) -and -not $o6.Contains($question)) "o parecer antigo sai só para consulta, sem pergunta: $o6"
+  Assert-True ((Invoke-Pass $r6 'Next' @('-View', 'suspicions')).stdout -match 'DECISAO-1') 'as decisões gravadas deveriam continuar legíveis.'
+  Assert-Refused (Invoke-Pass $r6 'Next' @('-View', 'studies')) 'código mudou' 'estudos com código mudado'
+  Assert-Refused (Invoke-Pass $r6 'Record' $sus6) 'código mudou' 'decisão nova com código mudado'
+  $z6 = Invoke-Pass $r6 'Record' @('-Kind', 'close', '-Text', 'encerrada com limitação')
+  Assert-True ($z6.exit -eq 0 -and $z6.json.nextStep -match 'autorização para o commit' -and $z6.json.nextStep -match 'não declara a versão fechada') "o encerramento deveria mandar pedir o commit: $($z6.stdout)"
+  $e6 = (Invoke-Pass $r6 'Status').json
+  Assert-True (-not $e6.openPass -and $e6.nextStep -match 'não pede passada nova' -and $e6.nextStep -notmatch 'pergunta literal') "depois do encerramento, o Status não deveria puxar passada nova: $($e6.nextStep)"
 
   # ---------- Retomada de impossível e estudo compartilhado ----------
   $r4 = New-XpzPrePushSelfTestRepo -Slug 'closure4'; $repos.Add($r4)

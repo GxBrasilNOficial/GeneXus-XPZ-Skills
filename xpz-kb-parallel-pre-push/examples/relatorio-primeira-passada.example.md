@@ -78,6 +78,11 @@
 - Dúvidas não resolvidas dos estudos: `<lista ou nenhuma>`
 - Registros de fechamento no delta, só por nome (conteúdo reservado ao confronto; não torna a revisão parcial): `<lista ou nenhum>`
 - G4: `<warn reportado com evidência de origem desta sessão; aceite anterior será conferido no confronto>`
-- Suspeitas da primeira passada: `<lista ou nenhuma>`
+- Suspeitas da primeira passada: `<lista ou nenhuma>` (em código, com o caso real ou «caso real não confirmado»)
+- Registro da versão em revisão, só pelo nome: `<caminho; existe | não existe>`
+
+> A última linha é a pergunta que o caderno traz. Usar só uma: a primeira, com registro da versão em revisão; a segunda, sem ele.
 
 Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?
+
+Não há registro anterior desta versão. Posso seguir para as decisões desta primeira passada e, no fim, propor o texto do registro?
