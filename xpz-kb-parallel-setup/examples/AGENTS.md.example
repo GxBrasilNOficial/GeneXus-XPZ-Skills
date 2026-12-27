@@ -44,7 +44,10 @@ Regras de artefato desta pasta:
 
 - `scripts`: wrappers locais finos que delegam ao motor compartilhado.
 - `Temp`: temporarios e relatorios descartaveis.
-- `XpzExportadosPelaIDE`: entrada de `.xpz` exportados pela IDE GeneXus.
+- `XpzExportadosParaSincronizacao`: entrada de `.xpz` novos, exportados pela IDE
+  GeneXus ou publicados pelo export MSBuild depois de conferidos.
+- `XpzJaSincronizados`: arquivo dos `.xpz` ja consumidos; quem move e o wrapper
+  de sync. Nao mover nem editar a mao.
 - `ObjetosDaKbEmXml`: snapshot oficial materializado; somente leitura para
   agentes fora do fluxo oficial.
 - `KbIntelligence`: indice derivado regeneravel.

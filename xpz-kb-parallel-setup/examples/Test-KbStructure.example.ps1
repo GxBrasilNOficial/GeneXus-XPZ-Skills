@@ -56,7 +56,8 @@ function Test-Component {
 foreach ($folder in @(
     'scripts',
     'Temp',
-    'XpzExportadosPelaIDE',
+    'XpzExportadosParaSincronizacao',
+    'XpzJaSincronizados',
     'ObjetosDaKbEmXml',
     'KbIntelligence',
     'ObjetosGeradosParaImportacaoNaKbNoGenexus',

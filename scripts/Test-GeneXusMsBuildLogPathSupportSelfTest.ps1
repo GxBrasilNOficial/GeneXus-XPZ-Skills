@@ -97,6 +97,22 @@ try {
     Assert-Equal -Expected (Join-Path (Join-Path $repoRootFixture 'Temp') 'xpz-msbuild-build') -Actual $noParallel.baseDirectory -Message 'Sem ParallelKbRoot, a base deve ser o Temp do repositorio (build).'
     Assert-True -Condition (-not $noParallel.rejected) -Message 'Sem ParallelKbRoot nao deve bloquear.'
 
+    foreach ($family in @('build', 'import-export')) {
+        $withoutAreas = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $validParallel -RepositoryRoot $repoRootFixture -Family $family
+        Assert-Equal -Expected ($family -eq 'import-export') -Actual $withoutAreas.rejected -Message "Sem as areas de XPZ, so import-export deve bloquear ($family)."
+    }
+    New-Item -ItemType Directory -Path (Join-Path $validParallel 'XpzExportadosParaSincronizacao') -Force | Out-Null
+    $oneArea = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $validParallel -RepositoryRoot $repoRootFixture -Family 'import-export'
+    Assert-True -Condition ($oneArea.rejected -and $oneArea.reason -match '^AUDIT_REQUIRED: .*XpzJaSincronizados ausente') -Message "Faltando uma area, o motivo deve nomea-la: $($oneArea.reason)"
+    $auditBlock = New-GeneXusParallelKbRootBlockJson -WrapperName 'Teste.ps1' -ParallelKbRoot $validParallel -Reason $oneArea.reason | ConvertFrom-Json
+    Assert-Equal -Expected 'parallel-kb-setup-audit-required' -Actual $auditBlock.causeId -Message 'Setup pendente deve ter causeId proprio.'
+
+    # Omitir a raiz e passar so o indice convencional nao contorna a regra.
+    New-Item -ItemType Directory -Path (Join-Path $validParallel 'ObjetosDaKbEmXml') -Force | Out-Null
+    $indexOnly = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot '' -RepositoryRoot $repoRootFixture -Family 'import-export' -IndexPath (Join-Path $validParallel 'KbIntelligence\kb-intelligence.sqlite')
+    Assert-True -Condition $indexOnly.rejected -Message 'Indice de pasta paralela sem as areas deve bloquear.'
+    New-Item -ItemType Directory -Path (Join-Path $validParallel 'XpzJaSincronizados') -Force | Out-Null
+
     $importBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $validParallel -RepositoryRoot $repoRootFixture -Family 'import-export'
     Assert-Equal -Expected (Join-Path (Join-Path $validParallel 'Temp') 'xpz-msbuild-import-export') -Actual $importBase.baseDirectory -Message 'Com raiz valida, import-export deve ir para <raiz>\Temp\xpz-msbuild-import-export.'
     Assert-True -Condition (-not $importBase.rejected) -Message 'Raiz valida nao deve bloquear.'

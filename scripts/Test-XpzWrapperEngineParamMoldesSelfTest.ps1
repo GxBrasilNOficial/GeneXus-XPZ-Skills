@@ -38,7 +38,7 @@ if (-not (Test-Path -LiteralPath $examplesDir -PathType Container)) {
 # fixamos so as formas-prova e usamos um PISO derivado (soma destas) para anti-vacuidade,
 # tolerante a novos moldes (evita numero magico fragil).
 $ExpectedAuditedByMolde = [ordered]@{
-    'Update-KbFromXpz.example.ps1'  = 3  # Sync (splat) + reminder (-AsJson) + inventory (-FailOnUnknownTypes 2>&1)
+    'Update-KbFromXpz.example.ps1'  = 4  # Sync (splat) + reminder (-AsJson) + inventory (-FailOnUnknownTypes 2>&1) + consulta ao indice
     'Test-KbIndexGate.example.ps1'  = 1  # Join-Path aninhado + splat por indice condicional
     'Test-KbSetupAudit.example.ps1' = 1  # explicitos com continuacao + -AsJson:$AsJson
     'Test-KbSourceSanity.example.ps1' = 1  # & $enginePath -InputPath $file

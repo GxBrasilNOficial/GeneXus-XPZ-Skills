@@ -327,6 +327,16 @@
           "jsonHints": ["causeId", "stage", "blockingReasons", "resolvedPaths.ParallelKbRoot"]
         },
         {
+          "id": "parallel-kb-setup-audit-required",
+          "condition": "Pasta paralela sem XpzExportadosParaSincronizacao ou XpzJaSincronizados. Bloqueio antes do MSBuild; rodar a auditoria de xpz-kb-parallel-setup, sem criar a pasta por conta propria.",
+          "wrappers": [
+            "Invoke-GeneXusXpzExport.ps1",
+            "Invoke-GeneXusXpzImport.ps1",
+            "Test-GeneXusXpzImportPreview.ps1"
+          ],
+          "jsonHints": ["causeId", "stage", "blockingReasons", "resolvedPaths.ParallelKbRoot"]
+        },
+        {
           "id": "msbuild-concorrente-mesma-kb",
           "condition": "Preflight msBuildConcurrency confirmou MSBuild.exe em execucao para a mesma KB.",
           "wrappers": [

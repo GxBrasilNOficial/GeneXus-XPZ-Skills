@@ -87,6 +87,10 @@ de iniciar o MSBuild. Requer -MonitorLogPath.
 .PARAMETER ParallelKbRoot
 Raiz da pasta paralela da KB (onde existem ObjetosDaKbEmXml e KbIntelligence). Define a pasta da rodada: <ParallelKbRoot>\Temp\xpz-msbuild-import-export\. Inexistente, sob Program Files (x86) ou arquivo: exit 46, causeId parallel-kb-root-invalid.
 Obrigatório em export seletivo (-ObjectList sem ExportAll/full): resolve o SQLite do índice.
+Exige as duas áreas de XPZ (XpzExportadosParaSincronizacao e XpzJaSincronizados); sem elas, exit 46, causeId parallel-kb-setup-audit-required.
+
+.PARAMETER PublishForSync
+Depois do export, copia o XPZ para XpzExportadosParaSincronizacao, só com sucesso operacional, sinais lidos e inventário consolidado. Exige -ParallelKbRoot e -XpzPath fora das áreas de XPZ; não sobrescreve. Resultado em syncPublication; publicação recusada não muda o exit do export.
 
 .PARAMETER IndexPath
 Caminho explícito do kb-intelligence.sqlite; prevalece sobre a resolução via -ParallelKbRoot.
@@ -145,6 +149,8 @@ param(
     [switch]$StartWatcher,
 
     [string]$ParallelKbRoot,
+
+    [switch]$PublishForSync,
 
     [string]$IndexPath,
 
@@ -214,6 +220,12 @@ if (-not (Test-Path -LiteralPath $preflightSupportPath -PathType Leaf)) {
 }
 . $preflightSupportPath
 
+$transferAreaSupportPath = Join-Path (Split-Path -Parent $PSCommandPath) 'XpzProtectedAreaSupport.ps1'
+if (-not (Test-Path -LiteralPath $transferAreaSupportPath -PathType Leaf)) {
+    throw "XPZ transfer area support script not found: $transferAreaSupportPath"
+}
+. $transferAreaSupportPath
+
 if ($FullExport) {
     $ExportAll = 'true'
 }
@@ -229,16 +241,10 @@ if ($PSBoundParameters.ContainsKey('ExportKbInfo')) {
 $exportKbInfoEffective = $null
 
 # Normalizacao do contrato de selecao: -ObjectList (canonico, alias -ObjectNames)
-# aceita string única ou string[]. O corpo do script consome a forma string com
-# virgulas que a task Export espera; itens vazios são descartados. Sob StrictMode
-# não se pode reatribuir o próprio $ObjectList (a restrição [string[]] persiste),
-# por isso usa-se uma variável string dedicada.
-[string]$objectListSpec = ''
-if ($null -ne $ObjectList -and @($ObjectList).Count -gt 0) {
-    $objectListSpec = (@($ObjectList) |
-        ForEach-Object { [string]$_ } |
-        Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ','
-}
+# aceita string única ou string[]. O corpo do script, a pre-validacao e a task Export
+# recebem a mesma string, separada por ';'. Sob StrictMode não se pode reatribuir o
+# próprio $ObjectList (a restrição [string[]] persiste), por isso a variável dedicada.
+[string]$objectListSpec = ConvertTo-GeneXusExportObjectListSpec -ObjectList $ObjectList
 
 $ProgramFilesX86 = [System.IO.Path]::GetFullPath('C:\Program Files (x86)')
 
@@ -444,6 +450,43 @@ function Validate-XpzPath {
             Result = 'fail'
             Detail = 'XPZ de saída aponta para árvore estritamente somente leitura.'
             ExitCode = 33
+        }
+    }
+
+    $publishTarget = $null
+    if (-not [string]::IsNullOrWhiteSpace($ParallelKbRoot)) {
+        $transferAreas = Get-XpzTransferAreaState -ParallelKbRoot $ParallelKbRoot
+        foreach ($area in @($transferAreas.InboxPath, $transferAreas.ArchivePath)) {
+            if (Test-XpzPathEqualOrUnder -Candidate $resolved -Base $area) {
+                Add-BlockingReason -Reason ("XpzPath dentro de área de XPZ da pasta paralela: '{0}'. Exportar para Temp e publicar depois de validado (-PublishForSync)." -f $resolved)
+                return [ordered]@{
+                    Path = $resolved
+                    Result = 'fail'
+                    Detail = 'A exportação não grava direto na entrada nem no arquivo de XPZ.'
+                    ExitCode = 33
+                }
+            }
+        }
+        $publishTarget = Join-Path $transferAreas.InboxPath ([System.IO.Path]::GetFileName($resolved))
+    }
+
+    if ($PublishForSync.IsPresent) {
+        $publishProblem = $null
+        if ($null -eq $publishTarget) {
+            $publishProblem = '-PublishForSync exige -ParallelKbRoot.'
+        } elseif ([System.IO.Path]::GetExtension($resolved) -ne '.xpz') {
+            $publishProblem = '-PublishForSync exige XpzPath com extensão .xpz.'
+        } elseif (Test-Path -LiteralPath $publishTarget) {
+            $publishProblem = "-PublishForSync: já existe na entrada e não será sobrescrito: '$publishTarget'. Usar outro nome em -XpzPath."
+        }
+        if ($null -ne $publishProblem) {
+            Add-BlockingReason -Reason $publishProblem
+            return [ordered]@{
+                Path = $resolved
+                Result = 'fail'
+                Detail = $publishProblem
+                ExitCode = 33
+            }
         }
     }
 
@@ -788,7 +831,7 @@ try {
         Add-StrategyTrace -Message 'VerboseLog habilitado para detalhamento adicional da exportação headless.'
     }
 
-    $artifactBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) -Family 'import-export'
+    $artifactBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) -Family 'import-export' -IndexPath $IndexPath
     if ($artifactBase.rejected) {
         Write-Output (New-GeneXusParallelKbRootBlockJson -WrapperName 'Invoke-GeneXusXpzExport.ps1' -ParallelKbRoot $ParallelKbRoot -Reason $artifactBase.reason)
         exit 46
@@ -1381,10 +1424,37 @@ try {
 
     $operationalSubState = Resolve-ExportOperationalSubState -InventoryBlock $inventoryBlock -ExportErrors $exportErrors
 
+    # Publicação só com evidência completa; qualquer dúvida deixa o XPZ onde foi gerado.
+    $syncPublication = [ordered]@{ requested = $PublishForSync.IsPresent; published = $false; path = $null; sha256 = $null; reason = $null }
+    if ($PublishForSync.IsPresent) {
+        if ($exportExitCode -ne 0) {
+            $syncPublication.reason = 'exportação sem sucesso operacional'
+        } elseif ($postProcessingFailed) {
+            $syncPublication.reason = 'pós-processamento local falhou'
+        } elseif ($exportSignalsDegraded) {
+            $syncPublication.reason = 'sinais de erro não lidos; conferir o log bruto'
+        } elseif ($operationalSubState -ne 'exportação concluída e inventário consolidado') {
+            $syncPublication.reason = "inventário a conciliar: $operationalSubState"
+        } else {
+            try {
+                $published = Publish-XpzForSync -ParallelKbRoot $ParallelKbRoot -XpzPath $resolvedXpzPath
+                $syncPublication.published = $true
+                $syncPublication.path = $published.Path
+                $syncPublication.sha256 = $published.Sha256
+            } catch {
+                $syncPublication.reason = $_.Exception.Message
+            }
+        }
+        if (-not $syncPublication.published) {
+            Add-WarningMessage -Message ('XPZ não publicado para sync: {0}. O arquivo permanece em {1}.' -f $syncPublication.reason, $resolvedXpzPath)
+        }
+    }
+
     $diagnostic = [ordered]@{
         status = $status
         summary = $summary
         exitCode = $exportExitCode
+        syncPublication = $syncPublication
         msBuildExitCode      = $msBuildExitCode
         executionEvidence = [ordered]@{
             msBuildExitCode = $msBuildExitCode

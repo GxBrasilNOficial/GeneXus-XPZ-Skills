@@ -744,7 +744,7 @@ try {
         Add-StrategyTrace -Message 'VerboseLog habilitado para detalhamento adicional do preview de importação.'
     }
 
-    $artifactBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) -Family 'import-export'
+    $artifactBase = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $ParallelKbRoot -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) -Family 'import-export' -IndexPath $IndexPath
     if ($artifactBase.rejected) {
         Write-Output (New-GeneXusParallelKbRootBlockJson -WrapperName 'Test-GeneXusXpzImportPreview.ps1' -ParallelKbRoot $ParallelKbRoot -Reason $artifactBase.reason)
         exit 46

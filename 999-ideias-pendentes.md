@@ -2162,9 +2162,10 @@ Cada item deve devolver, quando disponível: nome, tipo, módulo, GUID e `lastUp
 
 ### Alternativas a estudar
 
-1. **Plugin GeneXus/MCP somente leitura, via SDK Artech** — enumerar `model.Objects.GetAll()` e ler `LastUpdate`. É a rota preferencial se a semântica e a disponibilidade na versão-alvo forem confirmadas.
-2. **Script PowerShell ou Python com consultas SQL somente leitura ao banco `GX_KB_*`** — alternativa sem plugin/IDE ativa, condicionada a identificar e validar o esquema interno por versão. Nunca escrever no banco fonte da KB.
-3. **Seleção manual na IDE** — referência comportamental e fallback operacional.
+1. **DLL dedicada com task MSBuild somente leitura, via SDK Artech** — primeira rota a avaliar, conforme o plano da frente: recebe um corte explícito e lista os objetos salvos com `LastUpdate`, sem depender da IDE aberta. Host e disponibilidade na versão-alvo ainda por confirmar.
+2. **Plugin GeneXus/MCP somente leitura, via SDK Artech** — enumerar `model.Objects.GetAll()` e ler `LastUpdate`, se a semântica e a disponibilidade na versão-alvo forem confirmadas.
+3. **Script PowerShell ou Python com consultas SQL somente leitura ao banco `GX_KB_*`** — alternativa sem plugin/IDE ativa, condicionada a identificar e validar o esquema interno por versão. Nunca escrever no banco fonte da KB.
+4. **Seleção manual na IDE** — referência comportamental e fallback operacional.
 
 As rotas automatizadas devem devolver o mesmo contrato de saída; a escolha não pode ficar implícita no agente.
 

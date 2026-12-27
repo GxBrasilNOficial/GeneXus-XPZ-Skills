@@ -587,6 +587,22 @@ $raw
 
     Assert-NotContains -Text $output -Pattern 'Update-DemoKbFromXpz\.ps1\(reason=consumes_legacy_text_stdout\)' -Message 'wrapper Update-*KbFromXpz migrado para JSON v1 nao pode ser sinalizado por esse motivo'
 
+    # Molde com sessao de sync: copia local anterior a ela e copia antiga da estrutura sao drift.
+    $updateMoldPath = Join-Path $examplesPath 'Update-KbFromXpz.example.ps1'
+    $structureMoldPath = Join-Path $examplesPath 'Test-KbStructure.example.ps1'
+    $structureLocalPath = Join-Path $scriptsPath 'Test-DemoKbStructure.ps1'
+    $updateMoldBefore = [System.IO.File]::ReadAllText($updateMoldPath)
+    Assert-NotContains -Text $output -Pattern 'managed_sync_contract_missing' -Message 'molde sem sessao de sync nao pode exigi-la'
+    Set-Content -LiteralPath $updateMoldPath -Value ($updateMoldBefore + "`n`$s = Open-XpzSyncSession`n") -Encoding utf8NoBOM
+    Set-Content -LiteralPath $structureMoldPath -Value "'XpzExportadosParaSincronizacao', 'XpzJaSincronizados'" -Encoding utf8NoBOM
+    Set-Content -LiteralPath $structureLocalPath -Value "'XpzExportadosPelaIDE'" -Encoding utf8NoBOM
+    $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
+        ForEach-Object { $_.ToString() }) -join ' '
+    Assert-Contains -Text $output -Pattern 'Update-DemoKbFromXpz\.ps1\(reason=managed_sync_contract_missing\)' -Message 'wrapper de sync sem a sessao deve ser sinalizado'
+    Assert-Contains -Text $output -Pattern 'Test-DemoKbStructure\.ps1\(reason=legacy_xpz_transfer_areas\)' -Message 'teste de estrutura antigo deve ser sinalizado'
+    Set-Content -LiteralPath $updateMoldPath -Value $updateMoldBefore -Encoding utf8NoBOM
+    Remove-Item -LiteralPath $structureMoldPath, $structureLocalPath -Force
+
     # Motor compartilhado .ps1 bem-sucedido nao define necessariamente $LASTEXITCODE.
     # O padrao legado `exit $LASTEXITCODE` quebra sob StrictMode ou reaproveita valor
     # antigo. A regra e generica para wrappers que chamam motores PowerShell.

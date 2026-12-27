@@ -414,6 +414,21 @@ foreach ($exampleFile in Get-ChildItem -LiteralPath $SkillsExamplesPath -Filter 
             if ($exampleText -match 'ConvertFrom-Json' -and $localText -notmatch 'ConvertFrom-Json') {
                 $customized.Add(('{0}(reason=consumes_legacy_text_stdout)' -f $standardLocalName))
             }
+            # Sem a sessao de sync, o wrapper local nao exige as areas de XPZ, nao serializa e
+            # nao arquiva o consumido.
+            if ($exampleText -match 'Open-XpzSyncSession' -and $localText -notmatch 'Open-XpzSyncSession') {
+                $customized.Add(('{0}(reason=managed_sync_contract_missing)' -f $standardLocalName))
+            }
+        }
+
+        if ($baseName -ieq 'Test-KbStructure') {
+            # Copia antiga exige a pasta renomeada na migracao e nao exige as duas atuais.
+            $exampleText = [System.IO.File]::ReadAllText($examplePath)
+            $localText = [System.IO.File]::ReadAllText($standardPath)
+            if ($exampleText -match 'XpzJaSincronizados' -and
+                ($localText -notmatch 'XpzJaSincronizados' -or $localText -notmatch 'XpzExportadosParaSincronizacao')) {
+                $customized.Add(('{0}(reason=legacy_xpz_transfer_areas)' -f $standardLocalName))
+            }
         }
 
         $localTextForEngineExit = [System.IO.File]::ReadAllText($standardPath)

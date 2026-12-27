@@ -2,7 +2,7 @@
 
 > **Natureza:** plano inicial de trabalho, não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** registro inicial para uma sessão dedicada. Última revisão em 2026-12-27. O usuário pediu reunir aqui as rodadas 2 e 3 discutidas. As escolhas de implementação, ensaio e organização das pastas continuam abertas.
+**Estado:** registro inicial para uma sessão dedicada. Última revisão em 2026-12-27. O usuário pediu reunir aqui as rodadas 2 e 3 discutidas. As escolhas de implementação e ensaio continuam abertas; a organização das pastas foi decidida e implementada.
 
 **Objetivo:** permitir que o agente sincronize as alterações salvas na KB desde a última sincronização confirmada. A etapa intermediária é uma exportação incremental com data e hora informadas pelo usuário.
 
@@ -12,8 +12,8 @@
 
 - A [base operacional MSBuild](../10-base-operacional-msbuild-headless.md) registra que a IDE tem seleção de objetos modificados após data e hora. Na instalação ensaiada, a propriedade `ExportAtTimestamp` existia na task `Export`, mas a chamada falhou mesmo com uma data aceita pelo MSBuild. A exportação por lista nominal produziu o recorte esperado no ensaio.
 - A entrada [Seleção temporal de objetos salvos para exportação incremental](../999-ideias-pendentes.md#seleção-temporal-de-objetos-salvos-para-exportação-incremental) registra a observação de `LastUpdate` no plugin FBGxBrain via SDK Artech. Isso sustenta investigar a API. Ainda faltam a confirmação do host, da semântica do carimbo e da equivalência com a seleção da IDE no GeneXus alvo.
-- Em uma exportação real no GeneXus 18, a lista de três pares `Tipo:Nome` separada por vírgula produziu um XPZ com apenas um objeto e retorno zero. A pré-validação consultou um nome concatenado. Com os pares separados por `;`, a pré-validação examinou os três e o inventário confirmou todos no XPZ. Revalidar se a correção da rodada 1 já entrou. A lista selecionada precisa chegar inteira à task e ser comprovada pelo inventário antes da sincronização.
-- A [xpz-sync](../xpz-sync/SKILL.md) documenta a entrada de XPZ e a marcação `processado_` após sucesso. O sync oficial inclui a atualização do acervo e do índice KbIntelligence. Falha no índice pode ocorrer depois da materialização dos XMLs e deixa o fluxo incompleto.
+- Em uma exportação real no GeneXus 18, a lista de três pares `Tipo:Nome` separada por vírgula produziu um XPZ com apenas um objeto e retorno zero. A pré-validação consultou um nome concatenado. Com os pares separados por `;`, a pré-validação examinou os três e o inventário confirmou todos no XPZ. O exportador agora converte array e lista por vírgula para `;` antes da pré-validação, da task e do inventário; há self-tests, mas falta repetir a prova com a task `Export` real. A lista selecionada precisa chegar inteira à task e ser comprovada pelo inventário antes da sincronização.
+- A [xpz-sync](../xpz-sync/SKILL.md) documenta a entrada de XPZ e o arquivamento após sucesso. O sync oficial inclui a atualização do acervo e do índice KbIntelligence. Falha no índice pode ocorrer depois da materialização dos XMLs e deixa o fluxo incompleto.
 
 ## Rodada 2 — Selecionar e exportar com corte informado
 
@@ -21,7 +21,7 @@ A proposta do usuário é uma DLL dedicada a listar objetos, com uma tarefa MSBu
 
 Primeiro, comparar a seleção do protótipo com a seleção da IDE para a mesma janela em uma KB de ensaio autorizada. Medir o que ocorre no primeiro salvamento, após edição e renomeação, em uma alteração ainda em aberto na IDE e nas bordas da janela. Confirmar fuso, precisão e `DateTime.Kind` antes de assumir UTC ou uma regra para empates no corte. A enumeração de objetos existentes deixa de fora os removidos. Se exclusões fizerem parte do objetivo, discutir com o usuário como identificá-las.
 
-A prova desta rodada é uma lista temporal verificável que produz um XPZ real com os itens esperados. Consultas SQL diretas a `GX_KB_*` têm autorização própria, conforme o [AGENTS.md da raiz](../AGENTS.md). Nenhuma DLL foi criada e nenhum ensaio da seleção temporal foi executado nesta sessão.
+A prova desta rodada é uma lista temporal verificável que produz um XPZ real com os itens esperados. Consulta SQL direta a banco `GX_KB_*` exige pedido ou aprovação explícita do usuário na conversa, com banco, finalidade e escopo informados antes, e é somente de leitura; alterar esses bancos por SQL é proibido. Nenhuma DLL foi criada e nenhum ensaio da seleção temporal foi executado nesta sessão.
 
 ## Rodada 3 — Retomar do último corte confirmado
 
@@ -31,6 +31,6 @@ Ainda estão em aberto o local e a chave do registro por KB e versão, o tratame
 
 ## Pastas de entrada e destino de XPZ consumidos
 
-O usuário informou que gera pela IDE quase todos os XPZ de sincronização. `XpzExportadosPelaIDE` já faz parte da estrutura local. Foram discutidas uma entrada comum chamada `XpzExportadosParaSincronizacao` e a manutenção de entradas separadas, `XpzExportadosPelaIDE` e `XpzExportadosViaMsbuild`, com eventual movimentação após o consumo. Nenhuma dessas opções foi decidida. Se houver uma pasta de arquivo, explicitar no nome que os XPZ já foram sincronizados.
+Decidido e implementado em 2026-12-27: `XpzExportadosParaSincronizacao` é a entrada única, para IDE e MSBuild, e `XpzJaSincronizados` guarda os XPZ já consumidos. O sync arquiva o pacote depois da materialização e do índice. O contrato está na [xpz-sync](../xpz-sync/SKILL.md) (Ciclo do XPZ), a migração na [xpz-kb-parallel-setup](../xpz-kb-parallel-setup/SKILL.md) e a publicação do MSBuild na [xpz-msbuild-import-export](../xpz-msbuild-import-export/SKILL.md).
 
-Há uma divergência a conferir. A [xpz-sync](../xpz-sync/SKILL.md) reserva a pasta da IDE ao usuário, enquanto a [xpz-kb-parallel-setup](../xpz-kb-parallel-setup/SKILL.md) documentava o uso dela também para a carga inicial via MSBuild. Qualquer mudança deve conferir o setup, a descoberta de entradas, o `.gitignore` e a configuração do [monitor de XPZ](../xpz-daemon/SKILL.md), onde ele estiver em uso. A convenção das pastas pode ser decidida e aplicada independentemente do seletor temporal.
+Falta provar em KB real: a migração de uma pasta existente, um export da IDE e um do MSBuild seguidos de sync, e o [monitor de XPZ](../xpz-daemon/SKILL.md). A rodada 3 pode usar o registro do sync como evidência do pacote consumido, mas ele não guarda a janela temporal.

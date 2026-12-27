@@ -109,6 +109,7 @@ try {
 
     Copy-SelfTestScript -Name 'Get-XpzSetupContractSignature.ps1' -DestinationScriptsDir $tempScriptsDir
     Copy-SelfTestScript -Name 'Test-XpzSetupFreshness.ps1' -DestinationScriptsDir $tempScriptsDir
+    Copy-SelfTestScript -Name 'XpzProtectedAreaSupport.ps1' -DestinationScriptsDir $tempScriptsDir
     Copy-SelfTestScript -Name 'Set-XpzSetupAuditTimestamp.ps1' -DestinationScriptsDir $tempScriptsDir
     Copy-SelfTestScript -Name 'XpzTextFileEolSupport.ps1' -DestinationScriptsDir $tempScriptsDir
     Copy-SelfTestScript -Name 'Utf8NoBomEncodingSupport.ps1' -DestinationScriptsDir $tempScriptsDir
@@ -170,6 +171,12 @@ last_setup_audit_run_at: $auditTimestamp
     Assert-Contains -Text $uppercase.output -Pattern 'SETUP_AUDIT_TIMESTAMP_OK' -Message 'gravacao de timestamp deve passar'
     $metadataAfter = [System.IO.File]::ReadAllText($metadataPath)
     Assert-True ($metadataAfter -match ('(?m)^setup_contract_signature_hash:\s*{0}\s*$' -f [regex]::Escape($currentHash))) 'o hash gravado deve ser o calculado, em minusculas'
+
+    foreach ($area in @('XpzExportadosParaSincronizacao', 'XpzJaSincronizados')) {
+        $withoutArea = Invoke-Freshness -KbRoot $kbRoot -SkillsRoot $skillsRoot
+        Assert-Contains -Text $withoutArea -Pattern "^AUDIT_REQUIRED: .*$area ausente" -Message "assinatura em dia nao dispensa a pasta $area"
+        [void](New-Item -ItemType Directory -Path (Join-Path $kbRoot $area) -Force)
+    }
 
     $gateOnlyOutput = Invoke-Freshness -KbRoot $kbRoot -SkillsRoot $skillsRoot
     Assert-Contains -Text $gateOnlyOutput -Pattern '^GATE_ONLY$' -Message 'assinatura gravada deve liberar caminho leve'

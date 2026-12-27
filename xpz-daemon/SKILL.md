@@ -10,7 +10,7 @@ para arquivos `.xpz` novos e dispara sincronização automaticamente. O monitor 
 após reboots e continua rodando enquanto o sistema estiver ligado. Cada KB pode ter 
 seu próprio daemon independente.
 
-> **Resumo rápido (invariantes e mapa):** requer permissões de administrador (Task Scheduler); validar existência da pasta antes de instalar; esperar alguns segundos após criação de `.xpz`; nunca corromper/perder logs; nome único `XpzDaemon_<NomeDaKB>`. Seções principais: `## WORKFLOW - INSTALAR`, `## WORKFLOW - PARAR`, `## WORKFLOW - REMOVER`, `## CONSTRAINTS`, `## LIMITES`.
+> **Resumo rápido (invariantes e mapa):** requer permissões de administrador (Task Scheduler); validar existência da pasta antes de instalar; chamar só o wrapper oficial de sync, com `-Automatic`; nunca corromper/perder logs; nome único `XpzDaemon_<NomeDaKB>`. Seções principais: `## WORKFLOW - INSTALAR`, `## WORKFLOW - PARAR`, `## WORKFLOW - REMOVER`, `## CONSTRAINTS`, `## LIMITES`.
 
 ---
 
@@ -62,7 +62,7 @@ Do NOT use this skill para:
 
 ## WORKFLOW - INSTALAR
 
-1. Resolver a pasta a monitorar pelo contexto (ou perguntar ao usuário)
+1. Monitorar `XpzExportadosParaSincronizacao` da pasta paralela; sem as duas áreas de XPZ, parar e pedir a auditoria de `xpz-kb-parallel-setup`
 2. Identificar o nome da KB (pelo nome da pasta-pai ou perguntar ao usuário)
 3. Montar o nome único da tarefa: `XpzDaemon_<NomeDaKB>`
 4. Validar que não existe tarefa com esse nome já instalado
@@ -108,7 +108,12 @@ Do NOT use this skill para:
 
 - Requer permissões de administrador (Task Scheduler)
 - NUNCA corromper ou perder logs de sincronização
-- Esperar alguns segundos após criação de `.xpz` antes de processar (IDE ainda escrevendo)
+- Disparar somente o wrapper local `Update-*KbFromXpz.ps1` com `-Automatic`, para `.xpz` da entrada, um por vez; o wrapper é dono de trava, identidade, arquivamento e retomada (ver `xpz-sync/SKILL.md`, **Ciclo do XPZ**)
+- O término da escrita é confirmado pelo wrapper, não por espera fixa: exit `14` (`INPUT_IN_USE`) e exit `12` (`SYNC_BUSY`) permitem nova tentativa com intervalo
+- Exit `10` (`AUDIT_REQUIRED`): registrar o motivo e suspender os disparos até a auditoria do setup
+- Exit `13` ou `ARCHIVE_STATUS` diferente de `archived`: registrar e não repetir o mesmo conteúdo, nem após reinício; a decisão é do usuário
+- Parar o monitor antes de auditar ou migrar as áreas de XPZ e religá-lo depois
+- Monitor instalado para a antiga `XpzExportadosPelaIDE` precisa ser reconfigurado na migração
 - Validar que a pasta existe antes de instalar
 - Permitir múltiplos daemons para diferentes KBs (nomes de tarefa únicos por KB)
 - Se daemon travar, Task Scheduler reinicia automaticamente
@@ -122,4 +127,4 @@ Do NOT use this skill para:
 - Requer permissões de admin para instalar/remover
 - Logs de sincronização devem ser acessíveis para monitoramento
 - Máximo recomendado: 5-10 daemons simultâneos (limite prático do sistema)
-- Concorrência com a auditoria de setup: a `xpz-kb-parallel-setup` aceita, sem trava, o risco de a auditoria regravar `kb-source-metadata.md` por cima de um sync concorrente (regressão de `last_xpz_materialization_run_at`, com possível `GATE_OK` falso no gate de índice), porque sem daemon ativo o cenário exige duas sessões na mesma pasta. Antes de pôr o daemon em uso efetivo, reabrir essa decisão.
+- Concorrência com a auditoria de setup: a `xpz-kb-parallel-setup` aceita, sem trava, o risco de a auditoria regravar `kb-source-metadata.md` por cima de um sync concorrente (regressão de `last_xpz_materialization_run_at`, com possível `GATE_OK` falso no gate de índice), porque sem daemon ativo o cenário exige duas sessões na mesma pasta. A trava do sync cobre sync contra sync e sync contra migração das áreas de XPZ, mas não a gravação do carimbo da auditoria; por isso o monitor fica parado durante a auditoria. Antes de pôr o daemon em uso efetivo, reabrir essa decisão.

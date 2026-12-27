@@ -411,6 +411,41 @@ try {
     # Raiz valida: a pasta da rodada de import/preview/export fica em <raiz>\Temp\xpz-msbuild-import-export.
     $validRootE2E = Join-Path $testRoot 'raiz-paralela-valida'
     New-Item -ItemType Directory -Path $validRootE2E -Force | Out-Null
+    foreach ($wrapper in @('Export', 'Import', 'Preview')) {
+        $noAreas = Invoke-WrapperScenario -Wrapper $wrapper -ScenarioRoot (Join-Path $testRoot ("root-no-areas-" + $wrapper.ToLower())) -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E }
+        Assert-True -Condition ($noAreas.ExitCode -eq 46 -and $noAreas.Diagnostic.causeId -eq 'parallel-kb-setup-audit-required') -Message ("[$wrapper] pasta paralela sem as areas de XPZ deveria exigir auditoria; recebeu {0}/{1}." -f $noAreas.ExitCode, $noAreas.Diagnostic.causeId)
+    }
+    $inboxE2E = Join-Path $validRootE2E 'XpzExportadosParaSincronizacao'
+    foreach ($area in @($inboxE2E, (Join-Path $validRootE2E 'XpzJaSincronizados'))) {
+        New-Item -ItemType Directory -Path $area -Force | Out-Null
+    }
+
+    # Publicacao do export: pacote valido vai para a entrada; ilegivel, com sinal de erro ou
+    # nome ocupado fica fora dela; destino direto na entrada e recusado.
+    $goodXpz = Join-Path $testRoot 'publicavel.xpz'
+    $goodXmlDir = Join-Path $testRoot 'publicavel'
+    [void][IO.Directory]::CreateDirectory($goodXmlDir)
+    [IO.File]::WriteAllText((Join-Path $goodXmlDir 'pkg.xml'), '<?xml version="1.0" encoding="utf-8"?><ExportFile><Source /><Objects /></ExportFile>', [Text.UTF8Encoding]::new($false))
+    [IO.Compression.ZipFile]::CreateFromDirectory($goodXmlDir, $goodXpz)
+    $copyGood = 'copy /y "{0}" "{1}" >nul'
+    $publishRoot = Join-Path $testRoot 'publish-ok'
+    $publishLines = $decisiveLines + ($copyGood -f $goodXpz, (Join-Path $publishRoot 'work\pkg.xpz'))
+    $publishOk = Invoke-WrapperScenario -Wrapper 'Export' -ScenarioRoot $publishRoot -StdOutCmdLines $publishLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E; PublishForSync = $true }
+    $publishedPath = Join-Path $inboxE2E 'pkg.xpz'
+    Assert-True -Condition ($publishOk.ExitCode -eq 0 -and $publishOk.Diagnostic.syncPublication.published -and (Test-Path -LiteralPath $publishedPath)) -Message ("[Export] pacote valido deveria ser publicado: {0}" -f ($publishOk.Diagnostic.syncPublication | ConvertTo-Json -Compress))
+    Assert-True -Condition ((Get-FileHash -LiteralPath $publishedPath).Hash -eq (Get-FileHash -LiteralPath $goodXpz).Hash) -Message '[Export] publicado deve ser identico ao gerado.'
+
+    $publishTaken = Invoke-WrapperScenario -Wrapper 'Export' -ScenarioRoot (Join-Path $testRoot 'publish-taken') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E; PublishForSync = $true }
+    Assert-True -Condition ($publishTaken.ExitCode -eq 33 -and $publishTaken.Diagnostic.stage -eq 'pre-validate') -Message '[Export] nome ocupado na entrada deve bloquear antes do MSBuild.'
+    [IO.File]::Delete($publishedPath)
+
+    $publishBad = Invoke-WrapperScenario -Wrapper 'Export' -ScenarioRoot (Join-Path $testRoot 'publish-bad') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E; PublishForSync = $true }
+    Assert-True -Condition (-not $publishBad.Diagnostic.syncPublication.published -and -not [string]::IsNullOrWhiteSpace($publishBad.Diagnostic.syncPublication.reason)) -Message '[Export] XPZ ilegivel nao pode ser publicado.'
+    Assert-True -Condition (@(Get-ChildItem -LiteralPath $inboxE2E -Force).Count -eq 0) -Message '[Export] publicacao recusada nao pode deixar residuo na entrada.'
+
+    $direct = Invoke-WrapperScenario -Wrapper 'Export' -ScenarioRoot (Join-Path $testRoot 'publish-direct') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E; XpzPath = (Join-Path $inboxE2E 'direto.xpz') }
+    Assert-True -Condition ($direct.ExitCode -eq 33) -Message ("[Export] gravar direto na entrada deveria dar exit 33; recebeu {0}." -f $direct.ExitCode)
+
     $validPreview = Invoke-WrapperScenario -Wrapper 'Preview' -ScenarioRoot (Join-Path $testRoot 'root-valid-preview') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E }
     $expectedFamilyRoot = Join-Path (Join-Path $validRootE2E 'Temp') 'xpz-msbuild-import-export'
     Assert-True -Condition ([string]$validPreview.Diagnostic.artifacts.MsBuildFilePath -like ($expectedFamilyRoot + '\gx-import-preview-*')) -Message ("[Preview] com raiz valida, o .msbuild deve ficar em {0}; recebeu '{1}'." -f $expectedFamilyRoot, $validPreview.Diagnostic.artifacts.MsBuildFilePath)

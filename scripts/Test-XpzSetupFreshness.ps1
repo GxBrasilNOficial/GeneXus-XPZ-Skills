@@ -116,5 +116,13 @@ if ($storedSignatureHash -ne $currentSignature.signatureHash) {
     exit 0
 }
 
+# Contrato em dia nao basta: sem as duas areas de XPZ, sync, export e import param.
+. (Join-Path $PSScriptRoot 'XpzProtectedAreaSupport.ps1')
+$transferAreas = Get-XpzTransferAreaState -ParallelKbRoot $KbParallelRoot
+if (-not $transferAreas.Ready) {
+    Write-Output "AUDIT_REQUIRED: $($transferAreas.Reason)"
+    exit 0
+}
+
 Write-Output 'GATE_ONLY'
 exit 0

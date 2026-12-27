@@ -51,6 +51,10 @@ function New-SetupAuditFixture {
   [void](New-Item -ItemType Directory -Path $root -Force)
   $roots.Add($root)
 
+  foreach ($area in @('XpzExportadosParaSincronizacao', 'XpzJaSincronizados')) {
+    [void](New-Item -ItemType Directory -Path (Join-Path $root $area) -Force)
+  }
+
   $runtime = Join-Path $root 'runtime-ok.ps1'
   [System.IO.File]::WriteAllText($runtime, "'POWERSHELL_RUNTIME_OK'`n", $utf8NoBom)
   $metadata = Join-Path $root 'metadata-ok.ps1'
@@ -831,7 +835,8 @@ Write-Output 'DEPLOYMENT_METADATA_PLAUSIBILITY_OK'
 exit 0
 '@, $utf8NoBom)
   foreach ($nmSupport in @('GeneXusMsBuildPostBuildEventsSupport.ps1', 'GeneXusKbDeploymentEnvironmentSupport.ps1',
-                           'GeneXusKbHostingKindSupport.ps1', 'GeneXusMsBuildActiveContextSupport.ps1')) {
+                           'GeneXusKbHostingKindSupport.ps1', 'GeneXusMsBuildActiveContextSupport.ps1',
+                           'XpzProtectedAreaSupport.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $nmSupport) -Destination (Join-Path $nmScripts $nmSupport) -Force
   }
   [System.IO.File]::WriteAllText((Join-Path $nmScripts 'Test-XpzWrapperInventory.ps1'), @'
@@ -849,6 +854,30 @@ exit 0
     '-PowerShellRuntimeTestPath', $nm.Runtime, '-NamingWrapperPath', $nm.Naming, '-AsJson')
   Assert-True ($null -ne $rnm.json) "NM: stdout deveria ser JSON parseavel"
   Assert-True ($rnm.json.estado_operacional_sugerido -eq 'estado_nao_modelado') "NM: estado_nao_modelado esperado; obtido $($rnm.json.estado_operacional_sugerido); stdout=$($rnm.stdout)"
+
+  # AX: areas de XPZ. Mesma fixture do NM: legado sem migracao, colisao e aviso apos adocao.
+  $axArgs = @(
+    '-KbRoot', $nm.Root, '-GateWrapperPath', $nm.Gate, '-MetadataWrapperTestPath', $nm.Metadata,
+    '-PowerShellRuntimeTestPath', $nm.Runtime, '-NamingWrapperPath', $nm.Naming, '-AsJson')
+  $inbox = Join-Path $nm.Root 'XpzExportadosParaSincronizacao'
+  $archive = Join-Path $nm.Root 'XpzJaSincronizados'
+  $legacy = Join-Path $nm.Root 'XpzExportadosPelaIDE'
+  Assert-True ($rnm.json.'areas-xpz/estrutura' -eq 'OK') "AX: areas presentes deveriam dar OK"
+
+  [System.IO.Directory]::Move($archive, $legacy)
+  [System.IO.File]::WriteAllText((Join-Path $legacy 'antigo.xpz'), 'x', $utf8NoBom)
+  $ax1 = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs $axArgs
+  Assert-True ($ax1.json.'areas-xpz/estrutura' -eq 'PENDENTE' -and $ax1.json.'areas-xpz/estrutura.evidencia' -match 'nao foi migrada') "AX: legado sem migracao deveria dar PENDENTE; obtido $($ax1.stdout)"
+  Assert-True ($ax1.json.estado_operacional_sugerido -eq 'atualizacao_metodologica_pendente') "AX: estado pendente esperado"
+
+  [void](New-Item -ItemType Directory -Path $archive)
+  [System.IO.Directory]::Delete($inbox)
+  $ax2 = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs $axArgs
+  Assert-True ($ax2.json.'areas-xpz/estrutura' -eq 'COLISAO') "AX: legado e arquivo juntos sem a entrada deveriam dar COLISAO; obtido $($ax2.stdout)"
+
+  [void](New-Item -ItemType Directory -Path $inbox)
+  $ax3 = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs $axArgs
+  Assert-True ($ax3.json.'areas-xpz/estrutura' -eq 'OK' -and $ax3.json.'areas-xpz/aviso' -match '1 arquivo') "AX: legado recriado deveria so avisar; obtido $($ax3.stdout)"
 
   'XPZ_SETUP_AUDIT_CONTRACT_SELFTEST_OK'
 }

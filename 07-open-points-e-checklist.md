@@ -227,7 +227,7 @@ Orientar futuras coletas de templates comparáveis.
 ## Pendência de refatoração
 
 - `Inferência forte`: os arquivos `.md` desta base repetem informações em diferentes pontos:
-  - definições de pastas operacionais (ObjetosDaKbEmXml, XpzExportadosPelaIDE, etc.) aparecem em quase todas as skills
+  - definições de pastas operacionais (ObjetosDaKbEmXml, XpzExportadosParaSincronizacao, etc.) aparecem em quase todas as skills
   - regras de envelope XPZ repetem-se em xpz-builder, xpz-sync e xpz-doc-builder
   - validações de Transaction ↔ Attributes duplicam-se em xpz-builder e xpz-reader
 - `Hipótese`: essa repetição causa dificuldade de manutenção, risco de inconsistência e documentos muito longos

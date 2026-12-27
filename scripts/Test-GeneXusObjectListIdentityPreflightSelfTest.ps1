@@ -88,6 +88,23 @@ if ($items.Count -ne 2) {
     throw "Esperava 2 itens parseados; obtido: $($items.Count)"
 }
 
+foreach ($case in @(
+        @{ In = @('Procedure:A', ' WebPanel:B ', '', 'Transaction:C'); Out = 'Procedure:A;WebPanel:B;Transaction:C' },
+        @{ In = @('Procedure:A,WebPanel:B,Transaction:C'); Out = 'Procedure:A;WebPanel:B;Transaction:C' },
+        @{ In = @('Procedure:A;WebPanel:B'); Out = 'Procedure:A;WebPanel:B' },
+        @{ In = @('Domain:A,B,C;Procedure:D'); Out = 'Domain:A;Domain:B;Domain:C;Procedure:D' },
+        @{ In = @('Procedure:A;SemTipo'); Out = 'Procedure:A;SemTipo' },
+        @{ In = @(); Out = '' },
+        @{ In = $null; Out = '' }
+    )) {
+    $spec = ConvertTo-GeneXusExportObjectListSpec -ObjectList $case.In
+    if ($spec -cne $case.Out) { throw "Normalizacao de -ObjectList: esperado '$($case.Out)'; obtido '$spec'" }
+}
+$arrayItems = @(Read-GeneXusObjectListItemsFromText -Text (ConvertTo-GeneXusExportObjectListSpec -ObjectList @('Procedure:A', 'WebPanel:B')))
+if ($arrayItems.Count -ne 2 -or $arrayItems[1].declaredKey -cne 'WebPanel:B') {
+    throw 'Array em -ObjectList deveria chegar a pre-validacao como itens separados'
+}
+
 $invalidIndex = Invoke-GeneXusObjectListIdentityPreflight -ObjectList 'Procedure:Demo' -IndexPath $PSCommandPath
 $missingIndexLog = ConvertTo-GeneXusObjectListPreflightLogSection -PreflightResult $blocked
 $invalidIndexLog = ConvertTo-GeneXusObjectListPreflightLogSection -PreflightResult $invalidIndex

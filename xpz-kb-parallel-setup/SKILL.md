@@ -8,7 +8,7 @@ description: Prepara e valida a estrutura inicial da pasta paralela da KB para c
 Define e valida a estrutura inicial da pasta paralela da KB usada ao redor de uma Knowledge Base GeneXus. Essa estrutura não substitui a pasta nativa da KB; ela concentra os `XPZ` exportados pela IDE, os XMLs materializados pelo fluxo oficial, o índice derivado para triagem e os artefatos locais preparados para importação posterior.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
-> - **Invariantes críticas:** nunca gravar na pasta nativa da KB nem manualmente em `ObjetosDaKbEmXml`; nunca assumir o tipo de um diretório em `ObjetosDaKbEmXml` sem verificar GUID no XML; nunca manter lote ativo na raiz de `ObjetosGeradosParaImportacaoNaKbNoGenexus` (usar `NomeCurto_GUID_YYYYMMDD`); nunca aplicar `processado_` antes de sucesso claro; nunca declarar `tudo certo` / `wrappers_atualizados` sem concluir verificações de naming e aderência.
+> - **Invariantes críticas:** nunca gravar na pasta nativa da KB nem manualmente em `ObjetosDaKbEmXml`; nunca assumir o tipo de um diretório em `ObjetosDaKbEmXml` sem verificar GUID no XML; nunca manter lote ativo na raiz de `ObjetosGeradosParaImportacaoNaKbNoGenexus` (usar `NomeCurto_GUID_YYYYMMDD`); nunca triar, copiar ou apagar arquivos ao migrar `XpzExportadosPelaIDE` (renomear a pasta inteira); nunca declarar `tudo certo` / `wrappers_atualizados` sem concluir verificações de naming e aderência.
 > - **Mapa de seções críticas (após 46 KB):** `## RESPONSABILIDADES`, `## WRAPPERS LOCAIS ESPERADOS`, `## CAPACIDADE DE IMPORTAÇÃO HEADLESS`, `## ESTADOS DE CONCLUSAO DO SETUP`, `## WORKFLOW`, `## CONSTRAINTS`.
 
 ---
@@ -272,12 +272,13 @@ Do NOT use this skill for:
 - Quando o usuário não informar nomes alternativos, assumir estas subpastas padrão:
   - `scripts`
   - `Temp`
-  - `XpzExportadosPelaIDE`
+  - `XpzExportadosParaSincronizacao`
+  - `XpzJaSincronizados`
   - `ObjetosDaKbEmXml`
   - `KbIntelligence`
   - `ObjetosGeradosParaImportacaoNaKbNoGenexus`
   - `PacotesGeradosParaImportacaoNaKbNoGenexus`
-- Explicar que os nomes acima são apenas padrões sugeridos; a função de cada pasta prevalece sobre o nome literal
+- Explicar que os nomes acima são apenas padrões sugeridos; a função de cada pasta prevalece sobre o nome literal. Exceção: `XpzExportadosParaSincronizacao` e `XpzJaSincronizados` são nomes fixos, porque sync, export e import os exigem
 - Se o usuário informar nomes diferentes, registrar esse mapeamento em `AGENTS.md` e, quando fizer sentido para humanos, também em `README.md` dentro da própria pasta paralela da KB
 - Registrar em `AGENTS.md` da pasta paralela o caminho confirmado da pasta nativa da KB
 - Registrar em `AGENTS.md` da pasta paralela que a pasta nativa da KB e terreno proibido para gravacao por agentes, com leitura permitida apenas quando o fluxo operacional explicito realmente exigir
@@ -290,7 +291,8 @@ Do NOT use this skill for:
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus` é a área intermediária de trabalho anterior ao retorno oficial da KB e não atualiza diretamente o acervo oficial
 - Preview ou importação bem-sucedida na IDE não atualizam, por si sós, `ObjetosDaKbEmXml`
 - `ObjetosDaKbEmXml` só é atualizado depois que a KB devolve `XPZ` oficial e o `xpz-sync` materializa esse retorno
-- Tratar `XpzExportadosPelaIDE` como pasta de entrada onde o usuário grava os `.xpz` exportados pela IDE
+- Tratar `XpzExportadosParaSincronizacao` como a entrada dos `.xpz` novos, da IDE ou do MSBuild, e `XpzJaSincronizados` como o arquivo dos já consumidos
+- As duas áreas de XPZ são obrigatórias: se faltar uma, `Test-*KbSetupFreshness.ps1` devolve `AUDIT_REQUIRED`, e sync, export e import param
 - Tratar `Temp` como destino preferencial para artefatos efemeros, temporarios de execução, relatórios descartaveis e copias temporarias de SQLite
 - Tratar `KbIntelligence` como pasta do índice SQLite derivado e regeneravel, normalmente `KbIntelligence\kb-intelligence.sqlite`, mais relatórios de validação quando o repositório local adotar esse fluxo
 - Tratar `kb-source-metadata.md` como metadado operacional da materialização XPZ/XML; ele deve expor `last_xpz_materialization_run_at` quando a metadata é gravada numa materialização fora de `-VerifyOnly`; abortos anteriores à gravação, falhas na própria gravação e a conferência não criam nem atualizam esse campo
@@ -316,7 +318,7 @@ Do NOT use this skill for:
 - Quando a pasta paralela já tiver gerado e importado com sucesso pacotes `import_file.xml`, registrar em `AGENTS.md` local uma seção opcional `## Pacote de referencia conhecido` listando o caminho de pelo menos um pacote real comparavel para cada natureza de pacote praticada nesta pasta (full, delta cirurgico, migracao). Esse caminho serve como candidato default para `-TemplatePackagePath` do motor compartilhado `scripts/New-XpzImportPackage.ps1` em rodadas futuras, conforme a regra de comparabilidade documentada em `xpz-builder/SKILL.md`. Quando essa seção não existir ou não apontar pacote comparavel ao caso corrente, o agente que invocar o motor deve omitir `-TemplatePackagePath` e aceitar o envelope mínimo (warning `envelope-minimo`) explicitamente. Manter essa seção como opcional: a pasta paralela pode operar sem ela enquanto o usuário não tiver pacote comparavel para citar
 - Tratar `last_setup_audit_run_at` em `kb-source-metadata.md` como timestamp da última execução de setup ou auditoria de setup concluida com sucesso nesta pasta paralela; tratar `setup_contract_signature_version` e `setup_contract_signature_hash` como a assinatura de contrato de `xpz-kb-parallel-setup` validada nessa auditoria. Gravar esses campos imediatamente após declarar qualquer estado canonico de conclusao bem-sucedido (`pronto_para_primeira_materializacao`, `materializado_e_indice_validado`, `wrappers_atualizados`); não gravar quando a conclusao for `bootstrap_incompleto`, `auditoria_de_empacotamento_pendente` ou `atualizacao_metodologica_pendente`, pois esses estados indicam conclusao parcial e não garantem que a próxima invocacao pode confiar no setup como integro. Esses campos são diferentes dos timestamps operacionais de materialização e índice: `last_xpz_materialization_run_at` pertence ao fluxo `xpz-sync`; `last_index_build_run_at` pertence ao SQLite do `KbIntelligence`; `last_setup_audit_run_at` e `setup_contract_signature_*` pertencem somente a auditoria de setup bem-sucedida.
 - Explicar que o fluxo oficial de materialização XPZ/XML deve chamar a regeneracao/validacao do índice derivado compulsoriamente após atualizar `ObjetosDaKbEmXml`
-- Explicar que, após processamento bem-sucedido, um `.xpz` em `XpzExportadosPelaIDE` pode ser renomeado para `processado_<nome-original>.xpz`
+- Explicar que, após o sync bem-sucedido, o wrapper move o `.xpz` da entrada para `XpzJaSincronizados`; o que ficar na entrada aguarda decisão ou correção (ver `xpz-sync/SKILL.md`, **Ciclo do XPZ**)
 - Tratar `ObjetosGeradosParaImportacaoNaKbNoGenexus` como area de trabalho para XMLs temporarios destinados a importação manual na IDE
 - Tratar `PacotesGeradosParaImportacaoNaKbNoGenexus` como area de saida para `import_file.xml` e, quando aplicavel, `XPZ`
 - Tratar `ObjetosGeradosParaImportacaoNaKbNoGenexus` e `PacotesGeradosParaImportacaoNaKbNoGenexus` como areas gerenciadas por agente, não como deposito geral do usuário; XML de referencia, exemplo ou template deixado na frente ativa deve ser bloqueio de empacotamento ate ser removido ou tratado por caminho explicito fora da frente
@@ -345,7 +347,7 @@ Do NOT use this skill for:
 - Se a pasta paralela já estiver versionada em Git, tratar `.gitignore` na raiz e `.gitkeep` nas subpastas estruturais vazias como parte esperada do setup inicial padrão
 - Se a pasta paralela ainda não estiver versionada em Git, o agente pode oferecer inicializar versionamento Git local como passo opcional de apoio; a decisão pertence ao usuário
 - Não executar `git init` por conta própria no setup inicial
-- Ao criar `.gitignore` — independente de o repositório já estar versionado ou não — cobrir obrigatoriamente: `Temp`, `KbIntelligence` (apenas `kb-intelligence.sqlite` e `kb-intelligence-validation.json`), `ObjetosGeradosParaImportacaoNaKbNoGenexus`, `PacotesGeradosParaImportacaoNaKbNoGenexus` e `XpzExportadosPelaIDE`; `ObjetosDaKbEmXml` não deve ser ignorado pelo `.gitignore` pois e o acervo oficial versionavel
+- Ao criar `.gitignore` — independente de o repositório já estar versionado ou não — cobrir obrigatoriamente: `Temp`, `KbIntelligence` (apenas `kb-intelligence.sqlite` e `kb-intelligence-validation.json`), `ObjetosGeradosParaImportacaoNaKbNoGenexus`, `PacotesGeradosParaImportacaoNaKbNoGenexus`, `XpzExportadosParaSincronizacao` e `XpzJaSincronizados`; `ObjetosDaKbEmXml` não deve ser ignorado pelo `.gitignore` pois e o acervo oficial versionavel
 - Toda pasta coberta no `.gitignore` com o padrão `pasta/*` e `!pasta/.gitkeep` deve ter o arquivo `.gitkeep` correspondente criado no mesmo passo em que o `.gitignore` e gravado; não criar `.gitignore` que referencia `.gitkeep` sem criar o arquivo físico
 - Se o usuário aceitar versionamento Git local e o ambiente não tiver Git funcional, o agente pode oferecer instalar ou orientar a instalacao antes de prosseguir com o bootstrap Git
 - Alterar `.gitignore`, politica de versionamento ou escopo de arquivos rastreados para viabilizar `git add`/`commit` e decisão de politica do repositório; o agente pode diagnosticar e propor opções, mas não deve mudar essa politica automaticamente só para concluir o fechamento
@@ -357,8 +359,8 @@ Do NOT use this skill for:
 - Quando o setup inicial tiver registrado memoria local provisoria de que `ObjetosDaKbEmXml` ainda não foi materializada, exigir refresh dessa memoria local depois da primeira materialização oficial bem-sucedida, para evitar handoff com estado desatualizado
 - Em `modo_criacao`, antes de iniciar qualquer escrita, verificar se o prompt de entrada já declara explicitamente a preferencia por `A)` ou `B)`; se sim, prosseguir sem perguntar; se não, perguntar ao usuário qual caminho prefere antes de comecar qualquer trabalho — a pergunta deve ser feita no inicio da skill, não após o setup estar concluido; agente que cria toda a estrutura e só entao pergunta A/B obriga o usuário a aguardar o setup inteiro para responder algo que podia ser respondido antes de qualquer escrita
 - Ao concluir o setup inicial, os dois próximos passos são:
-  - `A)` o usuário exporta o `.xpz` full pela IDE do GeneXus para `XpzExportadosPelaIDE` e o agente materializa os XMLs depois
-  - `B)` o agente tenta gerar o `.xpz` full a partir da pasta nativa da KB, grava esse `.xpz` em `XpzExportadosPelaIDE` e depois materializa os XMLs
+  - `A)` o usuário exporta o `.xpz` full pela IDE do GeneXus para `XpzExportadosParaSincronizacao` e o agente materializa os XMLs depois
+  - `B)` o agente tenta gerar o `.xpz` full a partir da pasta nativa da KB, em `Temp`, publica o pacote conferido em `XpzExportadosParaSincronizacao` (`-PublishForSync`) e depois materializa os XMLs
 - Ao apresentar `A)` e `B)`, dizer explicitamente que `A)` e o caminho preferencial e normalmente mais rápido, enquanto `B)` tende a demorar mais por depender da trilha via `MSBuild`
 - Ao orientar o caminho `A)`, preferir descrição funcional estavel como `export full da KB pela IDE` em vez de depender de rotulos exatos de menu, tela ou botao do GeneXus como se fossem universais; se citar caminho de menu, apresentá-lo depois da instrucao principal e marcado explicitamente como exemplo opcional de navegacao, nunca como passo normativo principal
 - Se o usuário escolher `B)`, encaminhar a geração do `.xpz` full pela skill `xpz-msbuild-import-export` em vez de improvisar exportação fora dessa trilha
@@ -492,7 +494,7 @@ Referencia rápida para decidir o peso operacional da ausencia de cada wrapper. 
   - não substitui a classificação `modified in this round` vs `reused unchanged for mandatory dependency closure`; apenas fornece o instante canonico para objetos realmente alterados
 - Quando o empacotamento local com `import_file.xml` for recorrente, recomendar wrapper local fino para criacao do pacote, por exemplo `New-*KbImportPackage.ps1`:
   - recebe `FrontName`, `NN` e opcionalmente `TemplatePackagePath`, `AcervoPath` (override do acervo; quando omitido, o motor resolve o acervo canonico `<RepoRoot>/ObjetosDaKbEmXml` da pasta paralela), `ApprovedAttributeSizeGrowth`, `ApprovedDomainChangesPath`, `ApprovedSdtItemGuidChurnPath` e `ApprovedAttributeChangesPath`; `-ApprovedSdtItemGuidChurnPath` e `-ApprovedAttributeChangesPath` são repassados quando o parâmetro estiver vinculado, inclusive vazio explícito, que bloqueia; a saida de maquina e JSON por padrão no stdout, sem `-AsJson`
-  - pode receber `ReportPath` absoluto, novo e `.json`; o destino deve ter pasta pai existente, não atravessar reparse point e ficar fora de acervo, frente, `PacotesGeradosParaImportacaoNaKbNoGenexus`, `XpzExportadosPelaIDE`, scripts, `KbIntelligence`, `.git`, `ArquivoMorto`, `historico`, metadata e artefatos do pacote; caminho invalido retorna `stage=validate-report-path`, `exitCode=20` sem criar pacote ou relatorio; com `ReportPath` válido, o pós-inventário do wrapper compartilhado liga fail-closed (`FailOnDeltaMismatch` + `FailOnUnknownTypes`) e, se o inventário devolver exit ≠ 0, o stdout pode sair `status=bloqueado` e o exit do empacotamento muda — sem `ReportPath`, o inventário corre em modo informativo e não promove esse exit
+  - pode receber `ReportPath` absoluto, novo e `.json`; o destino deve ter pasta pai existente, não atravessar reparse point e ficar fora de acervo, frente, `PacotesGeradosParaImportacaoNaKbNoGenexus`, `XpzExportadosParaSincronizacao`, `XpzJaSincronizados`, `XpzExportadosPelaIDE`, scripts, `KbIntelligence`, `.git`, `ArquivoMorto`, `historico`, metadata e artefatos do pacote; caminho invalido retorna `stage=validate-report-path`, `exitCode=20` sem criar pacote ou relatorio; com `ReportPath` válido, o pós-inventário do wrapper compartilhado liga fail-closed (`FailOnDeltaMismatch` + `FailOnUnknownTypes`) e, se o inventário devolver exit ≠ 0, o stdout pode sair `status=bloqueado` e o exit do empacotamento muda — sem `ReportPath`, o inventário corre em modo informativo e não promove esse exit
   - delega para `scripts\New-XpzImportPackage.ps1` da base compartilhada
   - o wrapper compartilhado chama o motor interno Python `scripts\New-XpzImportPackage.py` (chamada direta ao `.py` não é rota operacional equivalente), le `kb-source-metadata.md`, resolve as pastas padrão da pasta paralela, classifica raízes `Object`/`Attribute` (`Domain` é um tipo de `Object`), executa sempre o gate de drift frente-vs-acervo 9-FD (`Test-GeneXusFrontAcervoDrift.ps1`) em modo fail-closed antes do empacotamento; no `Attribute`, redução de `Length`/`AttMaxLen` e mudanças estruturais fora das exceções pontuais sempre bloqueiam, aumento numérico só é aceito com solicitação explícita do usuário nessa execução via `-ApprovedAttributeSizeGrowth <GUID>|<campo>|<valor-acervo>|<valor-frente>`, e reponteio exato `Domain:X` → `Domain:Y` em `idBasedOn` (GUID canônico válido não zero) só é aceito com autorização exata em JSON UTF-8 sem BOM (`kind=attribute-drift-approvals`, `schemaVersion=1`) via `-ApprovedAttributeChangesPath`; em `Domain`, compara Domains autônomos com baselines diretos em `Domain/` e exige aprovação exata em JSON (`kind=domain-drift-approvals`, `schemaVersion=1`) via `-ApprovedDomainChangesPath` para mudanças condicionais; identidade inválida ou ambígua, colisões, leitura incompleta, entrada de Domain ilegível, não resolvida ou sem raiz (`domain-input-unreadable`, no modo explícito e na rota por pasta da frente), Domain aninhado em `ExportFile`, campos destrutivos, redução de tamanho e aprovações inválidas ou sem correspondência bloqueiam; em `SDT` moderno, compara `Item`/`LevelInfo` (GUID) com o baseline em `SDT/` de topo do acervo, bloqueando churn ou mapa/baseline inválido/ambíguo, com autorização exata opcional via JSON (`kind=sdt-item-guid-churn-approvals`, `schemaVersion=1`) em `-ApprovedSdtItemGuidChurnPath` (SDTs legados e objetos não-SDT mantêm o comportamento anterior); executa o gate de colisao e monta o pacote; no gate 9-FD, `-AcervoPath` e opcional e, quando omitido, o acervo canonico `<RepoRoot>/ObjetosDaKbEmXml` e resolvido automaticamente — sem acervo resolvivel o empacotamento e bloqueado, e o JSON reporta `acervoResolvedBy` (`explicit` ou `convention`); bloqueios esperados voltam como JSON estruturado com `status`, `exitCode`, `stage` e `blockingReasons`, nunca como stack/ANSI para consumo de maquina
   - com `ReportPath`, o relatorio `Kind=xpz-package-execution-report`, `SchemaVersion=1` registra `runId`, historico de fases, `executionState`, `packageState`, `inventoryDecision`, `packageWritten`, `processExitCode` e `resultExitCode` em UTF-8 sem BOM; o PowerShell escreve preflight/pós-inventario e o Python é o único escritor durante sua execução, com stdout e stderr separados e drenados; `running` após interrupção externa é órfão/incompleto, não sucesso; o acoplamento fail-closed do inventário é o mesmo do bullet de `ReportPath` acima (não é só observabilidade)
@@ -711,6 +713,29 @@ Ao fechar `auditar_setup`, `modo_atualizacao` ou auditoria completa da PRE-CONDI
 - `não aplicável: <motivo>` para dimensão que não se aplica à pasta.
 
 A saída integral da auditoria fica em um arquivo em `Temp\` da pasta paralela e o handoff traz o caminho. Reproduzir a saída do motor não é declarar estado: o estado canônico é escolhido pelo agente conforme a evidência e as regras desta skill.
+
+### Migração das áreas de XPZ
+
+A auditoria mostra a situação em `areas-xpz/estrutura` (`OK`, `PENDENTE` ou `COLISAO`), `areas-xpz/gitignore` e, se houver, `areas-xpz/aviso`. `PENDENTE` e `COLISAO` levam a `atualizacao_metodologica_pendente`.
+
+A correção entra no plano consolidado e só é aplicada com aprovação. O plano informa a premissa: tudo que está em `XpzExportadosPelaIDE` já foi sincronizado. Se o usuário souber de algum `.xpz` ainda não consumido, combinar antes o destino dele.
+
+1. Parar o monitor da KB, se houver, e esperar o sync em curso.
+2. Se `areas-xpz/gitignore` vier `pending`, propor as entradas das duas pastas (`<pasta>/*` e `!<pasta>/.gitkeep`) antes de qualquer `git add`.
+3. Ver o plano e, com aprovação, repetir com `-Apply`:
+
+```powershell
+pwsh -NoProfile -Command ". '<repo>\scripts\XpzProtectedAreaSupport.ps1'; Invoke-XpzTransferAreaMigration -ParallelKbRoot '<raiz>' | ConvertTo-Json"
+```
+
+4. Atualizar, a partir dos moldes, os wrappers locais acusados no inventário: `managed_sync_contract_missing` (`Update-*KbFromXpz.ps1`) e `legacy_xpz_transfer_areas` (`Test-*KbStructure.ps1`).
+5. Trocar o nome antigo em `AGENTS.md`, `README.md` e demais consumidores locais, inclusive o monitor.
+6. Orientar o usuário a apontar o export da IDE para `XpzExportadosParaSincronizacao`.
+7. Repetir a auditoria.
+
+`-Apply` renomeia a pasta legada inteira para `XpzJaSincronizados`, preservando nomes, subpastas e conteúdo, e cria o que faltar, com `.gitkeep`. Resultado `applied`; repetir dá `up-to-date`. Com `collision` ou `blocked`, nada é alterado. Em instalação nova, a mesma chamada cria as duas pastas, e a pasta segue para `pronto_para_primeira_materializacao`: a primeira exportação e o primeiro sync não dependem de índice.
+
+Depois da adoção, `.xpz` em uma `XpzExportadosPelaIDE` recriada só gera aviso; não é movido nem selecionado.
 
 ### Nota de migração do contrato de setup (lote 1)
 
@@ -1080,12 +1105,13 @@ Quando acionado de forma isolada, seguir os mesmos passos de 8.g2.i a 8.g2.vii. 
 9. Validar a existência da estrutura nesta ordem:
    - `scripts`
    - `Temp`
-   - `XpzExportadosPelaIDE`
+   - `XpzExportadosParaSincronizacao`
+   - `XpzJaSincronizados`
    - `ObjetosDaKbEmXml`
    - `KbIntelligence`
    - `ObjetosGeradosParaImportacaoNaKbNoGenexus`
    - `PacotesGeradosParaImportacaoNaKbNoGenexus`
-10. Criar `.gitignore` na raiz quando a pasta paralela estiver versionada em Git ou quando o usuário aceitar preparacao para versionamento futuro; o `.gitignore` deve cobrir: `Temp/*`, `KbIntelligence/kb-intelligence.sqlite`, `KbIntelligence/kb-intelligence-validation.json`, `ObjetosGeradosParaImportacaoNaKbNoGenexus/*`, `PacotesGeradosParaImportacaoNaKbNoGenexus/*` e `XpzExportadosPelaIDE/*`; para cada pasta coberta com o padrão `pasta/*`, criar também o arquivo `.gitkeep` correspondente nessa mesma pasta no mesmo passo; não gravar `.gitignore` que referencia `.gitkeep` sem criar o arquivo físico; `ObjetosDaKbEmXml` não deve ser ignorado
+10. Criar `.gitignore` na raiz quando a pasta paralela estiver versionada em Git ou quando o usuário aceitar preparacao para versionamento futuro; o `.gitignore` deve cobrir: `Temp/*`, `KbIntelligence/kb-intelligence.sqlite`, `KbIntelligence/kb-intelligence-validation.json`, `ObjetosGeradosParaImportacaoNaKbNoGenexus/*`, `PacotesGeradosParaImportacaoNaKbNoGenexus/*`, `XpzExportadosParaSincronizacao/*` e `XpzJaSincronizados/*`; para cada pasta coberta com o padrão `pasta/*`, criar também o arquivo `.gitkeep` correspondente nessa mesma pasta no mesmo passo; não gravar `.gitignore` que referencia `.gitkeep` sem criar o arquivo físico; `ObjetosDaKbEmXml` não deve ser ignorado
 11. Se a pasta paralela ainda não estiver versionada em Git, o agente pode oferecer inicializar versionamento Git local; não executar `git init` sem aprovacao explicita do usuário
 12. Se o usuário aceitar versionamento Git local e o Git não estiver funcional no ambiente, oferecer instalar ou orientar a instalacao antes do bootstrap Git
 13. Se `kb-source-metadata.md` ainda não existir, criar com o campo nominal `last_xpz_materialization_run_at`, sem inventar formato paralelo desconectado do motor compartilhado. Quando a pasta nativa da KB estiver confirmada, executar `Resolve-GeneXusKbIdentity.ps1` antes da gravacao e preencher também os campos de identidade estavel (`Source/kb (GUID)`, `Source/username`, `Source/UNCPath`, `Source/Version/guid`, `Source/Version/name`); se a resolucao bloquear, criar no máximo metadata parcial e declarar o estado como pendente, nunca como metadata apto para empacotamento. Se `kb-source-metadata.md` já existir, não tocar em campos fora da autoridade corrente — para preencher ausentes ou tratar divergencias, usar frente aprovada de reconciliacao via `Update-XpzKbSourceMetadataIdentity.ps1`, preservando timestamps operacionais reais que o gate de frescor depende.
@@ -1095,8 +1121,8 @@ Quando acionado de forma isolada, seguir os mesmos passos de 8.g2.i a 8.g2.vii. 
    - `ObjetosDaKbEmXml` = materialização do `XPZ` completo ou parcial da IDE, quebrando `full.xml` em XMLs individuais por objeto
    - `ObjetosDaKbEmXml` = organizacao por subpastas de tipo amigavel e nomes amigaveis de objeto
    - `KbIntelligence` = índice SQLite derivado e regeneravel a partir de `ObjetosDaKbEmXml`
-   - `XpzExportadosPelaIDE` = entrada dos `.xpz` gravados pelo usuário na IDE
-   - `XpzExportadosPelaIDE` = arquivos já consumidos podem receber o prefixo `processado_` após sucesso no fluxo oficial
+   - `XpzExportadosParaSincronizacao` = entrada dos `.xpz` novos, da IDE ou do MSBuild
+   - `XpzJaSincronizados` = arquivo dos `.xpz` já consumidos, preenchido pelo wrapper de sync
    - `Temp` = area local para temporarios, logs auxiliares e copias efemeras de SQLite
    - `scripts` = wrappers `.ps1` e utilitarios operacionais
    - `scripts` = quando a pasta paralela da KB for inicializada do zero, os wrappers locais devem ser reconstruidos a partir do fluxo oficial e dos exemplos sanitizados desta skill
@@ -1105,7 +1131,7 @@ Quando acionado de forma isolada, seguir os mesmos passos de 8.g2.i a 8.g2.vii. 
    - `PacotesGeradosParaImportacaoNaKbNoGenexus` = pacote final de importação pela IDE, mantido plano sem subpastas por frente
 16. Se `ObjetosDaKbEmXml` ainda não existir, tratar o acervo como ainda não materializado
 17. Se `ObjetosGeradosParaImportacaoNaKbNoGenexus` não estiver organizado por frentes em subpastas `NomeCurto_GUID_YYYYMMDD`, tratar isso como desvio operacional e orientar correcao
-18. Se `XpzExportadosPelaIDE` estiver ausente e o fluxo depender de `XPZ`, pedir ao usuário o caminho pretendido ou criar a pasta padrão quando a politica do repositório permitir
+18. Se faltar uma das áreas de XPZ, incluir a criação ou a migração no plano consolidado de correções (ver **Migração das áreas de XPZ**)
 19. Se a pasta `scripts` existir sem wrappers locais minimos, orientar a reconstruir:
    - wrapper de atualizacao diaria sobre o motor compartilhado
    - wrapper de conferencia full reaproveitando o wrapper diario
@@ -1155,8 +1181,8 @@ Quando acionado de forma isolada, seguir os mesmos passos de 8.g2.i a 8.g2.vii. 
 29. Ao concluir o setup inicial, deixar explicito que a estrutura está pronta, mas `ObjetosDaKbEmXml` ainda não foi materializada
 30. Se a primeira materialização oficial ocorrer depois do setup, atualizar ou neutralizar a memoria local provisoria criada no setup que ainda afirme `ObjetosDaKbEmXml` não materializada, `aguardando primeiro XPZ` ou equivalente
 31. Ao concluir o setup inicial, oferecer os próximos passos:
-   - `A)` o usuário exporta o `.xpz` full pela IDE para `XpzExportadosPelaIDE`, e o agente materializa os XMLs depois
-   - `B)` o agente tenta gerar o `.xpz` full a partir da pasta nativa da KB, grava esse `.xpz` em `XpzExportadosPelaIDE` e depois materializa os XMLs
+   - `A)` o usuário exporta o `.xpz` full pela IDE para `XpzExportadosParaSincronizacao`, e o agente materializa os XMLs depois
+   - `B)` o agente tenta gerar o `.xpz` full a partir da pasta nativa da KB, em `Temp`, publica o pacote conferido em `XpzExportadosParaSincronizacao` e depois materializa os XMLs
 32. Ao oferecer `A)` e `B)`, declarar que `A)` e o caminho preferencial e normalmente mais rápido, enquanto `B)` tende a demorar mais por depender da trilha via `MSBuild`
 32a. No fechamento do setup inicial, informar ao usuário que esta skill não verifica a presenca de `nexa` nas ferramentas instaladas: `nexa` é skill oficial do payload do GeneXus for Agents e está fora do escopo desta skill. Recomendar invocar `xpz-skills-setup` para auditar o ecossistema completo de skills, incluindo `nexa`.
 33. Se o usuário escolher `B)`, usar a skill `xpz-msbuild-import-export` e não improvisar fluxo alternativo de exportação
@@ -1179,9 +1205,10 @@ PastaParalelaDaKb/
     Test-KbMetadataWrapper.ps1
     Test-KbStructure.ps1
   Temp/
-  XpzExportadosPelaIDE/
+  XpzExportadosParaSincronizacao/
+    AjustesFiscal_20260414.xpz
+  XpzJaSincronizados/
     KBCompleta_20260413.xpz
-    processado_AjustesFinanceiro_20260413.xpz
   ObjetosDaKbEmXml/
     Transaction/
       Cliente.xml
@@ -1212,8 +1239,8 @@ PastaParalelaDaKb/
 - NUNCA confundir a pasta nativa da KB com a pasta paralela da KB
 - NUNCA gravar na pasta nativa da KB; essa pasta e somente leitura para agentes, salvo leitura operacional controlada quando realmente necessária
 - NUNCA gravar manualmente em `ObjetosDaKbEmXml`
-- NUNCA tratar `XpzExportadosPelaIDE` como area de saida de pacotes ou XMLs gerados
-- NUNCA aplicar o prefixo `processado_` antes de sucesso claro no processamento do `.xpz`
+- NUNCA usar `XpzExportadosParaSincronizacao` ou `XpzJaSincronizados` como saída de pacotes de importação ou de XMLs gerados
+- NUNCA migrar `XpzExportadosPelaIDE` quando `XpzJaSincronizados` já existir com a legada ainda ocupada; preservar as duas e decidir com o usuário
 - NUNCA manter o lote ativo diretamente na raiz de `ObjetosGeradosParaImportacaoNaKbNoGenexus`; usar a subpasta da frente `NomeCurto_GUID_YYYYMMDD`
 - NUNCA tratar XML de referencia, exemplo ou template salvo dentro da frente ativa como objeto importavel; esse arquivo indica uso indevido da area gerenciada e deve bloquear o empacotamento
 - NUNCA criar subpastas por frente em `PacotesGeradosParaImportacaoNaKbNoGenexus`; essa area deve permanecer plana

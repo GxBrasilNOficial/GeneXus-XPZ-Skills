@@ -771,8 +771,21 @@ $hasInventoryMethodologyPendencies = $inventoryStatus -match '\b(INVENTORY_GAPS|
 $hasMetadataWrapperPendencies = $metadataWrapperStatus -ne 'OK'
 $hasDeploymentMetadataPendencies = $deploymentMetadataStatus -in @('BLOCK', 'PENDENTE')
 
+# Areas de XPZ: auditoria so diagnostica; Invoke-XpzTransferAreaMigration (biblioteca) planeja e aplica.
+. (Join-Path $scriptDir 'XpzProtectedAreaSupport.ps1')
+$transferAreas = Get-XpzTransferAreaState -ParallelKbRoot (Split-Path -Parent $metadataPath)
+$transferAreaStatus = 'OK'
+$transferAreaEvidence = "$($transferAreas.InboxPath) | $($transferAreas.ArchivePath)"
+if (-not $transferAreas.Ready) {
+    $transferAreaStatus = 'PENDENTE'
+    if ($transferAreas.Collision) { $transferAreaStatus = 'COLISAO' }
+    $transferAreaEvidence = $transferAreas.Reason
+}
+$transferAreaGitIgnore = Get-XpzTransferAreaGitIgnoreState -ParallelKbRoot $transferAreas.Root
+
 $suggestedState = switch ($true) {
     ($powerShellRuntimeStatus -ne 'OK') { 'runtime_powershell_bloqueado'; break }
+    ($transferAreaStatus -ne 'OK') { 'atualizacao_metodologica_pendente'; break }
     ($syncStatus -eq 'PENDENTE') { 'pronto_para_primeira_materializacao'; break }
     ($namingStatus -eq 'DIVERGENT') { 'naming_objetos_da_kb_pendente'; break }
     ($hasMetadataWrapperPendencies) { 'atualizacao_metodologica_pendente'; break }
@@ -801,6 +814,12 @@ $setupContractSignature = $signatureJson | ConvertFrom-Json
 Emit-Line -Key 'powershell/runtime' -Value $powerShellRuntimeStatus
 Emit-Line -Key 'powershell/runtime.evidencia' -Value $(if ($powerShellRuntimeRaw) { $powerShellRuntimeRaw.Replace([Environment]::NewLine, ' | ') } else { '(sem saida)' })
 Emit-Line -Key 'powershell/runtime.detecao' -Value $powerShellRuntimeDetection['source']
+Emit-Line -Key 'areas-xpz/estrutura' -Value $transferAreaStatus
+Emit-Line -Key 'areas-xpz/estrutura.evidencia' -Value $transferAreaEvidence
+Emit-Line -Key 'areas-xpz/gitignore' -Value $transferAreaGitIgnore
+if (-not [string]::IsNullOrWhiteSpace($transferAreas.Notice)) {
+    Emit-Line -Key 'areas-xpz/aviso' -Value $transferAreas.Notice
+}
 Emit-Line -Key 'sync/materializacao' -Value $syncStatus
 Emit-Line -Key 'sync/materializacao.evidencia' -Value $syncEvidence
 Emit-Line -Key 'naming/objetos-da-kb' -Value $namingStatus

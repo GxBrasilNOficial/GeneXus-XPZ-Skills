@@ -63,6 +63,14 @@ de cada troca de GUID de Item/LevelInfo de SDT. Sem ele, uma troca detectada blo
 o sync antes de gravar metadata ou XML. Informar só após decisão explícita do usuário
 sobre cada troca; formato em xpz-sync/SKILL.md.
 
+.PARAMETER Automatic
+Consumo sem pessoa acompanhando (monitor da xpz-daemon). Não repete conteúdo cuja
+tentativa anterior falhou ou foi interrompida; termina com exit 13.
+
+.PARAMETER PendingDecision
+Decisão do usuário sobre um .xpz da entrada que ficou aguardando: `archive` só
+arquiva, sem novo sync; `resync` repete o sync. Não combina com `-Automatic`.
+
 .PARAMETER SharedSkillsRoot
 Raiz local da base compartilhada `GeneXus-XPZ-Skills`. Use este parâmetro quando
 o wrapper sanitizado for adaptado para um ambiente com outro caminho local.
@@ -70,6 +78,12 @@ o wrapper sanitizado for adaptado para um ambiente com outro caminho local.
 .NOTES
 Contrato de conclusao (rigor KbIntelligence; ver xpz-sync e README da base):
 - Sucesso: materialização XPZ/XML em ObjetosDaKbEmXml e refresh do índice concluidos (exit 0).
+- .xpz da entrada `XpzExportadosParaSincronizacao`: depois do sucesso, vai para
+  `XpzJaSincronizados`. O resultado do arquivamento sai só no stderr, em
+  `ARCHIVE_STATUS: ...`, e não altera o exit do sync.
+- Sem chamar o motor (stdout vazio): exit 10 AUDIT_REQUIRED (faltam as áreas de XPZ),
+  12 SYNC_BUSY, 13 aguardando decisão, 14 INPUT_IN_USE, 1 INPUT_NOT_FOUND e 0 quando
+  a chamada só retomou um arquivamento pendente.
 - Falha com mensagem PREREQUISITO AUSENTE: Python 3 utilizavel ausente no rebuild
   (motor Build-KbIntelligenceIndex.ps1 retorna exit 8). A materialização pode ter
   concluido; o fluxo oficial ainda falhou porque o índice não foi regenerado.
@@ -113,7 +127,12 @@ param(
 
     [switch]$NoGitSummary,
 
-    [string]$ApprovedSdtItemGuidChurnPath
+    [string]$ApprovedSdtItemGuidChurnPath,
+
+    [switch]$Automatic,
+
+    [ValidateSet('archive', 'resync')]
+    [string]$PendingDecision
 )
 
 Set-StrictMode -Version Latest
@@ -144,31 +163,18 @@ if (-not (Test-Path -LiteralPath $pythonPrerequisiteScript -PathType Leaf)) {
 
 . $pythonPrerequisiteScript
 
+$transferAreaSupportPath = Join-Path $SharedSkillsRoot 'scripts\XpzProtectedAreaSupport.ps1'
+if (-not (Test-Path -LiteralPath $transferAreaSupportPath -PathType Leaf)) {
+    throw "Shared XPZ transfer area script not found: $transferAreaSupportPath"
+}
+
+. $transferAreaSupportPath
+
 $reminderScriptPath = Join-Path $SharedSkillsRoot 'scripts\Test-XpzCatalogOverrideSessionReminder.ps1'
 if (Test-Path -LiteralPath $reminderScriptPath -PathType Leaf) {
     $reminderResult = & $reminderScriptPath -ParallelKbRoot $repoRoot -AsJson | ConvertFrom-Json
     if ($reminderResult.noticeRequired -and -not [string]::IsNullOrWhiteSpace($reminderResult.message)) {
         Write-HumanLine ("AVISO: " + $reminderResult.message)
-    }
-}
-
-if (-not $VerifyOnly) {
-    $inventoryScriptPath = Join-Path $SharedSkillsRoot 'scripts\Get-GeneXusImportPackageObjectInventory.ps1'
-    if (Test-Path -LiteralPath $inventoryScriptPath -PathType Leaf) {
-        $global:LASTEXITCODE = $null
-        $null = & $inventoryScriptPath -InputPath $InputPath -ParallelKbRoot $repoRoot -FailOnUnknownTypes 2>&1
-        $inventorySucceeded = $?
-        $inventoryExitCodeVariable = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
-        $inventoryExitCode = if ($null -ne $inventoryExitCodeVariable -and $inventoryExitCodeVariable.Value -is [int]) {
-            $inventoryExitCodeVariable.Value
-        } elseif ($inventorySucceeded) {
-            0
-        } else {
-            1
-        }
-        if ($inventoryExitCode -eq 3) {
-            throw 'Pre-varredura bloqueada: tipos nao mapeados no catalogo efetivo (base + override). Resolver antes de materializar; ver xpz-sync e 08-guia-para-agente-gpt.md.'
-        }
     }
 }
 
@@ -235,6 +241,26 @@ function Invoke-IndexRefresh {
         }
 
         throw "$prefix $($_.Exception.Message)"
+    }
+}
+
+function Test-IndexSourceMaskDegraded {
+    # Na duvida, trata como degradada: o XPZ fica na entrada e a decisao e humana.
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$SharedSkillsRoot,
+
+        [Parameter(Mandatory = $true)]
+        [string]$RepositoryRoot
+    )
+
+    try {
+        $queryScript = Join-Path $SharedSkillsRoot 'scripts\Query-KbIntelligenceIndex.ps1'
+        $indexPath = Join-Path $RepositoryRoot 'KbIntelligence\kb-intelligence.sqlite'
+        $metadataText = & $queryScript -IndexPath $indexPath -Query index-metadata -Format text | Out-String
+        return ($metadataText -notmatch '(?m)source_mask_degraded\s*[:=]\s*false\b')
+    } catch {
+        return $true
     }
 }
 
@@ -387,60 +413,118 @@ if (-not $IndexUpdateScriptPath) {
     }
 }
 
-$params = @{
-    InputPath        = $InputPath
-    DestinationRoot  = $destinationRoot
-    KbMetadataPath   = $KbMetadataPath
-    ParallelKbRoot   = $repoRoot
+# Sessao de sync: exige as areas de XPZ, serializa por pasta paralela e, para .xpz da entrada,
+# mantem o arquivo preso ate o arquivamento. Ver xpz-sync/SKILL.md (ciclo do XPZ).
+$sessionParams = @{
+    ParallelKbRoot = $repoRoot
+    InputPath      = $InputPath
+    VerifyOnly     = $VerifyOnly
+    Automatic      = $Automatic
+}
+if ($PendingDecision) {
+    $sessionParams.PendingDecision = $PendingDecision
 }
 
-if ($VerifyOnly) {
-    $params.VerifyOnly = $true
+$syncSession = Open-XpzSyncSession @sessionParams
+if (-not $syncSession.Proceed) {
+    Close-XpzSyncSession -Session $syncSession
+    $syncSession.Messages | ForEach-Object { Write-HumanLine $_ }
+    exit $syncSession.ExitCode
 }
 
-if ($FullSnapshot) {
-    $params.FullSnapshot = $true
-}
-
-if ($ReportPath) {
-    $params.ReportPath = $ReportPath
-}
-
-if ($KeepReport) {
-    $params.KeepReport = $true
-}
-
-if ($ExpectedItems.Count -gt 0) {
-    $params.ExpectedItems = @($ExpectedItems)
-}
-
-# Repassar também quando vier vazio de forma explícita: o motor recusa caminho vazio.
-if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
-    $params.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
-}
-
-# O motor emite no stdout uma unica linha JSON (-Compress). Invocado in-process via &,
-# $rawResult e essa string; parseamos para objeto para a logica abaixo. Se o motor falhar
-# antes de emitir o JSON, ele lanca (ErrorActionPreference=Stop aborta aqui) e o JSON-em-falha
-# so e recuperavel pelo agente que captura stdout+exitcode, nao por este wrapper.
-$rawResult = & $enginePath @params
+$InputPath = $syncSession.InputPath
 $result = $null
-if ($null -ne $rawResult) {
-    try {
-        $result = $rawResult | ConvertFrom-Json
-    } catch {
-        throw "Falha ao parsear o JSON de saida do motor Sync-GeneXusXpzToXml.ps1: $($_.Exception.Message). Saida bruta: $rawResult"
-    }
-}
-
+$rawResult = $null
 $removedRenameResidue = @()
-if (-not $VerifyOnly) {
-    $removedRenameResidue = @(Remove-RenamedObjectResidue -RootPath $destinationRoot)
-    Invoke-IndexRefresh `
-        -ScriptPath $IndexUpdateScriptPath `
-        -SharedSkillsRoot $SharedSkillsRoot `
-        -ValidationCasesPath $IndexValidationCasesPath `
-        -AllowMaskDegraded:$AllowMaskDegraded
+$sessionFailure = 'rodada interrompida antes de concluir'
+
+try {
+    if (-not $VerifyOnly) {
+        $inventoryScriptPath = Join-Path $SharedSkillsRoot 'scripts\Get-GeneXusImportPackageObjectInventory.ps1'
+        if (Test-Path -LiteralPath $inventoryScriptPath -PathType Leaf) {
+            $global:LASTEXITCODE = $null
+            $null = & $inventoryScriptPath -InputPath $InputPath -ParallelKbRoot $repoRoot -FailOnUnknownTypes 2>&1
+            $inventorySucceeded = $?
+            $inventoryExitCodeVariable = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+            $inventoryExitCode = if ($null -ne $inventoryExitCodeVariable -and $inventoryExitCodeVariable.Value -is [int]) {
+                $inventoryExitCodeVariable.Value
+            } elseif ($inventorySucceeded) {
+                0
+            } else {
+                1
+            }
+            if ($inventoryExitCode -eq 3) {
+                throw 'Pre-varredura bloqueada: tipos nao mapeados no catalogo efetivo (base + override). Resolver antes de materializar; ver xpz-sync e 08-guia-para-agente-gpt.md.'
+            }
+        }
+    }
+
+    $params = @{
+        InputPath        = $InputPath
+        DestinationRoot  = $destinationRoot
+        KbMetadataPath   = $KbMetadataPath
+        ParallelKbRoot   = $repoRoot
+    }
+
+    if ($VerifyOnly) {
+        $params.VerifyOnly = $true
+    }
+
+    if ($FullSnapshot) {
+        $params.FullSnapshot = $true
+    }
+
+    if ($ReportPath) {
+        $params.ReportPath = $ReportPath
+    }
+
+    if ($KeepReport) {
+        $params.KeepReport = $true
+    }
+
+    if ($ExpectedItems.Count -gt 0) {
+        $params.ExpectedItems = @($ExpectedItems)
+    }
+
+    # Repassar também quando vier vazio de forma explícita: o motor recusa caminho vazio.
+    if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
+        $params.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
+    }
+
+    # O motor emite no stdout uma unica linha JSON (-Compress). Invocado in-process via &,
+    # $rawResult e essa string; parseamos para objeto para a logica abaixo. Se o motor falhar
+    # antes de emitir o JSON, ele lanca (ErrorActionPreference=Stop aborta aqui) e o JSON-em-falha
+    # so e recuperavel pelo agente que captura stdout+exitcode, nao por este wrapper.
+    $rawResult = & $enginePath @params
+    if ($null -ne $rawResult) {
+        try {
+            $result = $rawResult | ConvertFrom-Json
+        } catch {
+            throw "Falha ao parsear o JSON de saida do motor Sync-GeneXusXpzToXml.ps1: $($_.Exception.Message). Saida bruta: $rawResult"
+        }
+    }
+
+    if (-not $VerifyOnly) {
+        $removedRenameResidue = @(Remove-RenamedObjectResidue -RootPath $destinationRoot)
+        Invoke-IndexRefresh `
+            -ScriptPath $IndexUpdateScriptPath `
+            -SharedSkillsRoot $SharedSkillsRoot `
+            -ValidationCasesPath $IndexValidationCasesPath `
+            -AllowMaskDegraded:$AllowMaskDegraded
+    }
+
+    if ($syncSession.Managed) {
+        $maskDegraded = $AllowMaskDegraded -and (Test-IndexSourceMaskDegraded -SharedSkillsRoot $SharedSkillsRoot -RepositoryRoot $repoRoot)
+        Complete-XpzSyncSession -Session $syncSession -Result $result -SourceMaskDegraded $maskDegraded
+    }
+
+    $sessionFailure = $null
+} catch {
+    $sessionFailure = $_.Exception.Message
+    throw
+} finally {
+    Close-XpzSyncSession -Session $syncSession -FailureMessage $sessionFailure
+    $syncSession.Messages | ForEach-Object { Write-HumanLine $_ }
 }
 
 $shouldShowGitSummary = -not $NoGitSummary

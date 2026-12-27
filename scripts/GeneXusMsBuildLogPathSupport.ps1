@@ -96,6 +96,8 @@ function New-GeneXusMsBuildLogPathBlockJson {
 # Com -ParallelKbRoot, a raiz informada precisa ser um diretorio existente fora de
 # Program Files (x86); qualquer outra coisa bloqueia com exit 46, causa
 # 'parallel-kb-root-invalid'. A funcao so calcula e valida: nao cria diretorio.
+# Na familia 'import-export', pasta paralela sem as duas areas de XPZ bloqueia com exit 46,
+# causa 'parallel-kb-setup-audit-required' (ver XpzProtectedAreaSupport.ps1).
 # Quem cria a pasta e o chamador, depois desta validacao.
 #
 # Familias: 'build' -> <raiz>\Temp\xpz-msbuild-build ; 'import-export' -> <raiz>\Temp\xpz-msbuild-import-export.
@@ -112,10 +114,40 @@ function Get-GeneXusMsBuildArtifactBaseDirectory {
 
         [Parameter(Mandatory = $true)]
         [ValidateSet('build', 'import-export')]
-        [string]$Family
+        [string]$Family,
+
+        [AllowEmptyString()]
+        [AllowNull()]
+        [string]$IndexPath
     )
 
     $familyDirectory = if ($Family -eq 'build') { 'xpz-msbuild-build' } else { 'xpz-msbuild-import-export' }
+
+    # Export, preview e import de pasta paralela exigem as duas areas de XPZ. O indice no
+    # lugar convencional tambem identifica a pasta paralela, para omitir a raiz nao pular a regra.
+    $setupRoot = $ParallelKbRoot
+    if ([string]::IsNullOrWhiteSpace($setupRoot) -and -not [string]::IsNullOrWhiteSpace($IndexPath)) {
+        $indexFolder = Split-Path -Parent ([System.IO.Path]::GetFullPath($IndexPath))
+        if ((Split-Path -Leaf $indexFolder) -eq 'KbIntelligence') {
+            $candidateRoot = Split-Path -Parent $indexFolder
+            if (Test-Path -LiteralPath (Join-Path $candidateRoot 'ObjetosDaKbEmXml') -PathType Container) {
+                $setupRoot = $candidateRoot
+            }
+        }
+    }
+    if ($Family -eq 'import-export' -and -not [string]::IsNullOrWhiteSpace($setupRoot) -and
+        (Test-Path -LiteralPath $setupRoot -PathType Container)) {
+        . (Join-Path $PSScriptRoot 'XpzProtectedAreaSupport.ps1')
+        $transferAreas = Get-XpzTransferAreaState -ParallelKbRoot $setupRoot
+        if (-not $transferAreas.Ready) {
+            return [pscustomobject]@{
+                rejected      = $true
+                reason        = "AUDIT_REQUIRED: $($transferAreas.Reason). Executar a auditoria de xpz-kb-parallel-setup em $($transferAreas.Root) antes de exportar ou importar."
+                baseDirectory = $null
+                parallel      = $true
+            }
+        }
+    }
 
     if ([string]::IsNullOrWhiteSpace($ParallelKbRoot)) {
         return [pscustomobject]@{
@@ -177,11 +209,19 @@ function New-GeneXusParallelKbRootBlockJson {
         [string]$Reason
     )
 
+    $setupPending = $Reason.StartsWith('AUDIT_REQUIRED:', [System.StringComparison]::Ordinal)
+    $status = 'bloqueado por raiz paralela invalida'
+    $causeId = 'parallel-kb-root-invalid'
+    if ($setupPending) {
+        $status = 'bloqueado por setup pendente da pasta paralela'
+        $causeId = 'parallel-kb-setup-audit-required'
+    }
+
     $block = [ordered]@{
-        status           = 'bloqueado por raiz paralela invalida'
+        status           = $status
         summary          = $Reason
         exitCode         = 46
-        causeId          = 'parallel-kb-root-invalid'
+        causeId          = $causeId
         stage            = 'pre-validate-parallelkbroot'
         wrapper          = $WrapperName
         requestedContext = [ordered]@{

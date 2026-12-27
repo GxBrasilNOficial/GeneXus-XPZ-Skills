@@ -56,6 +56,32 @@ function Convert-GeneXusMsBuildItemFilterToObjectListText {
     return ($parts -join ';')
 }
 
+function ConvertTo-GeneXusExportObjectListSpec {
+    <#
+        Normaliza -ObjectList (string ou array; separador ';', ',' ou quebra de linha) para
+        'Tipo:Nome;Tipo:Nome', unica forma lida pela pre-validacao. Em lista por virgula, item
+        sem prefixo herda o tipo do anterior ('Domain:A,B' -> 'Domain:A;Domain:B').
+    #>
+    param([AllowNull()][AllowEmptyCollection()][string[]]$ObjectList)
+
+    $items = [System.Collections.Generic.List[string]]::new()
+    foreach ($segment in @(@($ObjectList) -join ';' -split '[;\r\n]')) {
+        $typePrefix = $null
+        foreach ($part in @($segment -split ',')) {
+            $trimmed = $part.Trim()
+            if ([string]::IsNullOrWhiteSpace($trimmed)) { continue }
+            $match = [regex]::Match($trimmed, '^[^:|\t]+[:|\t]')
+            if ($match.Success) {
+                $typePrefix = $match.Value
+            } elseif ($null -ne $typePrefix) {
+                $trimmed = $typePrefix + $trimmed
+            }
+            $items.Add($trimmed)
+        }
+    }
+    return ($items -join ';')
+}
+
 function Resolve-GeneXusKbIntelligenceIndexPath {
     param(
         [string]$IndexPath,

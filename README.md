@@ -148,7 +148,8 @@ Se você quer entender a base rapidamente:
 - **objetos gerados por Pattern x autorais no índice**: a partir de `schema_version=4`, o índice materializa na tabela `objects` se um objeto foi gerado por Pattern (WorkWith For Web) — colunas `is_generated_object` (0/1), `pattern_object_id` e `instance_key`, extraídas do `<Properties>` de nível-objeto (escopadas ao objeto raiz, nunca de `<Object>` aninhado em `PackagedModule`); usar o sinal determinístico e o filtro `--generated`/`--authored` (em `search-objects`/`list-by-type`) em vez de heurística de nome (`ww*`/`*WC`/`*General`/`*Selection`) ao separar autoral de gerado; `search-objects -InstanceKey <nome|<GUID>-<nome>>` faz reverse lookup por instância (lista os objetos gerados por uma instância WorkWithForWeb; auto-detecção nome vs chave completa, correspondência exata ignorando caixa) e o campo derivado `instance_name` é servido em `object-info`/`search-objects`/`list-by-type`; ver `02`, `08` e `scripts/README-kb-intelligence.md`
 - `AGENTS.md` e `README.md` locais da pasta paralela não devem gravar timestamps literais de materialização ou índice; devem apontar para `kb-source-metadata.md`, para `-Query index-metadata` do wrapper local e para o gate efetivo. Timestamp literal nesses markdowns é drift documental e pendência de setup; a correção é substituir por ponteiros para as fontes autoritativas, não atualizar o valor duplicado
 - **Domains de módulos empacotados no KbIntelligence**: com `schema_version=5`, o índice inclui os Domains diretos de `PackagedModule` pelo `fullyQualifiedName`, com `origin=packaged-module`; o arquivo aponta ao XML contêiner e o objeto embutido serve somente como alvo de relações, sem arestas de saída. `list-by-type` mantém a visão autoral por padrão; `--include-imported` ou `--origin packaged-module` expõem os importados. Busca por nome inclui ambos, salvo filtro `--origin`; `object-info` e consultas de impacto indicam quando um Domain é alvo-only. `who-uses` retorna `found=true` quando o alvo existe em `objects` (mesmo sem relações) ou tem relações de entrada (mesmo sem linha em `objects`); `found=false` só quando ambos estão ausentes e pode sugerir FQFNs importados por sufixo literal; veja `scripts/README-kb-intelligence.md` e `08`
-- `XpzExportadosPelaIDE`: pasta onde o usuário grava tanto o `XPZ` completo da Carga Inicial quanto os `XPZ` incrementais do dia a dia
+- `XpzExportadosParaSincronizacao`: entrada do `XPZ` completo da Carga Inicial e dos `XPZ` incrementais do dia a dia, da IDE ou do MSBuild
+- `XpzJaSincronizados`: arquivo dos `XPZ` já consumidos; o wrapper de sync move para lá após materialização e índice concluídos
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus`: área de trabalho para XMLs gerados, ajustados ou preservados para importação manual na IDE
 - `PacotesGeradosParaImportacaoNaKbNoGenexus`: área de saída para `import_file.xml` e demais pacotes gerados localmente
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus` e `PacotesGeradosParaImportacaoNaKbNoGenexus` são áreas gerenciadas por agente, não depósitos gerais do usuário; XML de referência, exemplo ou template deixado na frente ativa deve bloquear o empacotamento até ser removido ou tratado por caminho explícito fora da frente
@@ -202,13 +203,15 @@ Se você quer entender a base rapidamente:
 - quando o usuário não informar nomes alternativos, a KB deve assumir estas subpastas padrão:
   - `scripts`
   - `Temp`
-  - `XpzExportadosPelaIDE`
+  - `XpzExportadosParaSincronizacao`
+  - `XpzJaSincronizados`
   - `ObjetosDaKbEmXml`
   - `KbIntelligence`
   - `ObjetosGeradosParaImportacaoNaKbNoGenexus`
   - `PacotesGeradosParaImportacaoNaKbNoGenexus`
-- `XpzExportadosPelaIDE` é a pasta de entrada onde o usuário do GeneXus grava os `.xpz` que serão processados
-- depois de processado com sucesso pelo fluxo oficial, o `.xpz` pode ser renomeado para `processado_<nome-original>.xpz`
+- `XpzExportadosParaSincronizacao` é a entrada dos `.xpz` que serão processados: o usuário exporta para lá pela IDE, e o export MSBuild só publica ali o pacote conferido
+- depois do sync concluído, o wrapper move o `.xpz` para `XpzJaSincronizados`; o que exigir decisão fica na entrada, com o motivo (ver `xpz-sync`)
+- as duas pastas são obrigatórias: sem uma delas, sync, export e import param com `AUDIT_REQUIRED`; a pasta antiga `XpzExportadosPelaIDE` é migrada pela auditoria do setup (ver `xpz-kb-parallel-setup`)
 - `scripts` concentra os wrappers `.ps1` que tratam `XPZ` e índice derivado
 - quando a pasta paralela da KB for inicializada do zero para operar com fluxo oficial de materialização XPZ/XML, o bootstrap técnico mínimo deve incluir os wrappers locais principais em `scripts`
 - não declarar `setup inicial concluido` enquanto essa camada mínima de wrappers locais ainda não existir; nesse caso, o status correto e `estrutura parcial` ou `bootstrap incompleto`
@@ -230,16 +233,16 @@ Se você quer entender a base rapidamente:
 - se alguma dessas subpastas ainda não existir, a ordem recomendada de criação é:
   1. `scripts`
   2. `Temp`
-  3. `XpzExportadosPelaIDE`
-  4. `ObjetosDaKbEmXml`
-  5. `KbIntelligence`
-  6. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
-  7. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+  3. `XpzExportadosParaSincronizacao`
+  4. `XpzJaSincronizados`
+  5. `ObjetosDaKbEmXml`
+  6. `KbIntelligence`
+  7. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
+  8. `PacotesGeradosParaImportacaoNaKbNoGenexus`
 - quando a pasta paralela já estiver versionada em Git e o setup inicial partir de estrutura vazia, `.gitignore` na raiz e `.gitkeep` nas subpastas vazias fazem parte do bootstrap esperado
 - quando a pasta paralela ainda não estiver versionada em Git, o agente pode oferecer inicializar versionamento Git local como passo opcional; não deve executar `git init` sem aprovacao explicita do usuário
 - se o usuário aceitar versionamento Git local e o Git não estiver funcional no ambiente, o agente pode oferecer instalar ou orientar a instalacao antes do bootstrap Git
 - alterar `.gitignore`, politica de versionamento ou escopo de arquivos rastreados para viabilizar `git add`/`commit` e decisão de politica do repositório; o agente pode diagnosticar e propor opções, mas não deve mudar essa politica automaticamente só para concluir o fechamento
-- quando `XpzExportadosPelaIDE` ainda não existir, o agente deve perguntar onde o usuário pretende salvar os `.xpz` antes de prosseguir com o processamento
 - no setup inicial da pasta paralela da KB, se o caminho da pasta nativa da KB não vier informado, o agente deve pedir esse caminho ao usuário antes de concluir o setup
 - no setup inicial da pasta paralela da KB, `kb-source-metadata.md` deve nascer em formato compativel com o motor compartilhado e preservar o campo nominal `last_xpz_materialization_run_at`
 - no setup inicial da pasta paralela da KB, quando a pasta nativa da KB estiver confirmada, a identidade estavel deve ser reconciliada a partir da KB nativa local por `scripts/Resolve-GeneXusKbIdentity.ps1`; campos ausentes em `kb-source-metadata.md` podem ser preenchidos por `scripts/Update-XpzKbSourceMetadataIdentity.ps1` em frente aprovada, preservando os demais metadados
@@ -251,7 +254,7 @@ Se você quer entender a base rapidamente:
 - `Source` vazio ou incompleto em XPZ pode ser metadado incompleto da própria KB; `Source/@kb` preenchido com GUID de outra KB indica pacote cross-KB e bloqueia importação headless por agente, encaminhando para avaliacao/importacao manual pela IDE
 - quando `ObjetosDaKbEmXml` ainda não existir, o agente deve tratar isso como KB ainda não materializada e parar antes de assumir qualquer snapshot
 - ao concluir o setup inicial da pasta paralela da KB, o agente deve deixar explicito que a estrutura está pronta, mas `ObjetosDaKbEmXml` ainda não foi materializada
-- ao concluir o setup inicial, o agente deve oferecer `A)` exportação do `.xpz` full pela IDE para `XpzExportadosPelaIDE` ou `B)` geração do `.xpz` full a partir da pasta nativa da KB via trilha `MSBuild`, seguida de materialização dos XMLs
+- ao concluir o setup inicial, o agente deve oferecer `A)` exportação do `.xpz` full pela IDE para `XpzExportadosParaSincronizacao` ou `B)` geração do `.xpz` full a partir da pasta nativa da KB via trilha `MSBuild`, seguida de materialização dos XMLs
 - no fechamento do setup inicial, `A)` deve ser apresentado como caminho preferencial e normalmente mais rápido; `B)` deve ser apresentado como caminho possível, porém mais lento por depender da trilha via `MSBuild`
 
 ### Automação operacional
@@ -413,7 +416,8 @@ Si quieres entender la base rápidamente:
 - **objetos generados por Pattern vs autorales en el indice**: a partir de `schema_version=4`, el indice materializa en la tabla `objects` si un objeto fue generado por Pattern (WorkWith For Web) — columnas `is_generated_object` (0/1), `pattern_object_id` e `instance_key`, extraidas del `<Properties>` de nivel-objeto (acotadas al objeto raiz, nunca de `<Object>` anidado en `PackagedModule`); usar la señal determinista y el filtro `--generated`/`--authored` (en `search-objects`/`list-by-type`) en vez de heuristica de nombre (`ww*`/`*WC`/`*General`/`*Selection`) al separar autoral de generado; `search-objects -InstanceKey <nombre|<GUID>-<nombre>>` hace reverse lookup por instancia (lista los objetos generados por una instancia WorkWithForWeb; autodeteccion nombre vs clave completa, coincidencia exacta ignorando mayusculas/minusculas) y el campo derivado `instance_name` se sirve en `object-info`/`search-objects`/`list-by-type`; ver `02`, `08` y `scripts/README-kb-intelligence.md`
 - `AGENTS.md` y `README.md` locales de la carpeta paralela no deben grabar timestamps literales de materializacion o indice; deben apuntar a `kb-source-metadata.md`, a `-Query index-metadata` del wrapper local y al gate efectivo. Un timestamp literal en esos markdowns es drift documental y pendiente de setup; la correccion es sustituirlo por punteros a las fuentes autoritativas, no actualizar el valor duplicado
 - **Domains de módulos empaquetados en KbIntelligence**: con `schema_version=5`, el índice incluye los Domains directos de `PackagedModule` por su `fullyQualifiedName`, con `origin=packaged-module`; el archivo apunta al XML contenedor y el objeto anidado sirve solo como destino de relaciones, sin aristas de salida. `list-by-type` mantiene por defecto la vista autoral; `--include-imported` o `--origin packaged-module` muestra los importados. La búsqueda por nombre incluye ambos, salvo filtro `--origin`; `object-info` y las consultas de impacto indican cuándo un Domain solo es destino. `who-uses` devuelve `found=true` cuando el objetivo existe en `objects` (incluso sin relaciones) o tiene relaciones entrantes (incluso sin fila en `objects`); `found=false` solo cuando ambos están ausentes y puede sugerir FQFNs importados por sufijo literal; ver `scripts/README-kb-intelligence.md` y `08`
-- `XpzExportadosPelaIDE`: carpeta donde el usuario graba tanto el `XPZ` completo de la Carga Inicial como los `XPZ` incrementales del día a día
+- `XpzExportadosParaSincronizacao`: entrada del `XPZ` completo de la Carga Inicial y de los `XPZ` incrementales del día a día, de la IDE o de MSBuild
+- `XpzJaSincronizados`: archivo de los `XPZ` ya consumidos; el wrapper de sync los mueve allí tras concluir la materialización y el índice
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus`: área de trabajo para XMLs generados, ajustados o preservados para importación manual en la IDE
 - `PacotesGeradosParaImportacaoNaKbNoGenexus`: área de salida para `import_file.xml` y demás paquetes generados localmente
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus` y `PacotesGeradosParaImportacaoNaKbNoGenexus` son áreas gestionadas por agente, no depósitos generales del usuario; un XML de referencia, ejemplo o template dejado en la frente activa debe bloquear el empaquetado hasta que sea removido o tratado por un camino explícito fuera de la frente
@@ -467,13 +471,15 @@ Si quieres entender la base rápidamente:
 - cuando el usuario no informe nombres alternativos, la KB debe asumir estas subcarpetas estándar:
   - `scripts`
   - `Temp`
-  - `XpzExportadosPelaIDE`
+  - `XpzExportadosParaSincronizacao`
+  - `XpzJaSincronizados`
   - `ObjetosDaKbEmXml`
   - `KbIntelligence`
   - `ObjetosGeradosParaImportacaoNaKbNoGenexus`
   - `PacotesGeradosParaImportacaoNaKbNoGenexus`
-- `XpzExportadosPelaIDE` es la carpeta de entrada donde el usuario de GeneXus graba los `.xpz` que serán procesados
-- después de procesado con éxito por el flujo oficial, el `.xpz` puede renombrarse a `processado_<nome-original>.xpz`
+- `XpzExportadosParaSincronizacao` es la entrada de los `.xpz` que serán procesados: el usuario exporta allí desde la IDE, y el export MSBuild solo publica allí el paquete verificado
+- después de concluido el sync, el wrapper mueve el `.xpz` a `XpzJaSincronizados`; lo que exija una decisión queda en la entrada, con el motivo (ver `xpz-sync`)
+- las dos carpetas son obligatorias: sin una de ellas, sync, export e import se detienen con `AUDIT_REQUIRED`; la carpeta antigua `XpzExportadosPelaIDE` se migra en la auditoría del setup (ver `xpz-kb-parallel-setup`)
 - `scripts` concentra los wrappers `.ps1` que tratan `XPZ` e índice derivado
 - cuando la carpeta paralela de la KB se inicialice desde cero para operar con el flujo oficial de materialización XPZ/XML, el bootstrap técnico mínimo debe incluir los wrappers locales principales en `scripts`
 - no declarar `setup inicial concluido` mientras esa capa mínima de wrappers locales todavía no exista; en ese caso, el estado correcto es `estructura parcial` o `bootstrap incompleto`
@@ -495,16 +501,16 @@ Si quieres entender la base rápidamente:
 - si alguna de esas subcarpetas todavía no existe, el orden recomendado de creación es:
   1. `scripts`
   2. `Temp`
-  3. `XpzExportadosPelaIDE`
-  4. `ObjetosDaKbEmXml`
-  5. `KbIntelligence`
-  6. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
-  7. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+  3. `XpzExportadosParaSincronizacao`
+  4. `XpzJaSincronizados`
+  5. `ObjetosDaKbEmXml`
+  6. `KbIntelligence`
+  7. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
+  8. `PacotesGeradosParaImportacaoNaKbNoGenexus`
 - cuando la carpeta paralela ya esté versionada en Git y el setup inicial parta de estructura vacía, `.gitignore` en la raíz y `.gitkeep` en las subcarpetas vacías forman parte del bootstrap esperado
 - cuando la carpeta paralela todavía no esté versionada en Git, el agente puede ofrecer inicializar versionado Git local como paso opcional; no debe ejecutar `git init` sin aprobación explícita del usuario
 - si el usuario acepta versionado Git local y Git no está funcional en el entorno, el agente puede ofrecer instalarlo u orientar la instalación antes del bootstrap Git
 - cambiar `.gitignore`, la política de versionado o el alcance de archivos rastreados para viabilizar `git add`/`commit` es una decisión de política del repositorio; el agente puede diagnosticar y proponer opciones, pero no debe cambiar esa política automáticamente solo para cerrar la frente
-- cuando `XpzExportadosPelaIDE` todavía no exista, el agente debe preguntar dónde el usuario pretende guardar los `.xpz` antes de continuar con el procesamiento
 - en el setup inicial de la carpeta paralela de la KB, si el camino de la carpeta nativa de la KB no viene informado, el agente debe pedir ese camino al usuario antes de concluir el setup
 - en el setup inicial de la carpeta paralela de la KB, `kb-source-metadata.md` debe nacer en formato compatible con el motor compartido y preservar el campo nominal `last_xpz_materialization_run_at`
 - en el setup inicial de la carpeta paralela de la KB, cuando la carpeta nativa de la KB este confirmada, la identidad estable debe reconciliarse desde la KB nativa local mediante `scripts/Resolve-GeneXusKbIdentity.ps1`; los campos ausentes en `kb-source-metadata.md` pueden ser completados por `scripts/Update-XpzKbSourceMetadataIdentity.ps1` en una frente aprobada, preservando los demas metadatos
@@ -516,7 +522,7 @@ Si quieres entender la base rápidamente:
 - `Source` vacio o incompleto en un XPZ puede ser metadata incompleta de la propia KB; `Source/@kb` completado con GUID de otra KB indica paquete cross-KB y bloquea la importacion headless por agente, encaminando a evaluacion/importacion manual por la IDE
 - cuando `ObjetosDaKbEmXml` todavía no exista, el agente debe tratar esto como KB aún no materializada y detenerse antes de asumir cualquier snapshot
 - al concluir el setup inicial de la carpeta paralela de la KB, el agente debe dejar explícito que la estructura está lista, pero `ObjetosDaKbEmXml` todavía no fue materializada
-- al concluir el setup inicial, el agente debe ofrecer `A)` exportación del `.xpz` full por la IDE hacia `XpzExportadosPelaIDE` o `B)` generación del `.xpz` full a partir de la carpeta nativa de la KB por la trilha `MSBuild`, seguida de materialización de los XMLs
+- al concluir el setup inicial, el agente debe ofrecer `A)` exportación del `.xpz` full por la IDE hacia `XpzExportadosParaSincronizacao` o `B)` generación del `.xpz` full a partir de la carpeta nativa de la KB por la trilha `MSBuild`, seguida de materialización de los XMLs
 - en el cierre del setup inicial, `A)` debe presentarse como camino preferencial y normalmente más rápido; `B)` debe presentarse como camino posible, pero más lento por depender de la trilha via `MSBuild`
 
 ### Automación operativa
@@ -678,7 +684,8 @@ If you want to understand the repository quickly:
 - **Pattern-generated vs authored objects in the index**: starting at `schema_version=4`, the index materializes in the `objects` table whether an object was generated by a Pattern (WorkWith For Web) — columns `is_generated_object` (0/1), `pattern_object_id`, and `instance_key`, extracted from the object-level `<Properties>` (scoped to the root object, never from a nested `<Object>` in a `PackagedModule`); use the deterministic signal and the `--generated`/`--authored` filter (on `search-objects`/`list-by-type`) instead of name heuristics (`ww*`/`*WC`/`*General`/`*Selection`) when separating authored from generated; `search-objects -InstanceKey <name|<GUID>-<name>>` does reverse lookup by instance (lists the objects generated by a WorkWithForWeb instance; auto-detects name vs full key, exact case-insensitive match) and the derived `instance_name` field is served on `object-info`/`search-objects`/`list-by-type`; see `02`, `08`, and `scripts/README-kb-intelligence.md`
 - local `AGENTS.md` and `README.md` files in the parallel folder must not record literal materialization or index timestamps; they must point to `kb-source-metadata.md`, to the local wrapper `-Query index-metadata`, and to the effective gate result. A literal timestamp in those markdown files is documentation drift and a setup pending item; the fix is to replace it with pointers to the authoritative sources, not to update the duplicated value
 - **Domains from packaged modules in KbIntelligence**: with `schema_version=5`, the index includes direct `PackagedModule` Domains by `fullyQualifiedName`, with `origin=packaged-module`; the file path points to the container XML, and the nested object serves only as a relation target, with no outgoing edges. `list-by-type` defaults to authored objects; `--include-imported` or `--origin packaged-module` exposes imported objects. Name searches include both unless filtered by `--origin`; `object-info` and impact queries explain when a Domain is target-only. `who-uses` returns `found=true` when the target exists in `objects` (even without relations) or has incoming relations (even without a row in `objects`); `found=false` only when both are absent and can suggest imported FQFNs by literal suffix; see `scripts/README-kb-intelligence.md` and `08`
-- `XpzExportadosPelaIDE`: folder where the user stores both the full Initial Load `XPZ` and the day-to-day incremental `XPZ` files
+- `XpzExportadosParaSincronizacao`: input for the full Initial Load `XPZ` and the day-to-day incremental `XPZ` files, from the IDE or MSBuild
+- `XpzJaSincronizados`: archive of `XPZ` files already consumed; the sync wrapper moves them there once materialization and index are done
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus`: working area for XMLs generated, adjusted, or preserved for manual IDE import
 - `PacotesGeradosParaImportacaoNaKbNoGenexus`: output area for `import_file.xml` and other locally generated packages
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus` and `PacotesGeradosParaImportacaoNaKbNoGenexus` are agent-managed areas, not general user drop folders; a reference, example, or template XML left in the active front must block packaging until it is removed or handled through an explicit path outside the front
@@ -732,13 +739,15 @@ If you want to understand the repository quickly:
 - when the user does not provide alternative names, the KB must assume these standard subfolders:
   - `scripts`
   - `Temp`
-  - `XpzExportadosPelaIDE`
+  - `XpzExportadosParaSincronizacao`
+  - `XpzJaSincronizados`
   - `ObjetosDaKbEmXml`
   - `KbIntelligence`
   - `ObjetosGeradosParaImportacaoNaKbNoGenexus`
   - `PacotesGeradosParaImportacaoNaKbNoGenexus`
-- `XpzExportadosPelaIDE` is the input folder where the GeneXus user stores the `.xpz` files that will be processed
-- after being successfully processed by the official flow, the `.xpz` can be renamed to `processado_<nome-original>.xpz`
+- `XpzExportadosParaSincronizacao` is the input for the `.xpz` files to be processed: the user exports there from the IDE, and the MSBuild export only publishes a checked package there
+- once the sync is done, the wrapper moves the `.xpz` to `XpzJaSincronizados`; whatever needs a decision stays in the input folder, with the reason (see `xpz-sync`)
+- both folders are mandatory: without either one, sync, export and import stop with `AUDIT_REQUIRED`; the old `XpzExportadosPelaIDE` folder is migrated by the setup audit (see `xpz-kb-parallel-setup`)
 - `scripts` concentrates the `.ps1` wrappers that handle `XPZ` and the derived index
 - when the KB parallel folder is initialized from zero to operate with the official XPZ/XML materialization flow, the minimum technical bootstrap must include the main local wrappers in `scripts`
 - do not declare `initial setup complete` while that minimum local wrapper layer does not exist yet; in that case, the correct status is `partial structure` or `incomplete bootstrap`
@@ -760,16 +769,16 @@ If you want to understand the repository quickly:
 - if any of those subfolders does not exist yet, the recommended creation order is:
   1. `scripts`
   2. `Temp`
-  3. `XpzExportadosPelaIDE`
-  4. `ObjetosDaKbEmXml`
-  5. `KbIntelligence`
-  6. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
-  7. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+  3. `XpzExportadosParaSincronizacao`
+  4. `XpzJaSincronizados`
+  5. `ObjetosDaKbEmXml`
+  6. `KbIntelligence`
+  7. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
+  8. `PacotesGeradosParaImportacaoNaKbNoGenexus`
 - when the parallel folder is already versioned in Git and the initial setup starts from an empty structure, `.gitignore` at the root and `.gitkeep` in empty subfolders are part of the expected bootstrap
 - when the parallel folder is not yet versioned in Git, the agent may offer to initialize local Git versioning as an optional step; it must not run `git init` without explicit user approval
 - if the user accepts local Git versioning and Git is not functional in the environment, the agent may offer to install it or guide the installation before the Git bootstrap
 - changing `.gitignore`, versioning policy, or the scope of tracked files just to make `git add`/`commit` work is a repository policy decision; the agent may diagnose and propose options, but must not change that policy automatically just to close the front
-- when `XpzExportadosPelaIDE` does not exist yet, the agent must ask where the user intends to save the `.xpz` files before continuing with processing
 - in the initial setup of the KB parallel folder, if the native KB folder path is not provided, the agent must ask the user for that path before concluding setup
 - in the initial setup of the KB parallel folder, `kb-source-metadata.md` must start in a format compatible with the shared engine and preserve the nominal `last_xpz_materialization_run_at` field
 - in the initial setup of the KB parallel folder, when the native KB folder is confirmed, stable identity must be reconciled from the local native KB through `scripts/Resolve-GeneXusKbIdentity.ps1`; missing fields in `kb-source-metadata.md` may be filled by `scripts/Update-XpzKbSourceMetadataIdentity.ps1` in an approved front, preserving the remaining metadata
@@ -781,7 +790,7 @@ If you want to understand the repository quickly:
 - empty or incomplete `Source` in an XPZ may be incomplete metadata from the KB itself; `Source/@kb` filled with another KB's GUID indicates a cross-KB package and blocks agent-driven headless import, routing the case to manual IDE evaluation/import
 - when `ObjetosDaKbEmXml` does not exist yet, the agent must treat this as a KB not yet materialized and stop before assuming any snapshot
 - when concluding the initial setup of the KB parallel folder, the agent must make it explicit that the structure is ready, but `ObjetosDaKbEmXml` has not yet been materialized
-- when concluding the initial setup, the agent must offer `A)` full `.xpz` export by the IDE into `XpzExportadosPelaIDE` or `B)` full `.xpz` generation from the native KB folder through the `MSBuild` track, followed by XML materialization
+- when concluding the initial setup, the agent must offer `A)` full `.xpz` export by the IDE into `XpzExportadosParaSincronizacao` or `B)` full `.xpz` generation from the native KB folder through the `MSBuild` track, followed by XML materialization
 - in the initial setup closeout, `A)` must be presented as the preferred and usually faster path; `B)` must be presented as a possible but slower path because it depends on the `MSBuild` track
 
 ### Operational automation

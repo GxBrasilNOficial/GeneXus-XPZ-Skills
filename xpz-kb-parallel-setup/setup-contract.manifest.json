@@ -6,6 +6,7 @@
     "xpz-kb-parallel-setup/examples/*",
     "scripts/Get-XpzSetupContractSignature.ps1",
     "scripts/Test-XpzSetupFreshness.ps1",
+    "scripts/XpzProtectedAreaSupport.ps1",
     "scripts/Set-XpzSetupAuditTimestamp.ps1",
     "scripts/Test-XpzSetupAudit.ps1",
     "scripts/Test-XpzKbIndexGate.ps1",

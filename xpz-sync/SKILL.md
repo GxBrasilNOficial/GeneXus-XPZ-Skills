@@ -8,7 +8,7 @@ description: Executa sincronização ou conferência de XPZ de uma KB GeneXus ch
 Invoca os scripts locais do repositório GeneXus ativo para sincronizar XMLs individuais a partir de um XPZ exportado pela IDE, ou para conferir um export completo da KB.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
-> - **Invariantes críticas:** nunca editar XMLs manualmente nem `ObjetosDaKbEmXml`; nunca rodar `sync` normal com pasta paralela não validada; nunca criar/mover `.xpz` automaticamente para `XpzExportadosPelaIDE` nem prefixar `processado_` antes de sucesso claro; nunca selecionar `processado_` por padrão; nunca tratar XML local de trabalho como snapshot oficial.
+> - **Invariantes críticas:** nunca editar XMLs manualmente nem `ObjetosDaKbEmXml`; nunca rodar `sync` normal com pasta paralela não validada; nunca sincronizar sem as duas áreas de XPZ (`AUDIT_REQUIRED`); nunca mover à mão um `.xpz` entre `XpzExportadosParaSincronizacao` e `XpzJaSincronizados` (o wrapper arquiva); nunca decidir pelo usuário uma pendência de arquivamento; nunca tratar XML local de trabalho como snapshot oficial.
 > - **Mapa de seções críticas (após 46 KB):** `## EXPORTS LEGADOS (GeneXus 9)`, `## CONSTRAINTS`.
 
 ---
@@ -89,25 +89,55 @@ Os nomes exatos dos wrappers são definidos por cada repositório. Consulte o `R
 Quando o usuário não informar nomes alternativos, adotar estas subpastas na raiz da KB:
 
 - `ObjetosDaKbEmXml`: acervo oficial somente leitura para agentes (editar o acervo esperando que o pacote use essa versão é anti-padrão; ver `02-regras-operacionais-e-runtime.md`, anti-padrão "editar acervo esperando que o pacote pegue")
-- `XpzExportadosPelaIDE`: entrada dos `.xpz` exportados pela IDE
+- `XpzExportadosParaSincronizacao`: entrada dos `.xpz` novos, da IDE ou do MSBuild
+- `XpzJaSincronizados`: arquivo dos `.xpz` já consumidos, com o registro local do sync em `.registro`
 - `scripts`: wrappers `.ps1` que tratam `XPZ`
 - `Temp`: destino de artefatos efêmeros de execução, como diretórios temporários de wrappers, logs auxiliares e saídas intermediárias
 - `KbIntelligence`: pasta do índice SQLite derivado e regenerável, quando esse fluxo estiver adotado na KB
 - `ObjetosGeradosParaImportacaoNaKbNoGenexus`: saída de XMLs temporários para importação manual, organizada por frente em subpastas `NomeCurto_GUID_YYYYMMDD`; essa subpasta é a unidade ativa da frente
 - `PacotesGeradosParaImportacaoNaKbNoGenexus`: saída de pacotes `.xml` e, quando necessário, `.xpz`
-- após processamento bem-sucedido, o `.xpz` consumido pode ser renomeado para `processado_<nome-original>.xpz`
-- por padrão, novos fluxos devem ignorar arquivos com prefixo `processado_`
-- se o usuário apontar explicitamente como entrada da rodada um arquivo com prefixo `processado_`, tratar isso como alerta operacional de naming inconsistente, pedir confirmação antes de seguir e deixar o `InputPath` informado prevalecer se o usuário confirmar
-- se alguma subpasta ainda não existir, criar nesta ordem:
-  1. `scripts`
-  2. `Temp`
-  3. `XpzExportadosPelaIDE`
-  4. `ObjetosDaKbEmXml`
-  5. `KbIntelligence`
-  6. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
-  7. `PacotesGeradosParaImportacaoNaKbNoGenexus`
-- se `XpzExportadosPelaIDE` ainda não existir, perguntar onde o usuário quer salvar os `.xpz`
+- esta skill não cria pasta estrutural: se faltar alguma, o caminho é a auditoria de `xpz-kb-parallel-setup`
 - se `ObjetosDaKbEmXml` ainda não existir, parar e tratar a KB como ainda não materializada
+
+### Ciclo do XPZ
+
+As funções ficam em `scripts/XpzProtectedAreaSupport.ps1`; o molde `Update-KbFromXpz.example.ps1` as aplica.
+
+**Precondição.** Sem as duas áreas de XPZ, sync, export e import em pasta paralela param com `AUDIT_REQUIRED`, mesmo que o frescor do setup liberasse a verificação curta. Consumidor não cria as pastas. Os dois nomes são fixos no motor.
+
+**Entrada.** Só entra em `XpzExportadosParaSincronizacao` um XPZ pronto. Da IDE, o usuário exporta direto para lá e confirma o término. Do MSBuild, o pacote nasce em `Temp` e é publicado depois de conferido (`-PublishForSync`; ver `xpz-msbuild-import-export`).
+
+**Sync de um `.xpz` da entrada.** O wrapper:
+
+1. aceita um sync por vez por pasta paralela;
+2. abre o arquivo de modo que ninguém consiga gravar, trocar ou renomear até o fim, e calcula o SHA-256 do conteúdo; se a escrita ainda não terminou, para com exit 14;
+3. registra a tentativa antes de chamar o motor;
+4. materializa e atualiza o índice;
+5. arquiva em `XpzJaSincronizados`, com o mesmo nome ou, se ocupado, com sufixo `_2`, `_3`, e confere o SHA-256 no destino.
+
+Pacote em que tudo veio igual também é arquivado. XML, pasta e `.xpz` fora da entrada seguem como antes: o wrapper sincroniza e não move. `-VerifyOnly` nunca move nem registra.
+
+**O que fica na entrada.** O sync conclui com o exit de sempre, e o resultado do arquivamento sai no stderr, em `ARCHIVE_STATUS: <estado>; <motivo>`:
+
+| Estado | Quando | O que fazer |
+|---|---|---|
+| `archived` | arquivado e conferido | nada |
+| `awaiting-decision` | item preservado por `lastUpdate` mais antigo, pacote sem objetos exportáveis, item de `-ExpectedItems` ausente, máscara de `Source` degradada ou mesmo conteúdo já arquivado | mostrar o motivo e os itens ao usuário; depois da decisão, `-PendingDecision archive` (só arquiva) ou `resync` (repete o sync) |
+| `archive-pending` | sync concluído, movimento falhou | repetir o wrapper com o mesmo `-InputPath`; só o movimento é refeito |
+| `content-changed` | o conteúdo da entrada não é mais o sincronizado | tratar como XPZ novo |
+| `failed` | materialização ou índice falhou | corrigir a causa e repetir; o sync é refeito por inteiro |
+| `unrecorded` | sync concluído, registro local falhou | conferir a causa antes de repetir |
+| `refused` | `-PendingDecision archive` sem sync concluído para aquele conteúdo | sincronizar primeiro |
+
+Gravabilidade parcial é outro sinal e não segura o arquivamento.
+
+**Quando o motor não é chamado,** o stdout fica vazio: exit `10` `AUDIT_REQUIRED`, `12` `SYNC_BUSY`, `13` aguardando decisão, `14` `INPUT_IN_USE`, `1` `INPUT_NOT_FOUND` e `0` quando a chamada só concluiu um arquivamento pendente.
+
+**Interrupção.** Tentativa registrada sem resultado é inconclusiva: a chamada explícita refaz sync e índice. Na primeira carga sem Python (exit `8` do rebuild), o XML já foi gravado e o índice não; instalar o Python e repetir o wrapper com o mesmo XPZ. Com `-Automatic`, usado pelo monitor, conteúdo que falhou ou foi interrompido não é repetido, nem depois de reiniciar o Windows.
+
+**Origem gravada.** `source_xpz` continua com o caminho lido pelo motor, na entrada. O caminho final está no registro e no `ARCHIVE_STATUS`.
+
+**Pasta antiga.** `XpzExportadosPelaIDE` é migrada pelo setup. Pedido em andamento que ainda cite um arquivo dela é atendido pelo caminho renomeado, só para esse arquivo. Se a pasta reaparecer, o wrapper avisa e não seleciona nada dela.
 
 ---
 
@@ -217,7 +247,7 @@ Os wrappers seguem esta convenção de parâmetros:
 4. Ler o `README.md` local para identificar os nomes dos wrappers
 5. Distinguir explicitamente as áreas operacionais locais:
    - `ObjetosDaKbEmXml` = snapshot oficial da KB, materializado em XMLs individuais por objeto e atualizado apenas pelo fluxo oficial do script
-   - `XpzExportadosPelaIDE` = entrada dos `.xpz` exportados pela IDE
+   - `XpzExportadosParaSincronizacao` = entrada dos `.xpz` novos; `XpzJaSincronizados` = arquivo dos já consumidos
    - `ObjetosGeradosParaImportacaoNaKbNoGenexus` = área de trabalho para XML local de importação manual, organizada por frente em subpastas `NomeCurto_GUID_YYYYMMDD`
    - `PacotesGeradosParaImportacaoNaKbNoGenexus` = área de pacotes gerados localmente, mantida plana sem subpastas por frente
    - `scripts` = wrappers `.ps1` que tratam os `XPZ`
@@ -256,8 +286,8 @@ Os wrappers seguem esta convenção de parâmetros:
     - para materialização normal do `XPZ` em `ObjetosDaKbEmXml`, não acrescentar `-FullSnapshot` por conta própria
     - não reinterpretar `XPZ` full como autorização implícita para `-FullSnapshot`; export full e conferência full são coisas diferentes
     - usar `-FullSnapshot` apenas quando o usuário pedir conferência full, quando o wrapper específico de conferência for o escolhido ou quando a documentação local tornar isso requisito explícito
-    - tratar nome iniciado por `processado_` como heurística forte de artefato já consumido, não como verdade absoluta sobre o conteúdo do arquivo
-    - se o `InputPath` explicitamente informado pelo usuário apontar para arquivo com prefixo `processado_`, emitir alerta curto, pedir confirmação e prosseguir somente se o usuário confirmar esse arquivo como insumo correto da rodada atual
+    - escolher automaticamente só `.xpz` de `XpzExportadosParaSincronizacao`; havendo mais de um, confirmar com o usuário qual é o da rodada
+    - `InputPath` explícito em `XpzJaSincronizados` é histórico: avisar que já foi consumido e prosseguir se o usuário confirmar; o arquivo não é movido
     - se houver opcional comparativo como `-ExpectedItems`, lembrar que a
       exposição no wrapper local não prova compatibilidade integral do motor
       compartilhado efetivo; se a primeira execução falhar apenas nesse ponto,
@@ -276,7 +306,7 @@ Os wrappers seguem esta convenção de parâmetros:
     - em pasta que adota `KbIntelligence`, ausência de evidência do refresh deve ser tratada como falha ou defasagem operacional do wrapper local
     - não compensar essa ausência com rebuild manual separado do índice como se fosse fluxo normal
     - se o wrapper não produzir evidência suficiente do refresh, encerrar com bloqueio de compatibilidade e oferecer atualização via `xpz-kb-parallel-setup`
-15. Se o processamento foi concluído com sucesso, permitir renomear o `.xpz` consumido para `processado_<nome-original>.xpz`
+15. Ler `ARCHIVE_STATUS` no stderr e relatá-lo separado do resultado do sync; em `awaiting-decision`, listar os itens e aguardar o usuário (ver **Ciclo do XPZ**)
 16. Reportar: objetos criados, atualizados, ignorados, resíduos removidos, refresh do índice e resumo Git
     - se o resumo do wrapper expuser `MaterializationInterpretation`, usar esse campo como leitura principal do resultado em vez de inferir pela combinação solta de `Created`, `Updated` e `Unchanged`
     - quando o sync em `-FullSnapshot` reconciliar rename por `guid`, reportar `RenamedByGuid` (arquivos renomeados no acervo ou órfãos de mesmo `guid` removidos); em `-VerifyOnly`, reportar `RenameResidualsDetected` (renames detectados sem mover; `null` quando o bloqueio por troca de GUID de item de SDT impediu a busca); esses números explicam por que um nome antigo deixou de existir no acervo e devem ser lidos como rename reconhecido, não como deleção cega
@@ -349,9 +379,10 @@ Os wrappers seguem esta convenção de parâmetros:
 
 ```text
 PastaParalelaDaKb/
-  XpzExportadosPelaIDE/
+  XpzExportadosParaSincronizacao/
+    AjustesFiscal_20260414.xpz
+  XpzJaSincronizados/
     KBCompleta_20260413.xpz
-    processado_AjustesFinanceiro_20260413.xpz
   ObjetosDaKbEmXml/
     Transaction/
       Cliente.xml
@@ -458,9 +489,9 @@ metadata não é gravada. A leitura é encoding-aware
 - NUNCA assumir os nomes dos wrappers sem consultar o `README.md` local
 - NUNCA executar `sync` normal enquanto a pasta paralela da KB ainda estiver indefinida, não montada ou não validada
 - NUNCA mover arquivos entre pastas de trabalho e acervo — responsabilidade do fluxo oficial
-- NUNCA criar ou mover automaticamente `.xpz` para dentro de `XpzExportadosPelaIDE` como se essa pasta fosse saída do agente; ela é a entrada gravada pelo usuário/IDE
-- NUNCA renomear o `.xpz` para `processado_<nome-original>.xpz` antes de sucesso claro no processamento
-- NUNCA selecionar por padrão um arquivo já marcado com prefixo `processado_`
+- NUNCA colocar em `XpzExportadosParaSincronizacao` um `.xpz` incompleto ou não conferido; do MSBuild, só pela publicação prevista
+- NUNCA mover à mão um `.xpz` para `XpzJaSincronizados` nem editar o registro local para simular sucesso
+- NUNCA usar `-PendingDecision` sem decisão explícita do usuário sobre aquele `.xpz`
 - NUNCA tratar XML local gerado para importação manual como se já fosse snapshot oficial da KB
 - NUNCA materializar `XPZ` completo ou parcial na pasta de geração para importação
 - NUNCA tratar XML local de referência, exemplo, template ou molde em `ObjetosGeradosParaImportacaoNaKbNoGenexus` como snapshot oficial ou como lote ativo de importação
@@ -471,8 +502,7 @@ metadata não é gravada. A leitura é encoding-aware
 - NUNCA executar sync normal em pasta que adota `KbIntelligence` se o wrapper local de materialização ainda não encadeia refresh compulsório do índice; oferecer atualização via `xpz-kb-parallel-setup`
 - NUNCA descrever `sync` seguido de rebuild manual separado do índice como fluxo normal em pasta que adota `KbIntelligence`
 - NUNCA usar sync por wrapper antigo para reparar metadado de materialização quando o próprio wrapper está defasado; primeiro atualizar/validar wrappers pela trilha de setup
-- NUNCA selecionar automaticamente por padrão um arquivo com prefixo `processado_` quando houver outros candidatos plausíveis para a rodada atual
-- NUNCA tratar prefixo `processado_` como bloqueio absoluto quando o usuário tiver apontado explicitamente o `InputPath`; primeiro emitir alerta operacional e exigir confirmação explícita
+- NUNCA selecionar automaticamente um `.xpz` de `XpzJaSincronizados` ou da antiga `XpzExportadosPelaIDE`
 - NUNCA antecipar atualização manual de `ObjetosDaKbEmXml`
 - NUNCA prosseguir com sync normal quando `ObjetosDaKbEmXml` estiver dirty fora do fluxo oficial; primeiro preserve, restaure e trate como incidente de processo
 - NUNCA tratar edição detectada ou pretendida em `ObjetosDaKbEmXml` para delta ainda não reexportado oficialmente pela KB como detalhe operacional; isso é erro explícito de processo
