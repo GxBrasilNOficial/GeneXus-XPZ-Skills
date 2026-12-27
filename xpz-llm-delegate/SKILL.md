@@ -1036,10 +1036,16 @@ pwsh -NoProfile -Command ". ./scripts/CodexCliSupport.ps1; Resolve-CodexExe"
 
 | Evidência | Classificação |
 |---|---|
-| `BLOCK` de pasta ou executável não encontrado, ou não funcional | falha de descoberta neste ambiente |
+| mensagem que afirma só a ausência da pasta ou do executável | falha de descoberta neste ambiente |
+| `BLOCK` genérico («não encontrado ou não funcional», «nenhum utilizável respondeu a `--version`») | causa não determinada até ver o stderr do candidato |
 | acesso negado a arquivo, log ou pasta do CLI | bloqueio de acesso local |
 | `ENOTFOUND`, erro de DNS ou de conexão | falha de rede neste ambiente |
 | código de saída diferente de zero e stderr vazio | causa não determinada |
+
+Os resolvedores do Codex e do opencode descartam o stderr de `--version`. Diante de um `BLOCK` genérico,
+localizar o candidato (no opencode, `Get-Command opencode -All`) e rodá-lo com `--version` no mesmo
+ambiente, sem suprimir o stderr. Classificar pelo que aparecer; sem candidato, é falha de descoberta; sem
+diagnóstico, manter «causa não determinada».
 
 O texto «Instale/atualize a app», emitido por resolvedores, não prova falta de instalação: conferir antes se
 o caminho citado é redirecionado. Não atribuir à instalação do usuário uma falha medida só no isolamento.
