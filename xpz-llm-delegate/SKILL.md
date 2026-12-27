@@ -655,7 +655,7 @@ Todas as versões locais abaixo foram lidas em 2026-10-24 com `--version` e ajud
 | Claude Code | semantic-only no painel | stdin | disponível | indisponível | `2.1.296`; `--no-session-persistence` trata persistência, não comprova cegueira |
 | GitHub Copilot CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `1.0.86`; `--enable-memory` não comprova isolamento por chamada |
 | Gemini CLI | semantic-only | argv (limite ~30000 caracteres) | disponível | indisponível | `0.54.0`; ajuda mostra retomada/arquivo de sessão, sem rota cega documentada |
-| Antigravity CLI | semantic-only (`public-review`) | argv (limite ~30000 caracteres) | disponível somente para `public` | indisponível | `1.3.2`; modo somente leitura/scratch não comprova isolamento de memória |
+| Antigravity CLI | semantic-only (`public-review`) | argv (limite ~30000 caracteres) | disponível somente para `public` | indisponível | `1.6.4`; modo somente leitura/scratch não comprova isolamento de memória |
 | Grok CLI | semantic-only (v1) | file-prompt (`--prompt-file`; sem teto argv) | disponível somente para `public` | indisponível | `2.0.15`; `--permission-mode plan` + `--tools Read,Grep,Glob`/scratch não comprovam isolamento de memória; `--sandbox` residual |
 
 `stdin`/`argv`/`file-prompt` descreve o transporte do adapter. `git-capable`/`semantic-only` descreve a execução que o revisor faz no painel pré-push. Uma sessão nova, modo `plan`, sandbox somente leitura, scratch ou flag de não persistência não equivalem por si sós a modo cego. Uma chamada delegada nova não recebe automaticamente o transcript do orquestrador nem pareceres anteriores; cada CLI ainda pode ter instruções ou memória próprias.

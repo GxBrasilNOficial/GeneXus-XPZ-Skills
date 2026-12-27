@@ -525,7 +525,7 @@ e confirmação explícita** por frase exata.
 - `-DetailedNavigation` (Boolean, default `false`; opção cara, só pode ser habilitada
   via `-AllowCostlyBuildOptions`)
 - `-FailIfReorg` (Boolean, default `true` — bloqueia build se houver reorg pendente)
-- `-DoNotExecuteReorg` (Boolean, default `false`)
+- `-DoNotExecuteReorg` (Boolean, default `false` - sem efeito prático: ignorado com `FailIfReorg=true`, e `-AllowReorg` o força para `false`; não serve para gerar o script de reorganização sem executá-lo)
 - `-AllowReorg` (switch — quando presente, define `FailIfReorg=false` e
   `DoNotExecuteReorg=false`; em modo interativo exige que o usuário digite `sim` no
   terminal; em modo não-interativo requer `-ConfirmReorg`)
