@@ -626,11 +626,18 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
   [System.IO.File]::WriteAllBytes((Join-Path $r6 'par.bin'), [byte[]](0, 1))
   Write-StruckPdf (Join-Path $r6 'muda.pdf') '' $false
   if ($hasPdfReader) { & $python.Source -B $rotated (Join-Path $r6 'norma-v1.pdf') 270 }
+  # Mesma planilha, com a coluna Nome uma posição adiante e sem os comentários.
+  $sheet6 = Join-Path $r6 'z-planilha.xlsx'
+  Write-Workbook $sheet6 'Aba' (@(, @('Codigo', 'Nome', '')) + @(1..60 | ForEach-Object { , @("C$_", "NOME-$_ do codigo", '') }))
+  $zip6 = [System.IO.Compression.ZipFile]::Open($sheet6, 'Update')
+  try { [void]$zip6.CreateEntry('xl/comments1.xml') } finally { $zip6.Dispose() }
   [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'base')
   & git -C $r6 branch base-ref
   Set-XpzPrePushSelfTestFile $r6 'Nova.md' (& $body 'RESERVADO' 'y')
   [System.IO.File]::WriteAllBytes((Join-Path $r6 'novo.bin'), [byte[]](0, 2))
   Write-StruckPdf (Join-Path $r6 'muda.pdf') 'prazo de dez dias' $false
+  Remove-Item -LiteralPath $sheet6
+  Write-Workbook $sheet6 'Aba' (@(, @('Codigo', '', 'Nome')) + @(1..60 | ForEach-Object { , @("C$_", '', "NOME-$_ do codigo") }))
   if ($hasPdfReader) { & $python.Source -B $rotated (Join-Path $r6 'norma-v2.pdf') }
   [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'delta')
   $p6 = Write-Phase1 $r6 'base-ref'
@@ -647,6 +654,10 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
   Assert-Refused (Invoke-Pass $r6 'Record' ($pair6 + 'Atas/velha.md')) 'registro de fechamento' 'registro fora do delta como versão anterior'
   [void](Invoke-Pass $r6 'Record' ($pair6 + 'par.bin'))
   [void](Complete-Piece $r6 (Read-Piece (Invoke-Pass $r6 'Next').stdout) (New-Study $r6 'COMPARADO'))
+  [void](Invoke-Pass $r6 'Record' @('-Kind', 'extraction', '-Id', (& $idAt $o7 'z-planilha.xlsx')))
+  $out6 = & $shown $o7 'z-planilha.xlsx'
+  Assert-True ($out6 -match '(?m)^-.*\[colunas preenchidas: 1, 2\]' -and $out6 -match '(?m)^\+.*\[colunas preenchidas: 1, 3\]' -and $out6 -notmatch 'NOME-30 do') "coluna que mudou de lugar deveria aparecer na comparação: $out6"
+  Assert-True ($out6 -match 'a versão anterior tinha, e a nova não tem.*: comments;') "conteúdo não lido que sumiu deveria ser avisado: $out6"
   if ($hasPdfReader) {
     $pdf6 = @('-Kind', 'extraction', '-Id', (& $idAt $o7 'muda.pdf'))
     [void](Invoke-Pass $r6 'Record' $pdf6)
@@ -680,6 +691,9 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
   Write-Zip (Join-Path $r7 'misto.zip') ([ordered]@{
       'leia.txt' = 'VISIVEL'; $record7 = 'CONCLUSAO-SECRETA a'; "kb/$($record7.Replace('1.1', '1.2'))" = 'CONCLUSAO-SECRETA b'
       'Revisao-Fechamento-1.3-Perguntas-e-Respostas.md' = 'CONCLUSAO-SECRETA c'; 'outro-nome.md' = "CONCLUSAO-SECRETA antiga`r`n" })
+  # Entrada igual a arquivo do delta: só citada enquanto os dois forem iguais.
+  Set-XpzPrePushSelfTestFile $r7 'manual.txt' 'MANUAL-NO-ZIP'
+  Write-Zip (Join-Path $r7 'com-copia.zip') ([ordered]@{ 'manual.txt' = 'MANUAL-NO-ZIP' })
   Write-Zip (Join-Path $r7 'so-registro.zip') ([ordered]@{ $record7 = 'CONCLUSAO-SECRETA' })
   Write-Zip (Join-Path $r7 'ata.zip') ([ordered]@{ 'Atas/reuniao.md' = 'CONCLUSAO-SECRETA nova'; 'outra/reuniao.md' = 'HOMONIMO' })
   Write-Zip (Join-Path $r7 'com-binario.zip') ([ordered]@{ $record7 = 'CONCLUSAO-SECRETA'; 'dado.bin' = "a`0b" })
@@ -720,7 +734,13 @@ open(sys.argv[1], "wb").write((body + "trailer << /Size %d /Root 1 0 R >>\nstart
   Assert-True ($warned -eq 2 -and $current -match 'todas as mudanças têm estudo') "percurso dos ZIPs deveria chegar ao fim com dois avisos; obtido $warned`: $current"
   $second7 = & $open7 @('-Replace', '-ImportFrom', $first7.json.passId, '-RecordName', 'Atas/reuniao.md')
   $zips = & $shown7 $second7
-  Assert-True ($zips['ata.zip'] -match 'HOMONIMO' -and $zips['ata.zip'] -notmatch 'CONCLUSAO-SECRETA' -and $second7.json.importedToConfirm -eq 4) "registro apontado pelo responsável deveria sair só pelo nome dentro do ZIP, sem aproveitar o estudo dele: $($second7.stdout) $($zips['ata.zip'])"
+  Assert-True ($zips['ata.zip'] -match 'HOMONIMO' -and $zips['ata.zip'] -notmatch 'CONCLUSAO-SECRETA' -and $second7.json.importedToConfirm -eq 6) "registro apontado pelo responsável deveria sair só pelo nome dentro do ZIP, sem aproveitar o estudo dele: $($second7.stdout) $($zips['ata.zip'])"
+  Set-XpzPrePushSelfTestFile $r7 'manual.txt' 'MANUAL-MUDADO'
+  [void](New-XpzPrePushSelfTestCommit -Root $r7 -Message 'manual mudou')
+  $p7 = Write-Phase1 $r7 'base-ref'
+  $third7 = & $open7 @('-Replace', '-ImportFrom', $second7.json.passId)
+  $after = (& $shown7 $third7)['com-copia.zip']
+  Assert-True ($zips['com-copia.zip'] -match 'mesmo conteúdo de manual\.txt' -and $after -match 'MANUAL-NO-ZIP' -and $third7.json.importedToConfirm -eq 4) "estudo de ZIP cujo trecho mudou não deveria ser aproveitado: $($third7.stdout) $after"
 
   'XPZ_KB_CLOSURE_PASS_SELFTEST_OK'
 }

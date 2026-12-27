@@ -670,6 +670,8 @@ function Format-WorkbookCells {
     $head = -1; $most = 0
     for ($i = 0; $i -lt $s.rows.Count; $i++) { if ($s.rows[$i].Count -gt $most) { $most = $s.rows[$i].Count; $head = $i } }
     if ($head -lt 0) { continue }
+    # Coluna que muda de lugar com o mesmo título não altera as linhas de baixo; aparece aqui.
+    "[colunas preenchidas: $(@($s.rows | ForEach-Object { $_.Keys } | Sort-Object -Unique) -join ', ')]"
     $header = $s.rows[$head]
     # Título repetido leva o número da coluna: sem isso, valor que muda de coluna não aparece.
     # Limite aceito: título que seja, ao pé da letra, «coluna N», com a coluna N sem título.
@@ -762,7 +764,8 @@ function New-FileChanges {
   }
   if ($File.status -eq 'A' -and $null -eq $newText -and $File.path.EndsWith('.zip', [System.StringComparison]::OrdinalIgnoreCase)) {
     $z = ConvertTo-ZipMaterial $newBytes $KnownContent $recordEntries
-    if ($null -ne $z) { return [pscustomobject]@{ unit = 'binário'; lines = $z.lines; hash = $binaryHash; binary = $false; comparedWith = $z.summary } }
+    # O trecho depende dos outros arquivos do delta: se ele mudar, o estudo não é aproveitado.
+    if ($null -ne $z) { return [pscustomobject]@{ unit = 'binário'; lines = $z.lines; hash = "$binaryHash|$(Get-Sha256 ($z.lines -join "`n"))"; binary = $false; comparedWith = $z.summary } }
   }
   if ($File.status -eq 'A' -and $null -ne $newText -and $null -ne $Pair) {
     $pairText = ConvertFrom-Blob (Invoke-GitBytes -Arguments @('cat-file', 'blob', $Pair.blob))
@@ -1504,6 +1507,8 @@ function Invoke-RecordCommand {
           if ($null -eq $oldBook) { Deny "$pairName não é planilha que o caderno leia: conferir o caminho ou repetir sem -PreviousPath" }
         }
         if ($book.unread.Count) { $display.Add("[não lido nesta planilha: $($book.unread -join ', '); abrir o arquivo se for preciso]") }
+        $gone = @(if ($null -ne $oldBook) { $oldBook.unread | Where-Object { $book.unread -notcontains $_ } })
+        if ($gone.Count) { $display.Add("[a versão anterior tinha, e a nova não tem, conteúdo que o caderno não lê: $($gone -join ', '); abrir a anterior se for preciso]") }
         if ($null -ne $oldBook) { $w = ConvertTo-PairMaterial (Format-WorkbookCells $oldBook) (Format-WorkbookCells $book) "[planilha: só a diferença em relação a: $pairName. Cada linha é uma célula: chave da linha | coluna: valor]" $equalNote }
         if ($null -eq $w) {
           $texts[$label] = Format-WorkbookRows $book

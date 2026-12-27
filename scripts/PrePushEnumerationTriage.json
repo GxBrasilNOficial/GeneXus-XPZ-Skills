@@ -1087,17 +1087,18 @@
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
       "file": "xpz-llm-delegate/SKILL.md",
-      "unitHash": "850a2e4248b906e29391db558196b716157836d6dcbeb6749f1da508707491e3",
+      "unitHash": "1e39529eef431a0c50576819f2c937484c67d22e6701d58de0851d2bbf6664d3",
       "listedMembers": [
+        "antigravity",
         "grok",
         "opencode"
       ],
       "verdict": "non-gap",
-      "reason": "Nota de medição de versões: OpenCode e Grok são exceções datadas à leitura de 2026-10-24, não uma enumeração do conjunto de backends. A nota registra quando cada versão foi revalidada e a limitação da medição da ajuda.",
-      "triagedAt": "2026-12-26",
-      "triagedBy": "DeepSeek V4.1 Flash, com autorização do usuário",
+      "reason": "Nota de medição de versões: OpenCode, Grok e Antigravity são exceções datadas à leitura de 2026-10-24, não uma enumeração do conjunto de backends. A nota registra quando cada versão foi revalidada e a limitação da medição da ajuda.",
+      "triagedAt": "2026-12-27",
+      "triagedBy": "Claude Opus 5.6, com autorização do usuário",
       "kind": "closed",
-      "excerpt": "Todas as versões locais abaixo foram lidas em 2026-10-24 ... exceto OpenCode ... e Grok ..."
+      "excerpt": "Todas as versões locais abaixo foram lidas em 2026-10-24 ... exceto OpenCode ..., Grok ..., e Antigravity ..."
     },
     {
       "code": "BACKEND_ENUMERATION_SUBSET",
