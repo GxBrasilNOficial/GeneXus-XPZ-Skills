@@ -3,6 +3,8 @@
 Registro de tasks, funcionalidades ou abordagens que foram avaliadas e descartadas
 explicitamente, com o motivo documentado para evitar reavaliação desnecessária no futuro.
 
+Se uma ideia descartada/rejeitada tinha plano ativo em `planos-de-melhoria/`, o plano deve ser encerrado com o motivo e arquivado em `historico/<frente>/`; esta entrada mantém a decisão de descarte e deve apontar para o plano arquivado. Aplique o fluxo documentado em `planos-de-melhoria/AGENTS.md`, sem deixar plano rejeitado na pasta de frentes abertas.
+
 ---
 
 ## BulkCopyKnowledgeBase

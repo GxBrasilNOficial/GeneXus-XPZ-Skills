@@ -15,6 +15,16 @@
 - Cada plano deve informar estado, data da última revisão e próximo passo concreto; registrar também o que ainda não foi revalidado. Handoff entre sessões é um uso possível, mas não substitui esse estado rastreável.
 - Alterações em planos devem ser localizadas, preservar UTF-8 sem BOM e LF e ser revisadas após a gravação. Commit, push e encerramento da frente permanecem decisões distintas.
 
+## Ciclo de vida e encerramento
+
+- Esta pasta contém somente frentes ainda abertas, inclusive as pausadas que mantêm uma próxima ação. Todo plano cuja frente seja concluída, rejeitada ou cancelada deve sair daqui e ser arquivado em `historico/<frente>/`; não o mantenha na pasta ativa só porque seu conteúdo ainda parece útil.
+- Antes de arquivar, atualize o próprio plano com estado e data de encerramento, resultado/resolução ou motivo de rejeição/cancelamento, e links para o contrato normativo vigente e os commits materiais da frente, quando existirem. Preserve o percurso útil como histórico, sem duplicar o contrato atual.
+- Se a frente originou uma entrada em `999-ideias-pendentes.md`, resolva-a antes de retirá-la: conclusão vai ao arquivo mensal `historico/IdeiasImplementadas_YYYYMM.md`, segundo a política do topo do `999`; rejeição/descarte vai ao `998-ideias-descartadas-e-porque.md`. O registro correspondente no `999` ou `998` complementa o plano arquivado; não o substitui. Inclua a rastreabilidade exigida por `historico/AGENTS.md` quando houver resolução implementada com commit material.
+- Cancelar o plano, por si só, não significa rejeitar a ideia. Se ela continuar válida e pendente, mantenha a entrada no `999` com estado atualizado, indicando que não há plano ativo; só rejeição/descarte da ideia vai ao `998`.
+- Contratos e regras normativas continuam no documento ativo responsável, mesmo após a conclusão da implementação. Arquive o plano/handoff, não o dono normativo.
+- Antes de mover o plano, procure e atualize referências explícitas ao caminho antigo, uma frente por vez; confira especialmente `09-inventario-e-rastreabilidade-publica.md`, `CHANGELOG.md`, `999-ideias-pendentes.md`, scripts e outros documentos da própria frente. Siga também `historico/README.md` e `historico/AGENTS.md` para a organização e o registro mensal.
+- A regra de arquivamento se aplica imediatamente aos planos ativos desta pasta. Planos legados já concluídos e mantidos fora dela não devem ser movidos em lote: classifique cada documento e suas referências separadamente antes de propor a mudança.
+
 ## Organização e diagramação dos planos
 
 - Use um único título `#`. Logo abaixo, mantenha um bloco inicial curto com a natureza não normativa do plano, o estado, a data da última revisão e o próximo passo concreto. O objetivo pode ficar nesse bloco ou na primeira seção, conforme a clareza; não duplique o mesmo estado em vários lugares.

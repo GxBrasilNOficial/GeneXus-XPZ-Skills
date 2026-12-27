@@ -48,6 +48,8 @@
 
 - `planos-de-melhoria/` guarda planos duráveis de evolução das skills XPZ; eles orientam investigação e retomada, mas não substituem os documentos normativos nem autorizam implementação.
 - Antes de trabalhar nessa subpasta, ler também `planos-de-melhoria/AGENTS.md` e o plano específico. Revalidar premissas e evidências atuais antes de implementar qualquer proposta.
+- Quando uma entrada do `999-ideias-pendentes.md` virar frente ativa com plano, manter na entrada um link para o plano; o `999` continua sendo o índice de ideias, não uma cópia do plano. Nem toda pendência precisa de plano próprio.
+- Ao encerrar uma frente com plano, seguir o ciclo em `planos-de-melhoria/AGENTS.md`: arquivar o plano em `historico/<frente>/`; mover a ideia ao histórico mensal se resolvida ou ao `998` se rejeitada. Se apenas o plano for cancelado e a ideia continuar válida, mantê-la no `999` com estado atualizado e sem plano ativo. Atualizar os links relacionados. Documentos legados fora da subpasta exigem classificação individual, sem migração em lote.
 - Quando uma decisão for aprovada e comprovada, registrar o contrato no documento normativo responsável; manter no plano o estado da frente, as perguntas abertas e as referências, sem duplicar o contrato final.
 
 ## Trabalho nas skills XPZ
@@ -60,7 +62,7 @@
 - Ao avaliar mudanças em uma skill, verificar o contexto de uso para o qual ela foi projetada. Exemplo: conteúdo embutido em `xpz-skills-setup` pode parecer desatualizado em relação ao ambiente do mantenedor, mas ser correto para quem está configurando um ambiente do zero — os dois contextos coexistem.
 - Lacuna ou erro em skill oficial do GeneXus (`nexa`, `gam` e demais): não editar a skill oficial (ver `xpz-skills-setup/SKILL.md`, seção «Skills oficiais do GeneXus for Agents (payload)»). Quando o assunto afetar o trabalho com XPZ, propor a anotação no `02-regras-operacionais-e-runtime.md`, se for regra geral, ou em `xpz-builder/responsibilities-by-type/`, se for de um tipo de objeto. Dizer o que falta na oficial e quando rever a anotação. Não transformar esta base em manual da linguagem GeneXus.
 - Antes de pesquisar uma task, abordagem ou ideia nova relacionada às skills XPZ, consultar `999-ideias-pendentes.md` e `998-ideias-descartadas-e-porque.md`. O que já foi avaliado está registrado lá — não repetir a pesquisa.
-- Para retirar entradas de `999-ideias-pendentes.md`, seguir a política do topo desse arquivo: destino da resolução e do descarte, e releitura do estado atual antes de propor migração.
+- Para retirar entradas de `999-ideias-pendentes.md`, seguir a política do topo desse arquivo e o ciclo dos planos em `planos-de-melhoria/AGENTS.md`: reler o estado atual, separar a resolução do descarte e arquivar qualquer plano vinculado antes de fechar a frente.
 - Ao usar ou contornar os scripts desta base, seguir a seção `Scripts das skills XPZ`.
 - Setup do registro das skills XPZ (`xpz-skills-setup`) e de componentes MCP (`xpz-mcp-integrations-setup`) é feito somente a partir desta pasta, lendo o `SKILL.md` correspondente. Os efeitos (vínculos das skills XPZ, configuração de cliente do Jev) valem globalmente; essas duas skills não são vinculadas nos harnesses e não se espera encontrá-las em sessões de outras pastas.
 

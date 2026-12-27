@@ -35,7 +35,7 @@ A documentação consolidada e os scripts desta raiz funcionam como base metodol
 
 Os arquivos abaixo formam a base compartilhada principal desta raiz, consolidada para facilitar leitura, manutenção e uso controlado.
 
-Além dessa base principal, a raiz também pode conter documentação operacional complementar de frentes ativas, quando ela ainda precisar permanecer visível fora de `historico/`.
+Além dessa base principal, a raiz também pode conter documentação operacional complementar de frentes ativas, quando ela ainda precisar permanecer visível fora de `historico/`. Planos de melhoria ficam em `planos-de-melhoria/` enquanto a frente estiver aberta; planos concluídos, rejeitados ou cancelados são arquivados em `historico/<frente>/`. Documentos legados que ainda estejam em outro lugar são classificados individualmente, sem migração em lote. O contrato normativo vigente permanece no documento responsável.
 
 - `00-indice-da-base-genexus-xpz-xml.md`
 - `01-base-empirica-geral.md`
@@ -300,7 +300,7 @@ Este repositorio reúne documentación consolidada sobre análisis estructural d
 
 Los archivos de abajo forman la base compartida principal de esta raíz, consolidada para facilitar lectura, mantenimiento y uso controlado.
 
-Además de esa base principal, la raíz también puede contener documentación operativa complementaria de frentes activas, cuando todavía necesite permanecer visible fuera de `historico/`.
+Además de esa base principal, la raíz también puede contener documentación operativa complementaria de frentes activas, cuando todavía necesite permanecer visible fuera de `historico/`. Los planes de mejora se guardan en `planos-de-melhoria/` mientras la iniciativa siga abierta; los planes concluidos, rechazados o cancelados se archivan en `historico/<frente>/`. Los documentos heredados que aún estén en otra ubicación se clasifican individualmente, sin migraciones por lotes. El contrato normativo vigente permanece en el documento responsable.
 
 - `00-indice-da-base-genexus-xpz-xml.md`
 - `01-base-empirica-geral.md`
@@ -565,7 +565,7 @@ This repository contains consolidated documentation about structural analysis of
 
 The files below form the main shared base in this root, consolidated to make reading, maintenance, and controlled use easier.
 
-In addition to that main base, the root may also contain complementary operational documentation for active workstreams when it still needs to remain visible outside `historico/`.
+In addition to that main base, the root may also contain complementary operational documentation for active workstreams when it still needs to remain visible outside `historico/`. Improvement plans stay in `planos-de-melhoria/` while the workstream is open; completed, rejected, or canceled plans are archived in `historico/<frente>/`. Legacy documents still located elsewhere are classified individually, with no bulk migration. The current normative contract remains in its responsible document.
 
 - `00-indice-da-base-genexus-xpz-xml.md`
 - `01-base-empirica-geral.md`
