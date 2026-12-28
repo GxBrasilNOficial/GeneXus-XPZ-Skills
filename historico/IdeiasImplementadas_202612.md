@@ -98,4 +98,4 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 
 ### Rastreabilidade
 
-- hash no commit seguinte (`Limita aos arquivos versionados a varredura de skills da pré-push`) — commit material: gate, self-test, `CHANGELOG` e retirada desta entrada do 999.
+- `fd8c5c6f` (`Limita aos arquivos versionados a varredura de skills da pré-push`) — commit material: gate, self-test, `CHANGELOG` e retirada desta entrada do 999.
