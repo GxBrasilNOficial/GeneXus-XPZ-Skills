@@ -41,6 +41,11 @@
                                             exit_code_not_propagated quando Test-*KbFullSnapshot,
                                             Test-*KbPackageCollision, New-*KbImportPackage ou New-*KbFront
                                             nao repassa o codigo de saida do script que chama;
+                                            managed_sync_contract_missing quando Update-*KbFromXpz nao
+                                            usa a sessao de sync do molde (Open-XpzSyncSession);
+                                            legacy_xpz_transfer_areas quando Test-*KbStructure nao exige
+                                            XpzExportadosParaSincronizacao e XpzJaSincronizados; nos dois,
+                                            realinhar ao molde depois da migracao das areas de XPZ;
                                             help_example_undeclared_param:-<flag> quando o comment-based help
                                             do wrapper invoca o proprio script num .EXAMPLE com uma flag que o
                                             binder advanced rejeitaria — so em script advanced com param()

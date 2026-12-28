@@ -211,7 +211,7 @@ Se você quer entender a base rapidamente:
   - `PacotesGeradosParaImportacaoNaKbNoGenexus`
 - `XpzExportadosParaSincronizacao` é a entrada dos `.xpz` que serão processados: o usuário exporta para lá pela IDE, e o export MSBuild só publica ali o pacote conferido
 - depois do sync concluído, o wrapper move o `.xpz` para `XpzJaSincronizados`; o que exigir decisão fica na entrada, com o motivo (ver `xpz-sync`)
-- as duas pastas são obrigatórias: sem uma delas, sync, export e import param com `AUDIT_REQUIRED`; a pasta antiga `XpzExportadosPelaIDE` é migrada pela auditoria do setup (ver `xpz-kb-parallel-setup`)
+- as duas pastas são obrigatórias: sem uma delas, sync, export, preview e import param com `AUDIT_REQUIRED`; a pasta antiga `XpzExportadosPelaIDE` é migrada pela auditoria do setup (ver `xpz-kb-parallel-setup`)
 - `scripts` concentra os wrappers `.ps1` que tratam `XPZ` e índice derivado
 - quando a pasta paralela da KB for inicializada do zero para operar com fluxo oficial de materialização XPZ/XML, o bootstrap técnico mínimo deve incluir os wrappers locais principais em `scripts`
 - não declarar `setup inicial concluido` enquanto essa camada mínima de wrappers locais ainda não existir; nesse caso, o status correto e `estrutura parcial` ou `bootstrap incompleto`
@@ -478,7 +478,7 @@ Si quieres entender la base rápidamente:
   - `PacotesGeradosParaImportacaoNaKbNoGenexus`
 - `XpzExportadosParaSincronizacao` es la entrada de los `.xpz` que serán procesados: el usuario exporta allí desde la IDE, y el export MSBuild solo publica allí el paquete verificado
 - después de concluido el sync, el wrapper mueve el `.xpz` a `XpzJaSincronizados`; lo que exija una decisión queda en la entrada, con el motivo (ver `xpz-sync`)
-- las dos carpetas son obligatorias: sin una de ellas, sync, export e import se detienen con `AUDIT_REQUIRED`; la carpeta antigua `XpzExportadosPelaIDE` se migra en la auditoría del setup (ver `xpz-kb-parallel-setup`)
+- las dos carpetas son obligatorias: sin una de ellas, sync, export, preview e import se detienen con `AUDIT_REQUIRED`; la carpeta antigua `XpzExportadosPelaIDE` se migra en la auditoría del setup (ver `xpz-kb-parallel-setup`)
 - `scripts` concentra los wrappers `.ps1` que tratan `XPZ` e índice derivado
 - cuando la carpeta paralela de la KB se inicialice desde cero para operar con el flujo oficial de materialización XPZ/XML, el bootstrap técnico mínimo debe incluir los wrappers locales principales en `scripts`
 - no declarar `setup inicial concluido` mientras esa capa mínima de wrappers locales todavía no exista; en ese caso, el estado correcto es `estructura parcial` o `bootstrap incompleto`
@@ -745,7 +745,7 @@ If you want to understand the repository quickly:
   - `PacotesGeradosParaImportacaoNaKbNoGenexus`
 - `XpzExportadosParaSincronizacao` is the input for the `.xpz` files to be processed: the user exports there from the IDE, and the MSBuild export only publishes a checked package there
 - once the sync is done, the wrapper moves the `.xpz` to `XpzJaSincronizados`; whatever needs a decision stays in the input folder, with the reason (see `xpz-sync`)
-- both folders are mandatory: without either one, sync, export and import stop with `AUDIT_REQUIRED`; the old `XpzExportadosPelaIDE` folder is migrated by the setup audit (see `xpz-kb-parallel-setup`)
+- both folders are mandatory: without either one, sync, export, preview and import stop with `AUDIT_REQUIRED`; the old `XpzExportadosPelaIDE` folder is migrated by the setup audit (see `xpz-kb-parallel-setup`)
 - `scripts` concentrates the `.ps1` wrappers that handle `XPZ` and the derived index
 - when the KB parallel folder is initialized from zero to operate with the official XPZ/XML materialization flow, the minimum technical bootstrap must include the main local wrappers in `scripts`
 - do not declare `initial setup complete` while that minimum local wrapper layer does not exist yet; in that case, the correct status is `partial structure` or `incomplete bootstrap`

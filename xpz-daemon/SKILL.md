@@ -49,7 +49,7 @@ Do NOT use this skill para:
 
 ## RESPONSABILIDADES
 
-- Resolver a pasta a monitorar pelo contexto ou perguntar ao usuário
+- Monitorar sempre `XpzExportadosParaSincronizacao` da pasta paralela, nome fixo; sem as duas áreas de XPZ, parar e pedir a auditoria de `xpz-kb-parallel-setup`
 - Identificar o nome da KB (pelo nome da pasta-pai ou perguntar ao usuário)
 - Criar o script `.ps1` do watcher (ou reutilizar se já existe)
 - Registrar no Task Scheduler com nome único por KB (ex: `XpzDaemon_KBExemplo`)

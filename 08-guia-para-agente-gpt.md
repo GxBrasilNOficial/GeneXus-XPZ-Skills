@@ -866,7 +866,7 @@ Omitir a `Part` `Events` no XML submetido **não a apaga**: o objeto mantém a `
 - se a estrutura de pastas e documentos estiver pronta, mas a camada mínima de wrappers locais ainda não existir, o status correto e `estrutura parcial` ou `bootstrap incompleto`, não `setup concluido`
 - `Test-*KbSourceSanity.ps1` e wrapper recomendado quando a pasta também adotar fluxo local de geração e empacotamento; sua ausencia isolada não impede, por si só, reconhecer a camada mínima do fluxo oficial de materialização ou de `KbIntelligence`
 - se o setup inicial registrar memoria local provisoria como `ObjetosDaKbEmXml ainda nao materializada`, `aguardando primeiro XPZ` ou equivalente, esse estado precisa ser atualizado ou neutralizado depois da primeira materialização oficial bem-sucedida
-- se `XpzExportadosParaSincronizacao` ou `XpzJaSincronizados` faltar, sync, export e import param com `AUDIT_REQUIRED`; criar ou migrar só pela auditoria de `xpz-kb-parallel-setup`
+- se `XpzExportadosParaSincronizacao` ou `XpzJaSincronizados` faltar, sync, export, preview e import param com `AUDIT_REQUIRED`; criar ou migrar só pela auditoria de `xpz-kb-parallel-setup`
 - depois do sync, ler `ARCHIVE_STATUS` no stderr: o wrapper move o `.xpz` consumido para `XpzJaSincronizados`, ou o mantém na entrada com o motivo (ver `xpz-sync/SKILL.md`, **Ciclo do XPZ**)
 - se `ObjetosDaKbEmXml` ainda não existir, tratar a KB como ainda não materializada e parar antes de assumir snapshot
 - se `KbIntelligence` ainda não existir, tratar isso como ausencia da camada derivada de triagem, não como ausencia do snapshot oficial; preparar a pasta e os wrappers locais antes de depender de `xpz-index-triage`

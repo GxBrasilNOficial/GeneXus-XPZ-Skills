@@ -103,7 +103,7 @@ Quando o usuário não informar nomes alternativos, adotar estas subpastas na ra
 
 As funções ficam em `scripts/XpzProtectedAreaSupport.ps1`; o molde `Update-KbFromXpz.example.ps1` as aplica.
 
-**Precondição.** Sem as duas áreas de XPZ, sync, export e import em pasta paralela param com `AUDIT_REQUIRED`, mesmo que o frescor do setup liberasse a verificação curta. Consumidor não cria as pastas. Os dois nomes são fixos no motor.
+**Precondição.** Sem as duas áreas de XPZ, sync, export, preview e import em pasta paralela param com `AUDIT_REQUIRED`, mesmo que o frescor do setup liberasse a verificação curta. Consumidor não cria as pastas. Os dois nomes são fixos no motor.
 
 **Entrada.** Só entra em `XpzExportadosParaSincronizacao` um XPZ pronto. Da IDE, o usuário exporta direto para lá e confirma o término. Do MSBuild, o pacote nasce em `Temp` e é publicado depois de conferido (`-PublishForSync`; ver `xpz-msbuild-import-export`).
 

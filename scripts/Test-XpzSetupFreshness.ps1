@@ -116,7 +116,7 @@ if ($storedSignatureHash -ne $currentSignature.signatureHash) {
     exit 0
 }
 
-# Contrato em dia nao basta: sem as duas areas de XPZ, sync, export e import param.
+# Contrato em dia nao basta: sem as duas areas de XPZ, sync, export, preview e import param.
 . (Join-Path $PSScriptRoot 'XpzProtectedAreaSupport.ps1')
 $transferAreas = Get-XpzTransferAreaState -ParallelKbRoot $KbParallelRoot
 if (-not $transferAreas.Ready) {
