@@ -81,8 +81,10 @@
 - Suspeitas da primeira passada: `<lista ou nenhuma>` (em código, com o caso real ou «caso real não confirmado»)
 - Registro da versão em revisão, só pelo nome: `<caminho; existe | não existe>`
 
-> A última linha é a pergunta que o caderno traz. Usar só uma: a primeira, com registro da versão em revisão; a segunda, sem ele.
+> A última linha é a pergunta que o caderno traz. Usar só uma: a primeira, com registro da versão em revisão; a segunda, com registro já consultado na passada de onde vieram os estudos; a terceira, sem registro.
 
 Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?
+
+O registro desta versão já foi consultado na passada anterior. Posso agora retomar as decisões dela e confrontá-las com este parecer?
 
 Não há registro anterior desta versão. Posso seguir para as decisões desta primeira passada e, no fim, propor o texto do registro?
