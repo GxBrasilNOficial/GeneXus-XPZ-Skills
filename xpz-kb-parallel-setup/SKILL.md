@@ -349,7 +349,7 @@ Do NOT use this skill for:
 - Se a pasta paralela ainda não estiver versionada em Git, o agente pode oferecer inicializar versionamento Git local como passo opcional de apoio; a decisão pertence ao usuário
 - Não executar `git init` por conta própria no setup inicial
 - Ao criar `.gitignore` — independente de o repositório já estar versionado ou não — cobrir obrigatoriamente: `Temp`, `KbIntelligence` (apenas `kb-intelligence.sqlite` e `kb-intelligence-validation.json`), `ObjetosGeradosParaImportacaoNaKbNoGenexus`, `PacotesGeradosParaImportacaoNaKbNoGenexus`, `XpzExportadosParaSincronizacao` e `XpzJaSincronizados`; `ObjetosDaKbEmXml` não deve ser ignorado pelo `.gitignore` pois e o acervo oficial versionavel
-- Toda pasta coberta no `.gitignore` com o padrão `pasta/*` e `!pasta/.gitkeep` deve ter o arquivo `.gitkeep` correspondente criado no mesmo passo em que o `.gitignore` e gravado; não criar `.gitignore` que referencia `.gitkeep` sem criar o arquivo físico
+- Toda pasta coberta no `.gitignore` com o padrão `pasta/*` e `!pasta/.gitkeep` deve ter o arquivo `.gitkeep` correspondente criado no mesmo passo em que o `.gitignore` e gravado; não criar `.gitignore` que referencia `.gitkeep` sem criar o arquivo físico. Exceção: `XpzExportadosParaSincronizacao` e `XpzJaSincronizados`, com os respectivos `.gitkeep`, são criadas só por `Invoke-XpzTransferAreaMigration -Apply` (seção **Migração das áreas de XPZ**), nunca junto com o `.gitignore`
 - Se o usuário aceitar versionamento Git local e o ambiente não tiver Git funcional, o agente pode oferecer instalar ou orientar a instalacao antes de prosseguir com o bootstrap Git
 - Alterar `.gitignore`, politica de versionamento ou escopo de arquivos rastreados para viabilizar `git add`/`commit` e decisão de politica do repositório; o agente pode diagnosticar e propor opções, mas não deve mudar essa politica automaticamente só para concluir o fechamento
 - Reutilizar o fluxo oficial previsto nas skills e no motor compartilhado antes de considerar qualquer script novo
@@ -722,7 +722,7 @@ A auditoria mostra a situação em `areas-xpz/estrutura` (`OK`, `PENDENTE` ou `C
 A correção entra no plano consolidado e só é aplicada com aprovação. O plano informa a premissa: tudo que está em `XpzExportadosPelaIDE` já foi sincronizado. Não triar por nome: o prefixo `processado_` era opcional, e a falta dele não prova pendência. Se o usuário souber de algum `.xpz` ainda não consumido, combinar antes o destino dele.
 
 1. Parar o monitor da KB, se houver, e esperar o sync em curso.
-2. Se `areas-xpz/gitignore` vier `pending`, propor as entradas das duas pastas (`<pasta>/*` e `!<pasta>/.gitkeep`) antes de qualquer `git add`. Ignorar só `*.xpz` não basta: o sync grava registros `.json` em `XpzJaSincronizados\.registro`.
+2. Se `areas-xpz/gitignore` vier `pending`, propor as entradas das duas pastas (`<pasta>/*` e `!<pasta>/.gitkeep`) antes de qualquer `git add`. Ignorar só `*.xpz` não basta: o sync grava registros `.json` em `XpzJaSincronizados\.registro`. Aqui, não criar as pastas nem os `.gitkeep`: o passo 3 os cria.
 3. Ver o plano e, com aprovação, repetir com `-Apply`:
 
 ```powershell
@@ -738,7 +738,12 @@ pwsh -NoProfile -Command ". '<repo>\scripts\XpzProtectedAreaSupport.ps1'; Invoke
 
 `-Apply` renomeia a pasta legada inteira para `XpzJaSincronizados`, preservando nomes, subpastas e conteúdo, e cria o que faltar, com `.gitkeep`. Resultado `applied`; repetir dá `up-to-date`. Com `collision` ou `blocked`, nada é alterado. Em instalação nova, a mesma chamada cria as duas pastas, e a pasta segue para `pronto_para_primeira_materializacao`: a primeira exportação e o primeiro sync não dependem de índice.
 
-Depois da adoção, `.xpz` em uma `XpzExportadosPelaIDE` recriada só gera aviso; não é movido nem selecionado.
+Depois da adoção, com `XpzJaSincronizados` já em uso, `.xpz` em uma `XpzExportadosPelaIDE` recriada só gera aviso; não é movido nem selecionado.
+
+Se `XpzJaSincronizados` ainda estiver vazia e a pasta antiga tiver arquivos, o resultado é `COLISAO`, e sync, export e import param. Mostrar os arquivos ao usuário e decidir com ele:
+
+- já sincronizados (áreas criadas à mão antes da migração): com aprovação, retirar a `XpzJaSincronizados` vazia e repetir a migração;
+- ainda não consumidos (export feito na pasta antiga): com aprovação, movê-los para `XpzExportadosParaSincronizacao`.
 
 ### Nota de migração do contrato de setup (lote 1)
 
@@ -1105,7 +1110,7 @@ Quando acionado de forma isolada, seguir os mesmos passos de 8.g2.i a 8.g2.vii. 
 
 --- FIM DO BLOCO DE VERIFICACAO DE NAMING ---
 
-9. Validar a existência da estrutura nesta ordem:
+9. Validar a existência da estrutura nesta ordem. As duas áreas de XPZ, se faltarem, são criadas só por `Invoke-XpzTransferAreaMigration -Apply` (seção **Migração das áreas de XPZ**), inclusive em instalação nova:
    - `scripts`
    - `Temp`
    - `XpzExportadosParaSincronizacao`
@@ -1114,7 +1119,7 @@ Quando acionado de forma isolada, seguir os mesmos passos de 8.g2.i a 8.g2.vii. 
    - `KbIntelligence`
    - `ObjetosGeradosParaImportacaoNaKbNoGenexus`
    - `PacotesGeradosParaImportacaoNaKbNoGenexus`
-10. Criar `.gitignore` na raiz quando a pasta paralela estiver versionada em Git ou quando o usuário aceitar preparacao para versionamento futuro; o `.gitignore` deve cobrir: `Temp/*`, `KbIntelligence/kb-intelligence.sqlite`, `KbIntelligence/kb-intelligence-validation.json`, `ObjetosGeradosParaImportacaoNaKbNoGenexus/*`, `PacotesGeradosParaImportacaoNaKbNoGenexus/*`, `XpzExportadosParaSincronizacao/*` e `XpzJaSincronizados/*`; para cada pasta coberta com o padrão `pasta/*`, criar também o arquivo `.gitkeep` correspondente nessa mesma pasta no mesmo passo; não gravar `.gitignore` que referencia `.gitkeep` sem criar o arquivo físico; `ObjetosDaKbEmXml` não deve ser ignorado
+10. Criar `.gitignore` na raiz quando a pasta paralela estiver versionada em Git ou quando o usuário aceitar preparacao para versionamento futuro; o `.gitignore` deve cobrir: `Temp/*`, `KbIntelligence/kb-intelligence.sqlite`, `KbIntelligence/kb-intelligence-validation.json`, `ObjetosGeradosParaImportacaoNaKbNoGenexus/*`, `PacotesGeradosParaImportacaoNaKbNoGenexus/*`, `XpzExportadosParaSincronizacao/*` e `XpzJaSincronizados/*`; para cada pasta coberta com o padrão `pasta/*`, criar também o arquivo `.gitkeep` correspondente nessa mesma pasta no mesmo passo; não gravar `.gitignore` que referencia `.gitkeep` sem criar o arquivo físico; `ObjetosDaKbEmXml` não deve ser ignorado. Exceção: `XpzExportadosParaSincronizacao` e `XpzJaSincronizados`, com os respectivos `.gitkeep`, são criadas só por `Invoke-XpzTransferAreaMigration -Apply` (seção **Migração das áreas de XPZ**), nunca junto com o `.gitignore`
 11. Se a pasta paralela ainda não estiver versionada em Git, o agente pode oferecer inicializar versionamento Git local; não executar `git init` sem aprovacao explicita do usuário
 12. Se o usuário aceitar versionamento Git local e o Git não estiver funcional no ambiente, oferecer instalar ou orientar a instalacao antes do bootstrap Git
 13. Se `kb-source-metadata.md` ainda não existir, criar com o campo nominal `last_xpz_materialization_run_at`, sem inventar formato paralelo desconectado do motor compartilhado. Quando a pasta nativa da KB estiver confirmada, executar `Resolve-GeneXusKbIdentity.ps1` antes da gravacao e preencher também os campos de identidade estavel (`Source/kb (GUID)`, `Source/username`, `Source/UNCPath`, `Source/Version/guid`, `Source/Version/name`); se a resolucao bloquear, criar no máximo metadata parcial e declarar o estado como pendente, nunca como metadata apto para empacotamento. Se `kb-source-metadata.md` já existir, não tocar em campos fora da autoridade corrente — para preencher ausentes ou tratar divergencias, usar frente aprovada de reconciliacao via `Update-XpzKbSourceMetadataIdentity.ps1`, preservando timestamps operacionais reais que o gate de frescor depende.

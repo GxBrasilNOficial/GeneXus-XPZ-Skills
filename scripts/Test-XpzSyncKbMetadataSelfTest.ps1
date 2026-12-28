@@ -304,6 +304,20 @@ exit 0
     Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'collision') 'legada + arquivo sem entrada deveria ser colisao'
     Assert-Cycle ((Test-Path (Join-Path $mig.Legacy 'novo.xpz')) -and (Test-Path (Join-Path $mig.Archive 'processado_a.xpz')) -and -not (Test-Path $mig.Inbox)) 'colisao deveria preservar as duas pastas'
 
+    # --- Areas criadas a mao (.gitkeep junto com o .gitignore) antes da migracao: colisao, nunca up-to-date.
+    $manual = New-TestKb -Name 'manual'
+    foreach ($area in @($manual.Inbox, $manual.Archive)) { [IO.File]::WriteAllText((Join-Path $area '.gitkeep'), '') }
+    [void][IO.Directory]::CreateDirectory($manual.Legacy)
+    [IO.File]::WriteAllText((Join-Path $manual.Legacy '.gitkeep'), '')
+    Assert-Cycle ((Get-XpzTransferAreaState -ParallelKbRoot $manual.Root).Ready) 'pasta antiga sem arquivos nao deveria bloquear'
+    $old = Join-Path $manual.Legacy 'velho.xpz'
+    [IO.File]::WriteAllText($old, 'v')
+    $stopped = Invoke-XpzTransferAreaMigration -ParallelKbRoot $manual.Root -Apply
+    Assert-Cycle ($stopped.Status -eq 'collision' -and (Test-Path $old)) "areas criadas a mao com a antiga ocupada deveriam dar colisao; obtido $($stopped.Status)"
+    # Saida decidida com o usuario: retirar a area vazia e migrar.
+    [IO.Directory]::Delete($manual.Archive, $true)
+    Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $manual.Root -Apply).Status -eq 'applied' -and (Test-Path (Join-Path $manual.Archive 'velho.xpz'))) 'sem a area vazia, a migracao deveria ser aplicada'
+
     # --- .gitignore: "*.xpz" sozinho deixaria o registro .json do sync aparecer no Git.
     $ign = New-TestKb -Name 'ign'
     & git -C $ign.Root init -q 2>$null

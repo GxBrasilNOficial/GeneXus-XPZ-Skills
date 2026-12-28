@@ -148,8 +148,14 @@ function Get-XpzTransferAreaState {
     }
 
     $archiveExists = Test-Path -LiteralPath $archivePath -PathType Container
-    $collision = ($problems.Count -gt 0 -and $archiveExists -and $legacyFileCount -gt 0)
-    if ($collision) {
+    # Arquivo ainda sem uso e pasta antiga ocupada: as areas foram criadas a mao antes da migracao.
+    # Aceitar como pronta deixaria os XPZ antigos para tras. Com qualquer uso, a antiga e so recriacao.
+    $archiveUnused = $archiveExists -and $legacyFileCount -gt 0 -and
+        $null -eq (Get-ChildItem -LiteralPath $archivePath -File -Recurse -Force | Where-Object { $_.Name -ne '.gitkeep' } | Select-Object -First 1)
+    $collision = ($archiveExists -and $legacyFileCount -gt 0 -and ($problems.Count -gt 0 -or $archiveUnused))
+    if ($archiveUnused) {
+        $problems.Add("$($script:XpzArchiveFolderName) esta vazia e $($script:XpzLegacyTransferFolderName) tem $legacyFileCount arquivo(s): area criada antes da migracao ou export feito na pasta antiga; decidir com o usuario")
+    } elseif ($collision) {
         $problems.Add("$($script:XpzLegacyTransferFolderName) e $($script:XpzArchiveFolderName) coexistem; preservar ambas e decidir a migracao")
     } elseif ($problems.Count -gt 0 -and $legacyExists) {
         $problems.Add("$($script:XpzLegacyTransferFolderName) ainda nao foi migrada")
@@ -300,7 +306,7 @@ function Invoke-XpzTransferAreaMigration {
             $next.Add("informar ao usuario a premissa: os $($state.LegacyFileCount) arquivo(s) de $($script:XpzLegacyTransferFolderName) ja foram sincronizados, sem triagem; -Apply so com o plano aprovado")
         }
         if ($gitIgnore -eq 'pending') {
-            $next.Add("propor no .gitignore, antes de qualquer git add: $($script:XpzInboxFolderName)/* | !$($script:XpzInboxFolderName)/.gitkeep | $($script:XpzArchiveFolderName)/* | !$($script:XpzArchiveFolderName)/.gitkeep")
+            $next.Add("propor no .gitignore, antes de qualquer git add: $($script:XpzInboxFolderName)/* | !$($script:XpzInboxFolderName)/.gitkeep | $($script:XpzArchiveFolderName)/* | !$($script:XpzArchiveFolderName)/.gitkeep. Nao criar essas pastas nem os .gitkeep a mao: o -Apply desta migracao os cria")
         }
 
         if ($Apply -and $status -eq 'planned') {

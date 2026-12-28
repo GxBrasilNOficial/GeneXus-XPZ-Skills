@@ -789,7 +789,7 @@ if (-not $transferAreas.Ready) {
     if ($transferAreas.LegacyExists) {
         $transferAreaPremise = "a migracao assume que os $($transferAreas.LegacyFileCount) arquivo(s) de XpzExportadosPelaIDE ja foram sincronizados, sem triagem por nome; informar isso no plano de correcoes"
     }
-    $transferAreaPlan = 'antes de propor o plano, ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md; ordem: 1) informar a premissa e obter aprovacao do plano; 2) .gitignore; 3) Invoke-XpzTransferAreaMigration, primeiro sem -Apply; 4) wrappers locais; 5) AGENTS.md, README.md e monitor; 6) export da IDE para a entrada nova; 7) reauditar'
+    $transferAreaPlan = 'antes de propor o plano, ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md; ordem: 1) informar a premissa e obter aprovacao do plano; 2) .gitignore, sem criar as duas areas nem os .gitkeep delas; 3) Invoke-XpzTransferAreaMigration, primeiro sem -Apply, que cria as areas e os .gitkeep; 4) wrappers locais; 5) AGENTS.md, README.md e monitor; 6) export da IDE para a entrada nova; 7) reauditar'
     if ($transferAreas.Collision) {
         $transferAreaPlan = 'nao migrar: preservar as duas pastas e decidir com o usuario; ler a secao "Migracao das areas de XPZ" em xpz-kb-parallel-setup/SKILL.md'
     }

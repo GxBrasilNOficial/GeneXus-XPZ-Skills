@@ -871,7 +871,7 @@ exit 0
   Assert-True ($ax1.json.estado_operacional_sugerido -eq 'atualizacao_metodologica_pendente') "AX: estado pendente esperado"
   $axPremise = [string]$ax1.json.'areas-xpz/premissa'
   Assert-True ($axPremise -match 'os 1 arquivo' -and $axPremise -notmatch 'antigo\.xpz') "AX: premissa deveria valer para a pasta inteira, sem listar arquivos; obtido $axPremise"
-  Assert-True ($ax1.json.'areas-xpz/roteiro' -match 'gitignore.*Invoke-XpzTransferAreaMigration.*wrappers locais') "AX: roteiro deveria trazer a ordem; obtido $($ax1.stdout)"
+  Assert-True ($ax1.json.'areas-xpz/roteiro' -match 'gitignore, sem criar .*gitkeep.*Invoke-XpzTransferAreaMigration.*wrappers locais') "AX: roteiro deveria trazer a ordem; obtido $($ax1.stdout)"
   Assert-True ($null -eq $rnm.json.PSObject.Properties['areas-xpz/premissa'] -and $null -eq $rnm.json.PSObject.Properties['areas-xpz/roteiro']) "AX: areas prontas nao deveriam emitir premissa nem roteiro"
 
   [void](New-Item -ItemType Directory -Path $archive)
@@ -881,6 +881,10 @@ exit 0
   Assert-True ($ax2.json.'areas-xpz/roteiro' -match '^nao migrar') "AX: colisao nao deveria propor migracao; obtido $($ax2.stdout)"
 
   [void](New-Item -ItemType Directory -Path $inbox)
+  $ax2b = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs $axArgs
+  Assert-True ($ax2b.json.'areas-xpz/estrutura' -eq 'COLISAO' -and $ax2b.json.'areas-xpz/estrutura.evidencia' -match 'vazia') "AX: areas criadas a mao com legado ocupado deveriam dar COLISAO; obtido $($ax2b.stdout)"
+
+  [System.IO.File]::WriteAllText((Join-Path $archive 'consumido.xpz'), 'x', $utf8NoBom)
   $ax3 = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs $axArgs
   Assert-True ($ax3.json.'areas-xpz/estrutura' -eq 'OK' -and $ax3.json.'areas-xpz/aviso' -match '1 arquivo') "AX: legado recriado deveria so avisar; obtido $($ax3.stdout)"
 
