@@ -137,7 +137,7 @@ Gravabilidade parcial é outro sinal e não segura o arquivamento.
 
 **Origem gravada.** `source_xpz` continua com o caminho lido pelo motor, na entrada. O caminho final está no registro e no `ARCHIVE_STATUS`.
 
-**Pasta antiga.** `XpzExportadosPelaIDE` é migrada pelo setup. Pedido em andamento que ainda cite um arquivo dela é atendido pelo caminho renomeado, só para esse arquivo. Se a pasta reaparecer, o wrapper avisa e não seleciona nada dela.
+**Pasta antiga.** `XpzExportadosPelaIDE` é migrada pelo setup. Pedido em andamento que ainda cite um arquivo dela é atendido pelo caminho renomeado, só para esse arquivo. Se a pasta reaparecer com arquivos e `XpzJaSincronizados` já estiver em uso, o wrapper avisa e não seleciona nada dela; se `XpzJaSincronizados` estiver vazia, para com `AUDIT_REQUIRED`.
 
 ---
 

@@ -328,7 +328,7 @@
         },
         {
           "id": "parallel-kb-setup-audit-required",
-          "condition": "Pasta paralela sem XpzExportadosParaSincronizacao ou XpzJaSincronizados. Bloqueio antes do MSBuild; rodar a auditoria de xpz-kb-parallel-setup, sem criar a pasta por conta propria.",
+          "condition": "Pasta paralela sem XpzExportadosParaSincronizacao ou XpzJaSincronizados, ou com arquivos em XpzExportadosPelaIDE e XpzJaSincronizados vazia. Bloqueio antes do MSBuild; rodar a auditoria de xpz-kb-parallel-setup, sem criar a pasta por conta propria.",
           "wrappers": [
             "Invoke-GeneXusXpzExport.ps1",
             "Invoke-GeneXusXpzImport.ps1",

@@ -81,7 +81,8 @@ Contrato de conclusao (rigor KbIntelligence; ver xpz-sync e README da base):
 - .xpz da entrada `XpzExportadosParaSincronizacao`: depois do sucesso, vai para
   `XpzJaSincronizados`. O resultado do arquivamento sai só no stderr, em
   `ARCHIVE_STATUS: ...`, e não altera o exit do sync.
-- Sem chamar o motor (stdout vazio): exit 10 AUDIT_REQUIRED (faltam as áreas de XPZ),
+- Sem chamar o motor (stdout vazio): exit 10 AUDIT_REQUIRED (faltam áreas de XPZ, ou
+  a pasta antiga tem arquivos e `XpzJaSincronizados` está vazia),
   12 SYNC_BUSY, 13 aguardando decisão, 14 INPUT_IN_USE, 1 INPUT_NOT_FOUND e 0 quando
   a chamada só retomou um arquivamento pendente.
 - Falha com mensagem PREREQUISITO AUSENTE: Python 3 utilizavel ausente no rebuild
