@@ -2,7 +2,7 @@
 
 > **Natureza:** plano inicial de trabalho, não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** registro inicial para uma sessão dedicada. Última revisão em 2026-12-27. O usuário pediu reunir aqui as rodadas 2 e 3 discutidas. As escolhas de implementação e ensaio continuam abertas; a organização das pastas foi decidida e implementada.
+**Estado:** registro inicial para uma sessão dedicada. Última revisão em 2026-12-28. O usuário pediu reunir aqui as rodadas 2 e 3 discutidas. As escolhas de implementação e ensaio continuam abertas; a organização das pastas foi decidida e implementada.
 
 **Objetivo:** permitir que o agente sincronize as alterações salvas na KB desde a última sincronização confirmada. A etapa intermediária é uma exportação incremental com data e hora informadas pelo usuário.
 
@@ -39,6 +39,10 @@ Provado em KB real em 2026-12-27:
 - migração de uma pasta existente, com 10 XPZ preservados;
 - export seletivo do MSBuild com `-PublishForSync`, seguido de sync, índice reconstruído e arquivamento com o mesmo SHA-256. Os 51 objetos já estavam iguais ao acervo, então criação e atualização não foram exercitadas.
 
-Falta provar em KB real: um export da IDE seguido de sync, um sync com objetos novos ou alterados, a retomada após falha e o [monitor de XPZ](../xpz-daemon/SKILL.md).
+Provado na mesma KB em 2026-12-28:
+
+- export da IDE com três domínios, seguido de sync: um criado, um atualizado e um já igual ao acervo. O índice passou de 51 para 52 domínios e o pacote foi arquivado com o mesmo SHA-256.
+
+Falta provar em KB real: a retomada após falha e o [monitor de XPZ](../xpz-daemon/SKILL.md).
 
 A rodada 3 pode usar o registro do sync como evidência do pacote consumido, mas ele não guarda a janela temporal.
