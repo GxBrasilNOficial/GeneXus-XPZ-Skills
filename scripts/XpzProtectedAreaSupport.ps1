@@ -143,14 +143,8 @@ function Get-XpzTransferAreaState {
 
     $legacyExists = Test-Path -LiteralPath $legacyPath -PathType Container
     $legacyFileCount = 0
-    $legacyUnmarked = @()
     if ($legacyExists) {
-        $legacyFiles = @(Get-ChildItem -LiteralPath $legacyPath -File -Recurse -Force | Where-Object { $_.Name -ne '.gitkeep' })
-        $legacyFileCount = $legacyFiles.Count
-        # Sem o prefixo antigo nao ha sinal de consumo; o usuario precisa confirmar antes da migracao.
-        $legacyUnmarked = @($legacyFiles |
-            Where-Object { $_.Extension -eq '.xpz' -and $_.Name -notlike 'processado_*' } |
-            ForEach-Object { [IO.Path]::GetRelativePath($legacyPath, $_.FullName) })
+        $legacyFileCount = @(Get-ChildItem -LiteralPath $legacyPath -File -Recurse -Force | Where-Object { $_.Name -ne '.gitkeep' }).Count
     }
 
     $archiveExists = Test-Path -LiteralPath $archivePath -PathType Container
@@ -183,7 +177,6 @@ function Get-XpzTransferAreaState {
         LegacyPath      = $legacyPath
         LegacyExists    = $legacyExists
         LegacyFileCount = $legacyFileCount
-        LegacyUnmarkedXpz = $legacyUnmarked
     }
 }
 
@@ -244,14 +237,10 @@ function Invoke-XpzTransferAreaMigration {
         Cria ou migra as areas de XPZ. Sem -Apply, so devolve o plano.
         Premissa da migracao: tudo na pasta antiga ja foi sincronizado. A pasta e
         renomeada inteira; nada e triado, copiado, apagado nem sobrescrito.
-        Havendo .xpz sem o prefixo antigo, -Apply devolve needs-confirmation e nada muda
-        ate receber -UserConfirmedAllSynced, que so vale depois da resposta do usuario
-        sobre os arquivos de NeedsUserConfirmation.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$ParallelKbRoot,
         [switch]$Apply,
-        [switch]$UserConfirmedAllSynced,
         [int]$LockTimeoutMilliseconds = 60000
     )
 
@@ -272,7 +261,6 @@ function Invoke-XpzTransferAreaMigration {
         $actions = [System.Collections.Generic.List[string]]::new()
         $status = 'planned'
         $rename = $false
-        $toConfirm = @()
 
         foreach ($path in @($state.InboxPath, $state.ArchivePath, $state.LegacyPath)) {
             $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -299,14 +287,12 @@ function Invoke-XpzTransferAreaMigration {
                 $actions.Add("criar $($script:XpzInboxFolderName)")
             }
             if ($actions.Count -eq 0) { $status = 'up-to-date' }
-            if ($rename -and -not $UserConfirmedAllSynced) { $toConfirm = @($state.LegacyUnmarkedXpz) }
-            if ($Apply -and $toConfirm.Count -gt 0) { $status = 'needs-confirmation' }
         }
 
         $gitIgnore = Get-XpzTransferAreaGitIgnoreState -ParallelKbRoot $state.Root
         $next = [System.Collections.Generic.List[string]]::new()
-        if ($toConfirm.Count -gt 0) {
-            $next.Add("mostrar ao usuario os $($toConfirm.Count) .xpz de NeedsUserConfirmation e perguntar se todos podem ser tratados como ja sincronizados; so com o sim dele, usar -Apply -UserConfirmedAllSynced")
+        if ($rename -and $status -eq 'planned' -and -not $Apply) {
+            $next.Add("informar ao usuario a premissa: os $($state.LegacyFileCount) arquivo(s) de $($script:XpzLegacyTransferFolderName) ja foram sincronizados, sem triagem; -Apply so com o plano aprovado")
         }
         if ($gitIgnore -eq 'pending') {
             $next.Add("propor no .gitignore, antes de qualquer git add: $($script:XpzInboxFolderName)/* | !$($script:XpzInboxFolderName)/.gitkeep | $($script:XpzArchiveFolderName)/* | !$($script:XpzArchiveFolderName)/.gitkeep")
@@ -329,7 +315,6 @@ function Invoke-XpzTransferAreaMigration {
         return [pscustomobject]@{
             Status      = $status
             Actions     = @($actions)
-            NeedsUserConfirmation = @($toConfirm)
             NextSteps   = @($next)
             InboxPath   = $state.InboxPath
             ArchivePath = $state.ArchivePath
@@ -468,6 +453,48 @@ function Write-XpzSyncLedgerEntry {
     [IO.File]::Move($temporary, $Session.LedgerPath, $true)
 }
 
+function Open-XpzExclusiveMoveHandle {
+    # Abre com direito de renomear e so leitura compartilhada: ate fechar, ninguem escreve,
+    # apaga ou renomeia. A API do .NET nao renomeia pelo identificador aberto, dai a chamada nativa.
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    if (-not ('XpzNative.MoveByHandle' -as [type])) {
+        Add-Type -Namespace XpzNative -Name MoveByHandle -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+[DllImport("kernel32.dll", SetLastError = true)]
+private static extern bool SetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle, int infoClass, IntPtr info, uint size);
+
+public static Microsoft.Win32.SafeHandles.SafeFileHandle Open(string path) {
+    // GENERIC_READ | DELETE, FILE_SHARE_READ, OPEN_EXISTING
+    var handle = CreateFileW(path, 0x80010000, 1, IntPtr.Zero, 3, 0, IntPtr.Zero);
+    int error = Marshal.GetLastWin32Error();
+    if (handle.IsInvalid) throw new System.IO.IOException(new System.ComponentModel.Win32Exception(error).Message + " " + path);
+    return handle;
+}
+
+public static void Rename(Microsoft.Win32.SafeHandles.SafeFileHandle handle, string destination) {
+    // FILE_RENAME_INFO: ReplaceIfExists fica zero, entao destino ocupado falha.
+    byte[] name = System.Text.Encoding.Unicode.GetBytes(destination);
+    int nameOffset = IntPtr.Size == 8 ? 20 : 12;
+    int size = nameOffset + name.Length + 2;
+    IntPtr buffer = Marshal.AllocHGlobal(size);
+    try {
+        Marshal.Copy(new byte[size], 0, buffer, size);
+        Marshal.WriteInt32(buffer, nameOffset - 4, name.Length);
+        Marshal.Copy(name, 0, IntPtr.Add(buffer, nameOffset), name.Length);
+        if (!SetFileInformationByHandle(handle, 3, buffer, (uint)size)) {
+            throw new System.IO.IOException(new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).Message + " " + destination);
+        }
+    } finally {
+        Marshal.FreeHGlobal(buffer);
+    }
+}
+'@
+    }
+    return [XpzNative.MoveByHandle]::Open($Path)
+}
+
 function Move-XpzSessionInputToArchive {
     param([Parameter(Mandatory = $true)]$Session)
 
@@ -475,9 +502,15 @@ function Move-XpzSessionInputToArchive {
     $inbox = Join-Path $Session.Root $script:XpzInboxFolderName
     $archive = Join-Path $Session.Root $script:XpzArchiveFolderName
     $target = Join-Path $archive ([IO.Path]::GetRelativePath($inbox, $Session.InputPath))
+    $handle = $null
+    $stream = $null
 
     try {
-        if ((Get-XpzFileSha256 -Path $Session.InputPath) -ne $Session.Sha256) {
+        # Conferencia e movimento usam o mesmo identificador aberto: nao ha intervalo para troca.
+        $handle = Open-XpzExclusiveMoveHandle -Path $Session.InputPath
+        $stream = [IO.FileStream]::new($handle, [IO.FileAccess]::Read)
+        $currentSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+        if ($currentSha256 -ne $Session.Sha256) {
             Write-XpzSyncLedgerEntry -Session $Session -State 'content-changed' -Reason 'o arquivo da entrada mudou depois do sync'
             $Session.ArchiveStatus = 'content-changed'
             $Session.Messages.Add("ARCHIVE_STATUS: content-changed; $($Session.InputPath) mudou e permanece na entrada como novo conteudo.")
@@ -487,22 +520,16 @@ function Move-XpzSessionInputToArchive {
         [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
         # Origem e destino registrados antes do movimento: a retomada sabe o que conferir.
         Write-XpzSyncLedgerEntry -Session $Session -State 'archive-pending' -Reason 'sync concluido; falta mover' -DestinationPath $destination
-        [IO.File]::Move($Session.InputPath, $destination, $false)
-
-        if ((Get-XpzFileSha256 -Path $destination) -ne $Session.Sha256) {
-            # Troca na janela entre a conferencia e o movimento: devolver o conteudo novo a entrada.
-            [IO.File]::Move($destination, $Session.InputPath, $false)
-            Write-XpzSyncLedgerEntry -Session $Session -State 'content-changed' -Reason 'o arquivo da entrada mudou durante o movimento'
-            $Session.ArchiveStatus = 'content-changed'
-            $Session.Messages.Add("ARCHIVE_STATUS: content-changed; $($Session.InputPath) mudou e permanece na entrada como novo conteudo.")
-            return
-        }
+        [XpzNative.MoveByHandle]::Rename($handle, $destination)
         Write-XpzSyncLedgerEntry -Session $Session -State 'archived' -DestinationPath $destination
         $Session.ArchiveStatus = 'archived'
         $Session.Messages.Add("ARCHIVE_STATUS: archived; $destination")
     } catch {
         $Session.ArchiveStatus = 'archive-pending'
         $Session.Messages.Add("ARCHIVE_STATUS: archive-pending; sync concluido, movimento pendente: $($_.Exception.Message) Repetir o wrapper com o mesmo -InputPath retoma so o movimento.")
+    } finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+        if ($null -ne $handle) { $handle.Dispose() }
     }
 }
 

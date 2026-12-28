@@ -113,7 +113,7 @@ As funções ficam em `scripts/XpzProtectedAreaSupport.ps1`; o molde `Update-KbF
 2. abre o arquivo de modo que ninguém consiga gravar, trocar ou renomear até o fim, e calcula o SHA-256 do conteúdo; se a escrita ainda não terminou, para com exit 14;
 3. registra a tentativa antes de chamar o motor;
 4. materializa e atualiza o índice;
-5. arquiva em `XpzJaSincronizados`, com o mesmo nome ou, se ocupado, com sufixo `_2`, `_3`, e confere o SHA-256 no destino.
+5. arquiva em `XpzJaSincronizados`, com o mesmo nome ou, se ocupado, com sufixo `_2`, `_3`. O SHA-256 é reconferido, e o arquivo segue preso da conferência ao movimento.
 
 Pacote em que tudo veio igual também é arquivado. XML, pasta e `.xpz` fora da entrada seguem como antes: o wrapper sincroniza e não move. `-VerifyOnly` nunca move nem registra.
 

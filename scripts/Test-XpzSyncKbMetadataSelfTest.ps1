@@ -278,10 +278,8 @@ exit 0
     [IO.File]::WriteAllText((Join-Path $mig.Legacy 'sub\b.xpz'), 'b')
     $plan = Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root
     Assert-Cycle ($plan.Status -eq 'planned' -and (Test-Path $mig.Legacy) -and -not (Test-Path $mig.Archive)) 'plano de migracao nao pode alterar pastas'
-    Assert-Cycle (@($plan.NeedsUserConfirmation).Count -eq 1 -and $plan.NeedsUserConfirmation[0] -eq 'sub\b.xpz' -and ($plan.NextSteps -join ' ') -match 'UserConfirmedAllSynced') 'plano deveria listar so o .xpz sem prefixo'
-    $held = Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply
-    Assert-Cycle ($held.Status -eq 'needs-confirmation' -and (Test-Path $mig.Legacy) -and -not (Test-Path $mig.Archive) -and -not (Test-Path $mig.Inbox)) 'sem confirmacao, -Apply nao pode alterar pastas'
-    Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply -UserConfirmedAllSynced).Status -eq 'applied') 'migracao confirmada deveria ser aplicada'
+    Assert-Cycle (($plan.NextSteps -join ' ') -match '2 arquivo') 'plano deveria informar a premissa para a pasta inteira'
+    Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'applied') 'migracao deveria ser aplicada sem triagem por prefixo'
     Assert-Cycle (-not (Test-Path $mig.Legacy) -and [IO.File]::ReadAllText((Join-Path $mig.Archive 'sub\b.xpz')) -eq 'b' -and (Test-Path (Join-Path $mig.Archive 'processado_a.xpz'))) 'nomes, subpastas e conteudo deveriam ser preservados'
     Assert-Cycle ((Test-Path (Join-Path $mig.Inbox '.gitkeep')) -and (Test-Path (Join-Path $mig.Archive '.gitkeep'))) 'as duas areas deveriam ter .gitkeep'
     Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'up-to-date') 'repetir o setup nao deveria ter acao'
@@ -292,11 +290,6 @@ exit 0
     [IO.Directory]::Delete($mig.Inbox, $true)
     Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'collision') 'legada + arquivo sem entrada deveria ser colisao'
     Assert-Cycle ((Test-Path (Join-Path $mig.Legacy 'novo.xpz')) -and (Test-Path (Join-Path $mig.Archive 'processado_a.xpz')) -and -not (Test-Path $mig.Inbox)) 'colisao deveria preservar as duas pastas'
-
-    $marked = New-TestKb -Name 'marked' -WithoutAreas
-    [void][IO.Directory]::CreateDirectory($marked.Legacy)
-    [IO.File]::WriteAllText((Join-Path $marked.Legacy 'processado_a.xpz'), 'a')
-    Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $marked.Root -Apply).Status -eq 'applied') 'so com prefixo antigo, a migracao nao precisa de confirmacao'
 
     # --- Precondicao: falta de uma pasta para o sync sem criar nada nem tocar no acervo.
     $pre = New-TestKb -Name 'pre' -WithoutAreas
@@ -411,6 +404,31 @@ exit 0
     Close-XpzSyncSession -Session $swapped
     Assert-Cycle ($swapped.ArchiveStatus -eq 'content-changed' -and [IO.File]::ReadAllText($t) -eq 'conteudo novo' -and (Get-Xpz $kb.Archive) -notcontains 'troca.xpz') 'conteudo trocado nao pode ser arquivado'
     [IO.File]::Delete($t)
+
+    # --- Entre a conferencia e o movimento, o arquivo segue preso: nem escrita, nem exclusao, nem rename.
+    New-TestXpz -Path $t -Name 'Zeta'
+    $sha = Get-XpzFileSha256 -Path $t
+    $pinned = Open-XpzSyncSession -ParallelKbRoot $kb.Root -InputPath $t
+    $attempts = [System.Collections.Generic.List[string]]::new()
+    $realLedger = ${function:Write-XpzSyncLedgerEntry}
+    function Write-XpzSyncLedgerEntry {
+        param($Session, [string]$State, [string]$Reason, [string[]]$Items = @(), [string]$DestinationPath)
+        if ($State -eq 'archive-pending') {
+            foreach ($attack in @({ [IO.File]::WriteAllText($t, 'trocado') }, { [IO.File]::Delete($t) }, { [IO.File]::Move($t, "$t.fora") })) {
+                try { & $attack; $attempts.Add('passou') } catch { $attempts.Add('recusado') }
+            }
+        }
+        & $realLedger @PSBoundParameters
+    }
+    try {
+        Complete-XpzSyncSession -Session $pinned -Result ([pscustomobject]@{ PackageHasExportedItems = $true; SkippedOlderLastUpdate = 0; ExpectedMissingCount = $null })
+    } finally {
+        Remove-Item -LiteralPath Function:\Write-XpzSyncLedgerEntry
+        ${function:Write-XpzSyncLedgerEntry} = $realLedger
+        Close-XpzSyncSession -Session $pinned
+    }
+    Assert-Cycle (($attempts -join ',') -eq 'recusado,recusado,recusado') "arquivo deveria ficar preso ate o fim do movimento; obtido $($attempts -join ',')"
+    Assert-Cycle ($pinned.ArchiveStatus -eq 'archived' -and -not (Test-Path $t) -and (Get-XpzFileSha256 -Path (Join-Path $kb.Archive 'troca.xpz')) -eq $sha) "o arquivo sincronizado deveria ser o arquivado; mensagens: $($pinned.Messages -join ' | ')"
 
     # --- Escrita em andamento; mascara degradada; XPZ externo; pedido com o caminho antigo.
     $w = Join-Path $kb.Inbox 'escrevendo.xpz'

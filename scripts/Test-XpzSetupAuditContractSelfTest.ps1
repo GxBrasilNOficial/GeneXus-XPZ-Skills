@@ -866,14 +866,13 @@ exit 0
 
   [System.IO.Directory]::Move($archive, $legacy)
   [System.IO.File]::WriteAllText((Join-Path $legacy 'antigo.xpz'), 'x', $utf8NoBom)
-  [System.IO.File]::WriteAllText((Join-Path $legacy 'processado_velho.xpz'), 'x', $utf8NoBom)
   $ax1 = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs $axArgs
   Assert-True ($ax1.json.'areas-xpz/estrutura' -eq 'PENDENTE' -and $ax1.json.'areas-xpz/estrutura.evidencia' -match 'nao foi migrada') "AX: legado sem migracao deveria dar PENDENTE; obtido $($ax1.stdout)"
   Assert-True ($ax1.json.estado_operacional_sugerido -eq 'atualizacao_metodologica_pendente') "AX: estado pendente esperado"
-  $axConfirm = [string]$ax1.json.'areas-xpz/confirmar'
-  Assert-True ($axConfirm -match 'os 2 arquivo' -and $axConfirm -match '; 1 \.xpz sem prefixo' -and $axConfirm -match 'antigo\.xpz' -and $axConfirm -notmatch 'velho') "AX: premissa deveria listar so o .xpz sem prefixo; obtido $axConfirm"
+  $axPremise = [string]$ax1.json.'areas-xpz/premissa'
+  Assert-True ($axPremise -match 'os 1 arquivo' -and $axPremise -notmatch 'antigo\.xpz') "AX: premissa deveria valer para a pasta inteira, sem listar arquivos; obtido $axPremise"
   Assert-True ($ax1.json.'areas-xpz/roteiro' -match 'gitignore.*Invoke-XpzTransferAreaMigration.*wrappers locais') "AX: roteiro deveria trazer a ordem; obtido $($ax1.stdout)"
-  Assert-True ($null -eq $rnm.json.PSObject.Properties['areas-xpz/confirmar'] -and $null -eq $rnm.json.PSObject.Properties['areas-xpz/roteiro']) "AX: areas prontas nao deveriam emitir confirmacao nem roteiro"
+  Assert-True ($null -eq $rnm.json.PSObject.Properties['areas-xpz/premissa'] -and $null -eq $rnm.json.PSObject.Properties['areas-xpz/roteiro']) "AX: areas prontas nao deveriam emitir premissa nem roteiro"
 
   [void](New-Item -ItemType Directory -Path $archive)
   [System.IO.Directory]::Delete($inbox)
@@ -883,7 +882,7 @@ exit 0
 
   [void](New-Item -ItemType Directory -Path $inbox)
   $ax3 = Invoke-XpzSelfTestScript -ScriptPath $nmEngine -ScriptArgs $axArgs
-  Assert-True ($ax3.json.'areas-xpz/estrutura' -eq 'OK' -and $ax3.json.'areas-xpz/aviso' -match '2 arquivo') "AX: legado recriado deveria so avisar; obtido $($ax3.stdout)"
+  Assert-True ($ax3.json.'areas-xpz/estrutura' -eq 'OK' -and $ax3.json.'areas-xpz/aviso' -match '1 arquivo') "AX: legado recriado deveria so avisar; obtido $($ax3.stdout)"
 
   'XPZ_SETUP_AUDIT_CONTRACT_SELFTEST_OK'
 }
