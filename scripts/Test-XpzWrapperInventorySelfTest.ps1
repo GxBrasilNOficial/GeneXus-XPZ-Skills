@@ -603,31 +603,39 @@ $raw
     Set-Content -LiteralPath $updateMoldPath -Value $updateMoldBefore -Encoding utf8NoBOM
     Remove-Item -LiteralPath $structureMoldPath, $structureLocalPath -Force
 
-    # Conferencia full: copia local que termina na chamada do Update engole a parada do sync.
-    $fullMoldPath = Join-Path $examplesPath 'Test-KbFullSnapshot.example.ps1'
-    $fullLocalPath = Join-Path $scriptsPath 'Test-DemoKbFullSnapshot.ps1'
-    $fullMoldText = [System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-setup\examples\Test-KbFullSnapshot.example.ps1'))
-    $callIndex = $fullMoldText.IndexOf('& $wrapperPath @params')
-    $fullMoldBefore = if (Test-Path -LiteralPath $fullMoldPath) { [System.IO.File]::ReadAllText($fullMoldPath) } else { $null }
-    $fullLocalBefore = [System.IO.File]::ReadAllText($fullLocalPath)
-    if ($callIndex -lt 0) { throw 'molde da conferencia full deveria chamar o wrapper diario' }
-    Set-Content -LiteralPath $fullMoldPath -Value $fullMoldText -Encoding utf8NoBOM
-    foreach ($case in @(
-        @{ Text = $fullMoldText.Substring(0, $callIndex) + "& `$wrapperPath @params`n# exit `$codigo"; Flagged = $true },
-        @{ Text = $fullMoldText; Flagged = $false }
+    # Copia local que termina na chamada engole o bloqueio do script chamado; molde integro nao e sinalizado.
+    foreach ($exitCase in @(
+        @{ Base = 'Test-KbFullSnapshot'; Local = 'Test-DemoKbFullSnapshot'; Call = '& $wrapperPath @params' },
+        @{ Base = 'Test-KbPackageCollision'; Local = 'Test-DemoKbPackageCollision'; Call = '& $enginePath -FrontPrefix' },
+        @{ Base = 'New-KbImportPackage'; Local = 'New-DemoKbImportPackage'; Call = '& $enginePath @argsForEngine' },
+        @{ Base = 'New-KbFront'; Local = 'New-DemoKbFront'; Call = '& $enginePath @argsForEngine' }
     )) {
-        Set-Content -LiteralPath $fullLocalPath -Value $case.Text -Encoding utf8NoBOM
-        $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
-            ForEach-Object { $_.ToString() }) -join ' '
-        $fullPattern = 'Test-DemoKbFullSnapshot\.ps1\(reason=sync_exit_not_propagated\)'
-        if ($case.Flagged) {
-            Assert-Contains -Text $output -Pattern $fullPattern -Message 'conferencia full sem repasse do codigo de saida deve ser sinalizada'
-        } else {
-            Assert-NotContains -Text $output -Pattern $fullPattern -Message 'conferencia full igual ao molde nao pode ser sinalizada'
+        $exitMoldPath = Join-Path $examplesPath "$($exitCase.Base).example.ps1"
+        $exitLocalPath = Join-Path $scriptsPath "$($exitCase.Local).ps1"
+        $exitMoldText = [System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) "xpz-kb-parallel-setup\examples\$($exitCase.Base).example.ps1"))
+        $callIndex = $exitMoldText.IndexOf($exitCase.Call)
+        if ($callIndex -lt 0) { throw "ASSERT_FAILED: chamada nao encontrada no molde $($exitCase.Base)" }
+        $before = @{}
+        foreach ($path in @($exitMoldPath, $exitLocalPath)) {
+            $before[$path] = if (Test-Path -LiteralPath $path) { [System.IO.File]::ReadAllText($path) } else { $null }
+        }
+        Set-Content -LiteralPath $exitMoldPath -Value $exitMoldText -Encoding utf8NoBOM
+        $exitPattern = [regex]::Escape("$($exitCase.Local).ps1(reason=exit_code_not_propagated)")
+        foreach ($flagged in @($true, $false)) {
+            $localText = if ($flagged) { $exitMoldText.Substring(0, $callIndex) + $exitCase.Call + "`n# exit `$codigo" } else { $exitMoldText }
+            Set-Content -LiteralPath $exitLocalPath -Value $localText -Encoding utf8NoBOM
+            $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
+                ForEach-Object { $_.ToString() }) -join ' '
+            if ($flagged) {
+                Assert-Contains -Text $output -Pattern $exitPattern -Message "$($exitCase.Base) sem repasse do codigo de saida deve ser sinalizado"
+            } else {
+                Assert-NotContains -Text $output -Pattern $exitPattern -Message "$($exitCase.Base) igual ao molde nao pode ser sinalizado"
+            }
+        }
+        foreach ($path in @($exitMoldPath, $exitLocalPath)) {
+            if ($null -ne $before[$path]) { [System.IO.File]::WriteAllText($path, $before[$path]) } else { Remove-Item -LiteralPath $path -Force }
         }
     }
-    Set-Content -LiteralPath $fullLocalPath -Value $fullLocalBefore -Encoding utf8NoBOM
-    if ($null -ne $fullMoldBefore) { Set-Content -LiteralPath $fullMoldPath -Value $fullMoldBefore -Encoding utf8NoBOM } else { Remove-Item -LiteralPath $fullMoldPath -Force }
 
     # Motor compartilhado .ps1 bem-sucedido nao define necessariamente $LASTEXITCODE.
     # O padrao legado `exit $LASTEXITCODE` quebra sob StrictMode ou reaproveita valor

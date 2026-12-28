@@ -12,7 +12,8 @@ gravacao de `NomeCurto_GUID_YYYYMMDD_nn.import_file.xml` em
 Este wrapper deve ser o único ponto local para decidir se a rodada `nn` pode
 ser gravada ou se a frente deve bloquear por colisao.
 Emite JSON no stdout por padrão, propagando `status`, `exitCode`, `reason`,
-`blockingReasons` e, em colisao, `nextFreeNN`/`nextFreeRound`.
+`blockingReasons` e, em colisao, `nextFreeNN`/`nextFreeRound`. O código de saída
+do motor também é repassado (20 em colisao).
 
 .PARAMETER FrontPrefix
 Prefixo nominal da frente no formato `NomeCurto_GUID_YYYYMMDD`.
@@ -60,3 +61,13 @@ if (-not (Test-Path -LiteralPath $enginePath)) {
 }
 
 & $enginePath -FrontPrefix $FrontPrefix -NN $NN -OutputDir $OutputDir
+$engineSucceeded = $?
+# Decidir por $?: após sucesso, $LASTEXITCODE pode guardar valor antigo de outro comando.
+if (-not $engineSucceeded) {
+    $lastExitCodeVariable = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+    $engineExitCode = 1
+    if ($null -ne $lastExitCodeVariable -and $lastExitCodeVariable.Value -is [int] -and $lastExitCodeVariable.Value -ne 0) {
+        $engineExitCode = $lastExitCodeVariable.Value
+    }
+    exit $engineExitCode
+}

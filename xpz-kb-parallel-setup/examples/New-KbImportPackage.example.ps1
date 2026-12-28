@@ -13,6 +13,7 @@ le
 
 Este wrapper e recomendado quando a pasta paralela adota empacotamento local
 recorrente e precisa de comando curto, auditavel e aderente a allowlist.
+Quando o motor bloqueia, termina com o código de saída dele.
 
 Quando `-ReportPath` e informado, o wrapper grava um relatorio atomico de execucao
 em JSON com fases, estado do pacote e decisao do inventario; com path valido o
@@ -157,3 +158,13 @@ if ($PSBoundParameters.ContainsKey('ApprovedAttributeChangesPath')) {
 }
 
 & $enginePath @argsForEngine
+$engineSucceeded = $?
+# Decidir por $?: após sucesso, $LASTEXITCODE pode guardar valor antigo de outro comando.
+if (-not $engineSucceeded) {
+    $lastExitCodeVariable = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+    $engineExitCode = 1
+    if ($null -ne $lastExitCodeVariable -and $lastExitCodeVariable.Value -is [int] -and $lastExitCodeVariable.Value -ne 0) {
+        $engineExitCode = $lastExitCodeVariable.Value
+    }
+    exit $engineExitCode
+}

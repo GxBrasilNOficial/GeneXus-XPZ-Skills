@@ -9,6 +9,7 @@ Delega ao motor compartilhado `New-GeneXusXpzFront.ps1`, criando ou reutilizando
 uma subpasta em `ObjetosGeradosParaImportacaoNaKbNoGenexus` no formato
 `NomeCurto_GUID_YYYYMMDD`. Use este wrapper quando o agente precisar abrir uma
 frente com comando curto e atômico, sem montar PowerShell composto no chamador.
+Quando o motor bloqueia, termina com o código de saída dele.
 
 .PARAMETER NomeCurto
 Identificador curto da frente. Deve casar com [A-Za-z][A-Za-z0-9]{2,40}.
@@ -66,3 +67,13 @@ if ($AsJson) {
 }
 
 & $enginePath @argsForEngine
+$engineSucceeded = $?
+# Decidir por $?: após sucesso, $LASTEXITCODE pode guardar valor antigo de outro comando.
+if (-not $engineSucceeded) {
+    $lastExitCodeVariable = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+    $engineExitCode = 1
+    if ($null -ne $lastExitCodeVariable -and $lastExitCodeVariable.Value -is [int] -and $lastExitCodeVariable.Value -ne 0) {
+        $engineExitCode = $lastExitCodeVariable.Value
+    }
+    exit $engineExitCode
+}

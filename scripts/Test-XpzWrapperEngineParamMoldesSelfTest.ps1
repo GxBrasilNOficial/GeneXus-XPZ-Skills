@@ -13,7 +13,8 @@
   chaves condicionais, redirecionamento 2>&1, forma -Param:$v). Aplica tambem
   Get-XpzHelpSurfaceFinding sobre os moldes (recorrencia): ajuda visivel e 0 orfao no .EXAMPLE,
   com PISO de cobertura (medido: 20) contra vacuidade. Por fim, confere a paridade do molde
-  Start-KbBuildAll com o motor BuildAll: superficie, repasse, codigo de saida e ajuda.
+  Start-KbBuildAll com o motor BuildAll: superficie, repasse, codigo de saida e ajuda; e que os
+  moldes de frente, pacote e colisao repassam o codigo de saida do motor.
   Sentinela final: XPZ_WRAPPER_ENGINE_PARAM_MOLDES_OK.
 #>
 
@@ -268,5 +269,45 @@ foreach ($section in (Get-XpzHelpSections -Body $startBody -Keyword 'EXAMPLE')) 
     }
 }
 if ($exampleFlagCount -eq 0) { throw 'ASSERT_FAILED: nenhuma flag lida nos .EXAMPLE do Start-KbBuildAll' }
+
+# 6. Codigo de saida: bloqueio do motor chega ao chamador; sucesso nao herda LASTEXITCODE antigo.
+# Motores simulados numa base de skills temporaria; a colisao usa tambem o motor real.
+$exitRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('xpz-moldes-exit-selftest-{0}' -f ([guid]::NewGuid().ToString('N')))
+try {
+    $stubScripts = Join-Path $exitRoot 'skills\scripts'
+    $localScripts = Join-Path $exitRoot 'kb\scripts'
+    $packages = Join-Path $exitRoot 'kb\PacotesGeradosParaImportacaoNaKbNoGenexus'
+    foreach ($folder in @($stubScripts, $localScripts, $packages)) { [void][System.IO.Directory]::CreateDirectory($folder) }
+    $round = 'Demo_11111111-1111-1111-1111-111111111111_20261227'
+    [System.IO.File]::WriteAllText((Join-Path $packages "${round}_01.import_file.xml"), '<ExportFile />')
+    foreach ($case in @(
+        @{ Molde = 'New-KbFront'; Engine = 'New-GeneXusXpzFront'; Arguments = @('-NomeCurto', 'Demo') },
+        @{ Molde = 'New-KbImportPackage'; Engine = 'New-XpzImportPackage'; Arguments = @('-FrontName', $round) },
+        @{ Molde = 'Test-KbPackageCollision'; Engine = 'Test-XpzPackageCollision'; Arguments = @('-FrontPrefix', $round, '-NN', '01') }
+    )) {
+        $localPath = Join-Path $localScripts "$($case.Molde).ps1"
+        Copy-Item -LiteralPath (Join-Path $examplesDir "$($case.Molde).example.ps1") -Destination $localPath
+        $stubPath = Join-Path $stubScripts "$($case.Engine).ps1"
+        foreach ($expected in @(
+            @{ Code = 20; Body = 'exit 20' },
+            @{ Code = 0; Body = '& "$env:ComSpec" /c exit 5; "ok"' }
+        )) {
+            [System.IO.File]::WriteAllText($stubPath, $expected.Body)
+            $arguments = $case.Arguments
+            [void](& pwsh -NoProfile -File $localPath @arguments -SharedSkillsRoot (Join-Path $exitRoot 'skills') 2>&1)
+            if ($LASTEXITCODE -ne $expected.Code) {
+                throw "ASSERT_FAILED: $($case.Molde) deveria sair com $($expected.Code); obtido=$LASTEXITCODE"
+            }
+        }
+    }
+    foreach ($expected in @(@{ NN = '01'; Code = 20 }, @{ NN = '02'; Code = 0 })) {
+        [void](& pwsh -NoProfile -File (Join-Path $localScripts 'Test-KbPackageCollision.ps1') -FrontPrefix $round -NN $expected.NN -SharedSkillsRoot $repoRoot 2>&1)
+        if ($LASTEXITCODE -ne $expected.Code) {
+            throw "ASSERT_FAILED: colisao real na rodada $($expected.NN) deveria sair com $($expected.Code); obtido=$LASTEXITCODE"
+        }
+    }
+} finally {
+    if (Test-Path -LiteralPath $exitRoot) { Remove-Item -LiteralPath $exitRoot -Recurse -Force -ErrorAction SilentlyContinue }
+}
 
 Write-Output 'XPZ_WRAPPER_ENGINE_PARAM_MOLDES_OK'
