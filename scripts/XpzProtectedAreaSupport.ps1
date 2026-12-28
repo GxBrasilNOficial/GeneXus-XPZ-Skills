@@ -186,6 +186,94 @@ function Get-XpzTransferAreaState {
     }
 }
 
+function Test-XpzPathUnderTransferArea {
+    <#
+        Indica se um caminho aponta para uma das areas de transferencia de XPZ
+        (XpzExportadosParaSincronizacao ou XpzJaSincronizados) ou para dentro delas,
+        pela raiz informada, pelo indice convencional da pasta paralela ou por
+        ancestral com nome fixo da area (incluindo alvo resolvido de link/junction).
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$CandidatePath,
+        [string]$ParallelKbRoot,
+        [string]$IndexPath
+    )
+
+    $resolved = Get-XpzCanonicalPath -Path $CandidatePath
+    $areaNames = @($script:XpzInboxFolderName, $script:XpzArchiveFolderName)
+
+    $rootsToCheck = [System.Collections.Generic.List[string]]::new()
+    if (-not [string]::IsNullOrWhiteSpace($ParallelKbRoot)) {
+        $rootsToCheck.Add($ParallelKbRoot)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($IndexPath)) {
+        $indexFolder = Split-Path -Parent (Get-XpzCanonicalPath -Path $IndexPath)
+        if (-not [string]::IsNullOrWhiteSpace($indexFolder) -and (Split-Path -Leaf $indexFolder) -ieq 'KbIntelligence') {
+            $candidateRoot = Split-Path -Parent $indexFolder
+            if (-not [string]::IsNullOrWhiteSpace($candidateRoot) -and
+                (Test-Path -LiteralPath (Join-Path $candidateRoot 'ObjetosDaKbEmXml') -PathType Container)) {
+                $rootsToCheck.Add($candidateRoot)
+            }
+        }
+    }
+
+    foreach ($root in $rootsToCheck) {
+        $state = Get-XpzTransferAreaState -ParallelKbRoot $root
+        foreach ($area in @($state.InboxPath, $state.ArchivePath)) {
+            if (Test-XpzPathEqualOrUnder -Candidate $resolved -Base $area) {
+                return $true
+            }
+        }
+    }
+
+    $initialCursor = if (Test-Path -LiteralPath $resolved -PathType Container) {
+        $resolved
+    } else {
+        [IO.Path]::GetDirectoryName($resolved)
+    }
+    $pendingCursors = [System.Collections.Generic.Queue[string]]::new()
+    $visitedCursors = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    if (-not [string]::IsNullOrWhiteSpace($initialCursor)) {
+        $pendingCursors.Enqueue($initialCursor)
+    }
+
+    while ($pendingCursors.Count -gt 0) {
+        $cursor = $pendingCursors.Dequeue()
+        while (-not [string]::IsNullOrWhiteSpace($cursor)) {
+            if (-not $visitedCursors.Add($cursor)) {
+                break
+            }
+            $trimmed = $cursor.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+            $leaf = [IO.Path]::GetFileName($trimmed)
+            if (-not [string]::IsNullOrWhiteSpace($leaf)) {
+                foreach ($areaName in $areaNames) {
+                    if ($leaf.Equals($areaName, [StringComparison]::OrdinalIgnoreCase)) {
+                        return $true
+                    }
+                }
+            }
+            try {
+                $dirInfo = [IO.DirectoryInfo]::new($cursor)
+                if ($dirInfo.Exists -and $null -ne $dirInfo.LinkTarget) {
+                    $resolvedTarget = $dirInfo.ResolveLinkTarget($true)
+                    if ($null -ne $resolvedTarget -and -not [string]::IsNullOrWhiteSpace($resolvedTarget.FullName)) {
+                        $pendingCursors.Enqueue($resolvedTarget.FullName)
+                    }
+                }
+            } catch {
+                # Link quebrado ou inacessivel nao impede a checagem lexical dos ancestrais.
+            }
+            $parent = [IO.Path]::GetDirectoryName($cursor)
+            if ([string]::IsNullOrWhiteSpace($parent) -or $parent.Equals($cursor, [StringComparison]::OrdinalIgnoreCase)) {
+                break
+            }
+            $cursor = $parent
+        }
+    }
+
+    return $false
+}
+
 function Get-XpzTransferAreaGitIgnoreState {
     # ok | pending | not-versioned | unknown. So diagnostica: mudar .gitignore e decisao do repositorio.
     param([Parameter(Mandatory = $true)][string]$ParallelKbRoot)

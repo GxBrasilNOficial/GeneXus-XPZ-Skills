@@ -456,18 +456,16 @@ function Validate-XpzPath {
     $publishTarget = $null
     if (-not [string]::IsNullOrWhiteSpace($ParallelKbRoot)) {
         $transferAreas = Get-XpzTransferAreaState -ParallelKbRoot $ParallelKbRoot
-        foreach ($area in @($transferAreas.InboxPath, $transferAreas.ArchivePath)) {
-            if (Test-XpzPathEqualOrUnder -Candidate $resolved -Base $area) {
-                Add-BlockingReason -Reason ("XpzPath dentro de área de XPZ da pasta paralela: '{0}'. Exportar para Temp e publicar depois de validado (-PublishForSync)." -f $resolved)
-                return [ordered]@{
-                    Path = $resolved
-                    Result = 'fail'
-                    Detail = 'A exportação não grava direto na entrada nem no arquivo de XPZ.'
-                    ExitCode = 33
-                }
-            }
-        }
         $publishTarget = Join-Path $transferAreas.InboxPath ([System.IO.Path]::GetFileName($resolved))
+    }
+    if (Test-XpzPathUnderTransferArea -CandidatePath $resolved -ParallelKbRoot $ParallelKbRoot -IndexPath $IndexPath) {
+        Add-BlockingReason -Reason ("XpzPath dentro de área de XPZ da pasta paralela: '{0}'. Exportar para Temp e publicar depois de validado (-PublishForSync)." -f $resolved)
+        return [ordered]@{
+            Path = $resolved
+            Result = 'fail'
+            Detail = 'A exportação não grava direto na entrada nem no arquivo de XPZ.'
+            ExitCode = 33
+        }
     }
 
     if ($PublishForSync.IsPresent) {

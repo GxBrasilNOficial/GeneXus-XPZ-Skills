@@ -446,6 +446,53 @@ try {
     $direct = Invoke-WrapperScenario -Wrapper 'Export' -ScenarioRoot (Join-Path $testRoot 'publish-direct') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E; XpzPath = (Join-Path $inboxE2E 'direto.xpz') }
     Assert-True -Condition ($direct.ExitCode -eq 33) -Message ("[Export] gravar direto na entrada deveria dar exit 33; recebeu {0}." -f $direct.ExitCode)
 
+    # Omitir -ParallelKbRoot (via -IndexPath convencional, -ExportAll ou junction) nao contorna o exit 33.
+    $archiveE2E = Join-Path $validRootE2E 'XpzJaSincronizados'
+    $archiveNestedE2E = Join-Path $archiveE2E 'sub'
+    $parallelKbIntelDir = Join-Path $validRootE2E 'KbIntelligence'
+    $parallelIndexE2E = Join-Path $parallelKbIntelDir 'kb-intelligence.sqlite'
+    foreach ($dirToEnsure in @($archiveNestedE2E, $parallelKbIntelDir, (Join-Path $validRootE2E 'ObjetosDaKbEmXml'))) {
+        New-Item -ItemType Directory -Path $dirToEnsure -Force | Out-Null
+    }
+    Copy-Item -LiteralPath $indexPath -Destination $parallelIndexE2E -Force
+
+    $directIndexOnlyRoot = Join-Path $testRoot 'publish-direct-index-only'
+    $directIndexOnly = Invoke-WrapperScenario -Wrapper 'Export' -ScenarioRoot $directIndexOnlyRoot `
+        -Selection @{ IndexPath = $parallelIndexE2E } `
+        -StdOutCmdLines (@('echo task-started> "%~dp0task-started.txt"') + $decisiveLines) `
+        -ExtraArgs @{ XpzPath = (Join-Path $inboxE2E 'direto-idx.xpz') }
+    Assert-True -Condition ($directIndexOnly.ExitCode -eq 33 -and [string]$directIndexOnly.Diagnostic.stage -eq 'pre-validate') `
+        -Message ("[Export] -IndexPath sem -ParallelKbRoot nao pode gravar direto na entrada; recebeu {0}/{1}." -f $directIndexOnly.ExitCode, $directIndexOnly.Diagnostic.stage)
+    Assert-True -Condition (-not (Test-Path -LiteralPath (Join-Path $directIndexOnlyRoot 'task-started.txt'))) `
+        -Message '[Export] MSBuild nao deve iniciar quando -XpzPath aponta para area de XPZ via -IndexPath.'
+
+    $noRootTargets = [System.Collections.Generic.List[hashtable]]::new()
+    $noRootTargets.Add(@{ Name = 'inbox-full'; Path = (Join-Path $inboxE2E 'direto-full.xpz') })
+    $noRootTargets.Add(@{ Name = 'archive-full'; Path = (Join-Path $archiveE2E 'direto-arq.xpz') })
+    $noRootTargets.Add(@{ Name = 'archive-sub'; Path = (Join-Path $archiveNestedE2E 'direto-sub.xpz') })
+    $inboxJunctionE2E = Join-Path $testRoot 'atalho-entrada-xpz'
+    $junctionCreated = $false
+    try {
+        $null = New-Item -ItemType Junction -Path $inboxJunctionE2E -Target $inboxE2E -ErrorAction Stop
+        $junctionCreated = $true
+    } catch {
+        $junctionCreated = $false
+    }
+    if ($junctionCreated) {
+        $noRootTargets.Add(@{ Name = 'inbox-junction'; Path = (Join-Path $inboxJunctionE2E 'direto-link.xpz') })
+    }
+
+    foreach ($noRootTarget in $noRootTargets) {
+        $noRootScenario = Join-Path $testRoot ('publish-direct-' + $noRootTarget.Name)
+        $noRootRun = Invoke-WrapperScenario -Wrapper 'Export' -ScenarioRoot $noRootScenario `
+            -StdOutCmdLines (@('echo task-started> "%~dp0task-started.txt"') + $decisiveLines) `
+            -ExtraArgs @{ XpzPath = $noRootTarget.Path }
+        Assert-True -Condition ($noRootRun.ExitCode -eq 33 -and [string]$noRootRun.Diagnostic.stage -eq 'pre-validate') `
+            -Message ("[Export] {0} sem -ParallelKbRoot deveria dar exit 33/pre-validate; recebeu {1}/{2}." -f $noRootTarget.Name, $noRootRun.ExitCode, $noRootRun.Diagnostic.stage)
+        Assert-True -Condition (-not (Test-Path -LiteralPath (Join-Path $noRootScenario 'task-started.txt'))) `
+            -Message ("[Export] {0}: MSBuild nao deve iniciar quando -XpzPath aponta para area de XPZ." -f $noRootTarget.Name)
+    }
+
     $validPreview = Invoke-WrapperScenario -Wrapper 'Preview' -ScenarioRoot (Join-Path $testRoot 'root-valid-preview') -StdOutCmdLines $decisiveLines -ExtraArgs @{ ParallelKbRoot = $validRootE2E }
     $expectedFamilyRoot = Join-Path (Join-Path $validRootE2E 'Temp') 'xpz-msbuild-import-export'
     Assert-True -Condition ([string]$validPreview.Diagnostic.artifacts.MsBuildFilePath -like ($expectedFamilyRoot + '\gx-import-preview-*')) -Message ("[Preview] com raiz valida, o .msbuild deve ficar em {0}; recebeu '{1}'." -f $expectedFamilyRoot, $validPreview.Diagnostic.artifacts.MsBuildFilePath)
