@@ -1320,7 +1320,7 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **O que se sabe.** `scripts/Test-PsScriptsParse.ps1` procura os `*.example.ps1` com `Get-ChildItem -Recurse` sobre a raiz, excluindo só `historico/`. Em 2026-12-28, nenhuma cópia tinha erro.
 
-**Direção.** Enumerar por `git ls-files`, como `Test-PrePushSharedScriptSkillCoverage.ps1` passou a fazer. Avaliar antes se molde novo, ainda não rastreado, deve continuar sendo conferido; nesse caso, usar `--cached --others --exclude-standard`, como em `Test-PrePushTraceabilityCoverage.ps1`.
+**Direção.** Enumerar por `git ls-files`, em vez de ler o disco. Avaliar antes se molde novo, ainda não rastreado, deve continuar sendo conferido; nesse caso, usar `--cached --others --exclude-standard`, como em `Test-PrePushTraceabilityCoverage.ps1`.
 
 **Origem.** Eixo vizinho visto em 2026-12-28, ao corrigir o mesmo defeito em `Test-PrePushSharedScriptSkillCoverage.ps1`.
 
