@@ -43,6 +43,8 @@
    17. Passada substituída durante as decisões - as anotações passam para a nova, mesmo com
        outra no meio, só aparecem depois da confirmação e saem da lista ao serem regravadas;
        a pergunta diz que o registro já foi consultado; passada encerrada não as repassa.
+   18. Travas - verdict-final recusado sem percorrer todas as partes dos estudos; close recusado
+       com dúvida do parecer sem resultado gravado, e aceito quando o código mudou.
 #>
 
 Set-StrictMode -Version Latest
@@ -164,6 +166,16 @@ function Write-Zip {
       try { $writer.Write($Entries[$name]) } finally { $writer.Dispose() }
     }
   } finally { $zip.Dispose() }
+}
+function Read-AllStudies {
+  # Percorre a visão de estudos inteira, como o verdict-final exige.
+  param([string]$Root)
+  for ($n = 1; $n -le 50; $n++) {
+    $r = Invoke-Pass $Root 'Next' @('-View', 'studies', '-Part', "$n")
+    Assert-True ($r.exit -eq 0) "parte $n dos estudos deveria sair: $($r.stdout)"
+    if ($r.stdout -notmatch '(?m)^=== continua: ') { return $n }
+  }
+  throw 'FALHA: a visão de estudos não terminou.'
 }
 function New-Study {
   param([string]$Root, [string]$What = 'mudou', [string]$Consulted = '["busca por chamadores: nada encontrado"]')
@@ -314,6 +326,9 @@ try {
   [void](Invoke-Pass $root 'Record' @('-Kind', 'continue', '-Text', 'pode continuar'))
   Assert-True (-not (Invoke-Pass $root 'Status').json.stop) 'continue deveria zerar a contagem.'
   [void](Invoke-Pass $root 'Status')
+  # Estudo longo: a visão de estudos passa de uma parte, e só a primeira já foi entregue.
+  $long = Invoke-Pass $root 'Record' @('-Kind', 'study', '-Id', 'M001', '-Part', '1', '-Codes', ($re.codes -join ','), '-InputPath', (New-Study $root ('LONGO ' * 1500)))
+  Assert-True ($long.exit -eq 0 -and $long.json.changes.pending -eq 0) "regravar o estudo não deveria reabrir a mudança: $($long.stdout)"
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final')) 'nenhuma parte' 'parecer sem partes'
   $v1 = Invoke-Pass $root 'Record' @('-Kind', 'verdict-part', '-Text', 'Cruzamentos', '-InputPath', (Write-Input $root 'parte.md' 'PARTE-UM do parecer'))
   Assert-True ($v1.exit -eq 0) "parte do parecer deveria ser aceita: $($v1.stdout)"
@@ -322,6 +337,10 @@ try {
 
   # ---------- Parecer, reapresentação e confronto ----------
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'confront')) 'não foi concluído' 'confronto antes do parecer'
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)) 'falta percorrer a\(s\) parte\(s\) 2' 'parecer com só a parte 1 dos estudos entregue'
+  Assert-True ($v1.json.nextStep -match 'falta\(m\) a\(s\) parte\(s\) 2') "o próximo passo deveria dizer as partes que faltam: $($v1.json.nextStep)"
+  Assert-True ((Read-AllStudies $root) -gt 1) 'a fixture deveria ter estudos em mais de uma parte.'
+  Assert-True ((Invoke-Pass $root 'Status').json.nextStep -match 'estudos já percorridos') 'com tudo lido, o Status não deveria mandar percorrer de novo.'
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final')) 'exige -RecordName' 'parecer sem o caminho do registro'
   Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', '../fora.md')) 'inválido' 'registro fora da raiz'
   $vf = Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)
@@ -367,6 +386,8 @@ try {
   Assert-True (($studiedNew -join '|') -eq 'Guia.md') "só Guia.md deveria exigir estudo novo; obtido $($studiedNew -join '|')"
 
   [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $root 'parte.md' 'SEGUNDO PARECER')))
+  Assert-Refused (Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)) 'falta percorrer' 'passada nova sem reler os estudos'
+  [void](Read-AllStudies $root)
   [void](Invoke-Pass $root 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel))
   $v2 = (Invoke-Pass $root 'Next' @('-View', 'verdict')).stdout
   Assert-True ($v2 -match 'Conferência: SÓ O GUIA MUDOU') 'a justificativa da conferência deveria sair no parecer.'
@@ -444,6 +465,7 @@ try {
   $w2 = Complete-Piece $r6 (Read-Piece (Invoke-Pass $r6 'Next' @('-Id', 'M001')).stdout) (Write-Input $r6 'duvida.json' ($doubtJson.Replace('__', '; caso real não confirmado')))
   Assert-True ($null -eq $w2.json.PSObject.Properties['warning']) "dúvida com a situação do caso real não pede aviso: $($w2.stdout)"
   [void](Invoke-Pass $r6 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r6 'parte.md' "PARTE-R6`n`n$question")))
+  [void](Read-AllStudies $r6)
   $f6 = Invoke-Pass $r6 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)
   Assert-True ($f6.exit -eq 0 -and -not $f6.json.expectedRecord.exists -and (@($f6.json.expectedRecord.otherRecords) -join '|') -eq $oldRecordRel) "registro de outra versão não conta como o da versão em revisão: $($f6.stdout)"
   Assert-True (@($f6.json.openDoubts).Count -eq 1 -and $f6.json.openDoubts[0] -match 'M001 a\.sql: DUVIDA-1' -and $f6.json.nextStep -match '^conferir openDoubts') "o verdict-final deveria devolver as dúvidas abertas: $($f6.stdout)"
@@ -456,7 +478,16 @@ try {
   $c6 = Invoke-Pass $r6 'Record' @('-Kind', 'confront', '-Text', 'sim')
   Assert-True ($c6.exit -eq 0 -and $c6.json.nextStep -match 'pular os passos 1 e 3' -and $c6.json.nextStep -notmatch 'comparar cada dúvida' -and $c6.stdout -match 'Registrar e encerrar\.') "a confirmação sem registro deveria entregar o roteiro das decisões: $($c6.stdout)"
   Assert-True ([System.Text.Encoding]::UTF8.GetByteCount($c6.stdout) -lt 9900) 'a entrega das seções sem registro deveria caber na saída das ferramentas.'
-  Assert-True ((Invoke-Pass $r6 'Record' $sus6).exit -eq 0) 'decisão sem confronto deveria ser aceita depois da confirmação.'
+  Assert-True ((@($c6.json.doubtsWithoutResult) -join '|') -eq 'M001' -and $c6.json.nextStep -match 'recusado enquanto houver doubtsWithoutResult') "a confirmação deveria dizer que dúvidas faltam: $($c6.json.nextStep)"
+  $n6 = Invoke-Pass $r6 'Record' $sus6
+  Assert-True ($n6.exit -eq 0 -and (@($n6.json.doubtsWithoutResult) -join '|') -eq 'M001') "decisão sem -Id é aceita, mas não conta para a dúvida: $($n6.stdout)"
+  Assert-Refused (Invoke-Pass $r6 'Record' @('-Kind', 'close', '-Text', 'fim')) 'sem resultado gravado em M001' 'encerramento com dúvida sem resultado'
+  Assert-Refused (Invoke-Pass $r6 'Record' ($sus6 + @('-Id', 'M999'))) 'não existe' 'decisão de mudança inexistente'
+  foreach ($extra in @('-Id', 'M001'), @()) {
+    $n6 = Invoke-Pass $r6 'Record' ($sus6 + $extra)
+    Assert-True ($n6.exit -eq 0 -and @($n6.json.doubtsWithoutResult).Count -eq 0) "a dúvida citada, e regravada sem -Id, deveria ter resultado: $($n6.stdout)"
+  }
+  Assert-True (@((Invoke-Pass $r6 'Status').json.doubtsWithoutResult).Count -eq 0) 'o Status não deveria listar dúvida já resolvida.'
   Set-XpzPrePushSelfTestFile $r6 $recordRel "registro novo`n"
   [void](New-XpzPrePushSelfTestCommit -Root $r6 -Message 'só o registro novo')
   $t6out = Invoke-Pass $r6 'Status'; $t6 = $t6out.json
@@ -498,6 +529,7 @@ try {
       else { [void](Complete-Piece $r9 (Read-Piece $n) (New-Study $r9 'x' '["busca"]')) }
     }
     [void](Invoke-Pass $r9 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r9 'parte.md' "PARTE`n`n$question")))
+    [void](Read-AllStudies $r9)
     $final = Invoke-Pass $r9 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)
     Assert-True ($final.exit -eq 0) "parecer deveria ser concluído: $($final.stdout)"
     return $opened.json.passId
