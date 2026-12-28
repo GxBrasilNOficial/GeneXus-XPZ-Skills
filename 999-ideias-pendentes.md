@@ -1313,14 +1313,18 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 - **Estado (2026-11-16)** — **parcialmente tratado, não fechado.** Parâmetros comuns do PowerShell como token antigo (`LiteralPath`, `Verbose`, `WhatIf` etc.) só casam alias que os estende (`InputLiteralPath`); o par `PlanPath`/`LiteralPath` que gerava 497 das 500 candidatas exibidas saiu (self-test `Test-PrePushNewTokenPropagationSelfTest.ps1`). **Continua aberto** o caso de sufixo de tipo entre contratos do projeto (`ReceiptPath`/`MessagePath`, `ReceiptPath`/`ScratchPath`), que não foi calibrado: qualquer restrição nova pode esconder um alias real (ex.: `InputPath`/`Path`, citado no próprio gate) e exige medição antes de mudar.
 - **Origem** — fase semântica da pré-push de 2026-08-24, ao explicar o volume de candidatas do intervalo do perfil Antigravity `public-review`. A primeira leitura atribuiu o ruído a tokens genéricos pré-existentes (`Cd`, `Force`, `Recurse`); a inspeção dos pares reais mostrou que esses nem viram par — o filtro de morfema os descarta —, e que o gerador dominante era o sufixo `Path`.
 
-## `Test-PsScriptsParse`: varredura do disco inclui cópias de `*.example.ps1` ignoradas pelo git
+## `Test-PsScriptsParse` e gates de paridade de enumeração: varredura do disco inclui arquivos fora do git
 
-- **Importância** — baixa (só atrapalha se uma cópia em `Temp/` ou `.claude/worktrees/` tiver erro de sintaxe; nesse caso o passo mecânico da pré-push falha sem motivo real).
+- **Importância** — baixa (nos gates de paridade, só gera aviso falso, sem bloquear; no de sintaxe, só atrapalha se uma cópia em `Temp/` ou `.claude/worktrees/` tiver erro de sintaxe; nesse caso o passo mecânico da pré-push falha sem motivo real).
 - **Maturidade** — ideia (falta decidir se o motor passa a depender do Git).
 
 **O que se sabe.** `scripts/Test-PsScriptsParse.ps1` procura os `*.example.ps1` com `Get-ChildItem -Recurse` sobre a raiz, excluindo só `historico/`. Em 2026-12-28, nenhuma cópia tinha erro.
 
 **Direção.** Enumerar por `git ls-files`, em vez de ler o disco. Avaliar antes se molde novo, ainda não rastreado, deve continuar sendo conferido; nesse caso, usar `--cached --others --exclude-standard`, como em `Test-PrePushTraceabilityCoverage.ps1`.
+
+**Gates de paridade de enumeração.** `Test-PrePushGateEnumerationParity` lista do disco os `.md` da raiz; `Test-PrePushBackendEnumerationParity` lista os da raiz e, com recursão, os de `xpz-llm-delegate/`. Em teste de 2026-12-28 num clone, rascunhos não rastreados nesses lugares geraram avisos falsos nos dois. A direção é a mesma: enumerar por `git ls-files`. Os worktrees de `.claude/worktrees/` e as cópias em `Temp/` da raiz não entram nessas varreduras.
+
+**Cuidado ao usar `git ls-files`.** Sem `-c core.quotePath=false`, o Git devolve entre aspas e com escapes o caminho que tem acento, e o arquivo some da varredura sem aviso. O teste confirmou isso em `Test-PrePushSharedScriptSkillCoverage`; os outros gates da pré-push que já usam `git ls-files` fazem a chamada do mesmo jeito. Em 2026-12-28, nenhum `.md` versionado tinha caminho com acento.
 
 **Origem.** Eixo vizinho visto em 2026-12-28, ao corrigir o mesmo defeito em `Test-PrePushSharedScriptSkillCoverage.ps1`.
 
