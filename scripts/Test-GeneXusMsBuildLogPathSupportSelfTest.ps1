@@ -126,8 +126,13 @@ try {
 
     $pfX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
     if (-not [string]::IsNullOrWhiteSpace($pfX86)) {
-        $pfRejected = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $pfX86 -RepositoryRoot $repoRootFixture -Family 'build'
-        Assert-True -Condition $pfRejected.rejected -Message 'Raiz sob Program Files (x86) deve bloquear.'
+        # Nas duas familias a causa e a raiz; em import-export, a falta das areas de XPZ nao pode encobri-la.
+        foreach ($family in @('build', 'import-export')) {
+            $pfRejected = Get-GeneXusMsBuildArtifactBaseDirectory -ParallelKbRoot $pfX86 -RepositoryRoot $repoRootFixture -Family $family
+            Assert-True -Condition $pfRejected.rejected -Message "Raiz sob Program Files (x86) deve bloquear ($family)."
+            $pfBlock = New-GeneXusParallelKbRootBlockJson -WrapperName 'Teste.ps1' -ParallelKbRoot $pfX86 -Reason $pfRejected.reason | ConvertFrom-Json
+            Assert-Equal -Expected 'parallel-kb-root-invalid' -Actual $pfBlock.causeId -Message "Raiz sob Program Files (x86) deve sair como raiz invalida ($family)."
+        }
     }
 
     $blockJson = New-GeneXusParallelKbRootBlockJson -WrapperName 'Teste.ps1' -ParallelKbRoot 'C:\x' -Reason 'motivo'

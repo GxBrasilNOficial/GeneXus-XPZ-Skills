@@ -233,12 +233,11 @@ Se você quer entender a base rapidamente:
 - se alguma dessas subpastas ainda não existir, a ordem recomendada de criação é:
   1. `scripts`
   2. `Temp`
-  3. `XpzExportadosParaSincronizacao`
-  4. `XpzJaSincronizados`
-  5. `ObjetosDaKbEmXml`
-  6. `KbIntelligence`
-  7. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
-  8. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+  3. `ObjetosDaKbEmXml`
+  4. `KbIntelligence`
+  5. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
+  6. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+- `XpzExportadosParaSincronizacao` e `XpzJaSincronizados` ficam fora dessa lista: não criar à mão, nem em instalação nova; quem as cria ou migra é a rotina de `xpz-kb-parallel-setup`
 - quando a pasta paralela já estiver versionada em Git e o setup inicial partir de estrutura vazia, `.gitignore` na raiz e `.gitkeep` nas subpastas vazias fazem parte do bootstrap esperado
 - quando a pasta paralela ainda não estiver versionada em Git, o agente pode oferecer inicializar versionamento Git local como passo opcional; não deve executar `git init` sem aprovacao explicita do usuário
 - se o usuário aceitar versionamento Git local e o Git não estiver funcional no ambiente, o agente pode oferecer instalar ou orientar a instalacao antes do bootstrap Git
@@ -501,12 +500,11 @@ Si quieres entender la base rápidamente:
 - si alguna de esas subcarpetas todavía no existe, el orden recomendado de creación es:
   1. `scripts`
   2. `Temp`
-  3. `XpzExportadosParaSincronizacao`
-  4. `XpzJaSincronizados`
-  5. `ObjetosDaKbEmXml`
-  6. `KbIntelligence`
-  7. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
-  8. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+  3. `ObjetosDaKbEmXml`
+  4. `KbIntelligence`
+  5. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
+  6. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+- `XpzExportadosParaSincronizacao` y `XpzJaSincronizados` quedan fuera de esa lista: no crearlas a mano, ni siquiera en una instalación nueva; las crea o migra la rutina de `xpz-kb-parallel-setup`
 - cuando la carpeta paralela ya esté versionada en Git y el setup inicial parta de estructura vacía, `.gitignore` en la raíz y `.gitkeep` en las subcarpetas vacías forman parte del bootstrap esperado
 - cuando la carpeta paralela todavía no esté versionada en Git, el agente puede ofrecer inicializar versionado Git local como paso opcional; no debe ejecutar `git init` sin aprobación explícita del usuario
 - si el usuario acepta versionado Git local y Git no está funcional en el entorno, el agente puede ofrecer instalarlo u orientar la instalación antes del bootstrap Git
@@ -769,12 +767,11 @@ If you want to understand the repository quickly:
 - if any of those subfolders does not exist yet, the recommended creation order is:
   1. `scripts`
   2. `Temp`
-  3. `XpzExportadosParaSincronizacao`
-  4. `XpzJaSincronizados`
-  5. `ObjetosDaKbEmXml`
-  6. `KbIntelligence`
-  7. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
-  8. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+  3. `ObjetosDaKbEmXml`
+  4. `KbIntelligence`
+  5. `ObjetosGeradosParaImportacaoNaKbNoGenexus`
+  6. `PacotesGeradosParaImportacaoNaKbNoGenexus`
+- `XpzExportadosParaSincronizacao` and `XpzJaSincronizados` are left out of this list: do not create them by hand, not even in a new installation; the `xpz-kb-parallel-setup` routine creates or migrates them
 - when the parallel folder is already versioned in Git and the initial setup starts from an empty structure, `.gitignore` at the root and `.gitkeep` in empty subfolders are part of the expected bootstrap
 - when the parallel folder is not yet versioned in Git, the agent may offer to initialize local Git versioning as an optional step; it must not run `git init` without explicit user approval
 - if the user accepts local Git versioning and Git is not functional in the environment, the agent may offer to install it or guide the installation before the Git bootstrap

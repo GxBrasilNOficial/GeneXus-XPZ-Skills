@@ -123,6 +123,38 @@ function Get-GeneXusMsBuildArtifactBaseDirectory {
 
     $familyDirectory = if ($Family -eq 'build') { 'xpz-msbuild-build' } else { 'xpz-msbuild-import-export' }
 
+    # A raiz informada e validada antes das areas de XPZ: raiz proibida nao pode virar pedido de auditoria.
+    $root = $null
+    $reason = $null
+    if (-not [string]::IsNullOrWhiteSpace($ParallelKbRoot)) {
+        try {
+            $root = [System.IO.Path]::GetFullPath($ParallelKbRoot).TrimEnd('\')
+        } catch {
+            $root = $null
+        }
+
+        if ([string]::IsNullOrWhiteSpace($root)) {
+            $reason = "O -ParallelKbRoot informado ($ParallelKbRoot) nao e um caminho valido."
+        } elseif (-not (Test-Path -LiteralPath $root -PathType Container)) {
+            $reason = "O -ParallelKbRoot informado ($root) nao e um diretorio existente. Informe a raiz da pasta paralela ja criada; o wrapper nao cria essa raiz."
+        } else {
+            $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+            if (-not [string]::IsNullOrWhiteSpace($programFilesX86) -and
+                $root.StartsWith($programFilesX86.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
+                $reason = "O -ParallelKbRoot informado ($root) esta sob Program Files (x86). Use uma pasta paralela fora dessa arvore."
+            }
+        }
+    }
+
+    if ($null -ne $reason) {
+        return [pscustomobject]@{
+            rejected      = $true
+            reason        = $reason
+            baseDirectory = $null
+            parallel      = $true
+        }
+    }
+
     # Export, preview e import de pasta paralela exigem as duas areas de XPZ. O indice no
     # lugar convencional tambem identifica a pasta paralela, para omitir a raiz nao pular a regra.
     $setupRoot = $ParallelKbRoot
@@ -155,35 +187,6 @@ function Get-GeneXusMsBuildArtifactBaseDirectory {
             reason        = $null
             baseDirectory = (Join-Path (Join-Path $RepositoryRoot 'Temp') $familyDirectory)
             parallel      = $false
-        }
-    }
-
-    $root = $null
-    try {
-        $root = [System.IO.Path]::GetFullPath($ParallelKbRoot).TrimEnd('\')
-    } catch {
-        $root = $null
-    }
-
-    $reason = $null
-    if ([string]::IsNullOrWhiteSpace($root)) {
-        $reason = "O -ParallelKbRoot informado ($ParallelKbRoot) nao e um caminho valido."
-    } elseif (-not (Test-Path -LiteralPath $root -PathType Container)) {
-        $reason = "O -ParallelKbRoot informado ($root) nao e um diretorio existente. Informe a raiz da pasta paralela ja criada; o wrapper nao cria essa raiz."
-    } else {
-        $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
-        if (-not [string]::IsNullOrWhiteSpace($programFilesX86) -and
-            $root.StartsWith($programFilesX86.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
-            $reason = "O -ParallelKbRoot informado ($root) esta sob Program Files (x86). Use uma pasta paralela fora dessa arvore."
-        }
-    }
-
-    if ($null -ne $reason) {
-        return [pscustomobject]@{
-            rejected      = $true
-            reason        = $reason
-            baseDirectory = $null
-            parallel      = $true
         }
     }
 
