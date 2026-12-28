@@ -538,46 +538,32 @@ function Move-XpzSessionInputToArchive {
     }
 }
 
-function Open-XpzSyncSession {
-    <#
-        Abre a rodada de sync: exige as duas areas, serializa por pasta paralela e, para
-        .xpz da entrada, prende o arquivo (sem escrita/rename por terceiros) enquanto o
-        motor o le, com a tentativa registrada antes do motor.
-        Proceed=$false: nao chamar o motor; ExitCode 10 AUDIT_REQUIRED, 12 sync em curso,
-        13 aguarda decisao, 14 arquivo em uso, 1 entrada inexistente, 0 so retomada.
-    #>
+function Initialize-XpzSyncSession {
+    # Parte de Open-XpzSyncSession que pega a trava e o arquivo; preenche $Session. Chamar so por ela,
+    # que solta os recursos quando algo aqui lanca.
     param(
+        [Parameter(Mandatory = $true)]$Session,
+        [Parameter(Mandatory = $true)]$State,
         [Parameter(Mandatory = $true)][string]$ParallelKbRoot,
-        [Parameter(Mandatory = $true)][string]$InputPath,
         [switch]$VerifyOnly,
         [switch]$Automatic,
-        [ValidateSet('', 'archive', 'resync')][string]$PendingDecision = '',
+        [string]$PendingDecision = '',
         [int]$LockTimeoutMilliseconds = 5000
     )
-
-    if ($Automatic -and $PendingDecision) { throw 'BLOCK: -PendingDecision e decisao humana; nao combina com -Automatic.' }
-
-    $state = Get-XpzTransferAreaState -ParallelKbRoot $ParallelKbRoot
-    $session = [pscustomobject]@{
-        Proceed = $false; ExitCode = 0; Managed = $false; Root = $state.Root
-        InputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InputPath)
-        Sha256 = $null; Attempts = 0; LedgerPath = $null; Stream = $null; Mutex = $null
-        ArchiveStatus = 'not-managed'; Messages = [System.Collections.Generic.List[string]]::new()
-    }
 
     if (-not $VerifyOnly -and $state.Ready) {
         $session.Mutex = Enter-XpzTransferAreaLock -ParallelKbRoot $state.Root -TimeoutMilliseconds $LockTimeoutMilliseconds
         if ($null -eq $session.Mutex) {
             $session.ExitCode = 12
             $session.Messages.Add('SYNC_BUSY: outro sync ou a migracao das areas esta em andamento nesta pasta paralela.')
-            return $session
+            return
         }
         $state = Get-XpzTransferAreaState -ParallelKbRoot $ParallelKbRoot
     }
     if (-not $state.Ready) {
         $session.ExitCode = 10
         $session.Messages.Add("AUDIT_REQUIRED: $($state.Reason). Executar a auditoria de xpz-kb-parallel-setup antes do sync.")
-        return $session
+        return
     }
     if ($state.Notice) { $session.Messages.Add("AVISO: $($state.Notice)") }
 
@@ -595,7 +581,7 @@ function Open-XpzSyncSession {
     if ($VerifyOnly -or -not $isInboxXpz) {
         if ($PendingDecision) { throw 'BLOCK: -PendingDecision so vale para .xpz da entrada, sem -VerifyOnly.' }
         $session.Proceed = $true
-        return $session
+        return
     }
 
     $session.Managed = $true
@@ -621,12 +607,12 @@ function Open-XpzSyncSession {
                 }
                 $session.ArchiveStatus = 'archived'
                 $session.Messages.Add("ARCHIVE_STATUS: archived; ja estava no destino: $destination. Sync nao repetido.")
-                return $session
+                return
             }
         }
         $session.ExitCode = 1
         $session.Messages.Add("INPUT_NOT_FOUND: $($session.InputPath)")
-        return $session
+        return
     }
 
     try {
@@ -635,7 +621,7 @@ function Open-XpzSyncSession {
     } catch [IO.IOException] {
         $session.ExitCode = 14
         $session.Messages.Add("INPUT_IN_USE: a escrita do XPZ ainda nao terminou ou outro programa o mantem aberto: $($_.Exception.Message)")
-        return $session
+        return
     }
     $session.Sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($session.Stream)).ToLowerInvariant()
     $session.LedgerPath = Join-Path $ledgerRoot "$($session.Sha256).json"
@@ -660,12 +646,12 @@ function Open-XpzSyncSession {
         if ($previousState -in @('awaiting-decision', 'archive-pending') -or $duplicateOf) {
             Move-XpzSessionInputToArchive -Session $session
             if ($session.ArchiveStatus -ne 'archived') { $session.ExitCode = 13 }
-            return $session
+            return
         }
         $session.ExitCode = 13
         $session.ArchiveStatus = 'refused'
         $session.Messages.Add("ARCHIVE_STATUS: refused; estado '$previousState' nao tem sync concluido para arquivar.")
-        return $session
+        return
     }
 
     if ($PendingDecision -ne 'resync') {
@@ -675,7 +661,7 @@ function Open-XpzSyncSession {
         } elseif ($previousState -eq 'archive-pending') {
             Move-XpzSessionInputToArchive -Session $session
             if ($session.ArchiveStatus -ne 'archived') { $session.ExitCode = 13 }
-            return $session
+            return
         } elseif ($previousState -in @('awaiting-decision', 'unreadable')) {
             $hold = [string]$previous.reason
         } elseif ($Automatic -and $previousState -in @('in-progress', 'failed')) {
@@ -685,7 +671,7 @@ function Open-XpzSyncSession {
             $session.ExitCode = 13
             $session.ArchiveStatus = 'awaiting-decision'
             $session.Messages.Add("ARCHIVE_STATUS: awaiting-decision; $hold")
-            return $session
+            return
         }
         if ($previousState -eq 'in-progress') {
             $session.Messages.Add('AVISO: a tentativa anterior foi interrompida sem resultado; refazendo sync e indice.')
@@ -696,6 +682,43 @@ function Open-XpzSyncSession {
     Write-XpzSyncLedgerEntry -Session $session -State 'in-progress' -Reason 'tentativa registrada antes do motor'
     $session.ArchiveStatus = 'in-progress'
     $session.Proceed = $true
+}
+
+function Open-XpzSyncSession {
+    <#
+        Abre a rodada de sync: exige as duas areas, serializa por pasta paralela e, para
+        .xpz da entrada, prende o arquivo (sem escrita/rename por terceiros) enquanto o
+        motor o le, com a tentativa registrada antes do motor.
+        Proceed=$false: nao chamar o motor; ExitCode 10 AUDIT_REQUIRED, 12 sync em curso,
+        13 aguarda decisao, 14 arquivo em uso, 1 entrada inexistente, 0 so retomada.
+        Se lancar, a trava e o arquivo ja foram soltos: o chamador nao recebe a sessao.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$ParallelKbRoot,
+        [Parameter(Mandatory = $true)][string]$InputPath,
+        [switch]$VerifyOnly,
+        [switch]$Automatic,
+        [ValidateSet('', 'archive', 'resync')][string]$PendingDecision = '',
+        [int]$LockTimeoutMilliseconds = 5000
+    )
+
+    if ($Automatic -and $PendingDecision) { throw 'BLOCK: -PendingDecision e decisao humana; nao combina com -Automatic.' }
+
+    $state = Get-XpzTransferAreaState -ParallelKbRoot $ParallelKbRoot
+    $session = [pscustomobject]@{
+        Proceed = $false; ExitCode = 0; Managed = $false; Root = $state.Root
+        InputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InputPath)
+        Sha256 = $null; Attempts = 0; LedgerPath = $null; Stream = $null; Mutex = $null
+        ArchiveStatus = 'not-managed'; Messages = [System.Collections.Generic.List[string]]::new()
+    }
+
+    try {
+        Initialize-XpzSyncSession -Session $session -State $state -ParallelKbRoot $ParallelKbRoot -VerifyOnly:$VerifyOnly `
+            -Automatic:$Automatic -PendingDecision $PendingDecision -LockTimeoutMilliseconds $LockTimeoutMilliseconds
+    } catch {
+        Close-XpzSyncSession -Session $session
+        throw
+    }
     return $session
 }
 
@@ -750,9 +773,14 @@ function Close-XpzSyncSession {
     if ($null -eq $Session) { return }
     try {
         if ($FailureMessage -and $Session.Managed -and $Session.ArchiveStatus -eq 'in-progress') {
-            Write-XpzSyncLedgerEntry -Session $Session -State 'failed' -Reason $FailureMessage
             $Session.ArchiveStatus = 'failed'
-            $Session.Messages.Add('ARCHIVE_STATUS: failed; o XPZ ficou na entrada.')
+            try {
+                Write-XpzSyncLedgerEntry -Session $Session -State 'failed' -Reason $FailureMessage
+                $Session.Messages.Add('ARCHIVE_STATUS: failed; o XPZ ficou na entrada.')
+            } catch {
+                # Chamado em finally: lancar aqui esconderia o erro original do sync.
+                $Session.Messages.Add("ARCHIVE_STATUS: failed; o XPZ ficou na entrada, e o registro local falhou: $($_.Exception.Message)")
+            }
         }
     } finally {
         if ($null -ne $Session.Stream) { $Session.Stream.Dispose(); $Session.Stream = $null }

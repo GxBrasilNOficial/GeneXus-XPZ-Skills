@@ -475,6 +475,42 @@ exit 0
     $r = Invoke-Update $kb (Join-Path $kb.Legacy 'falha.xpz')
     Assert-Cycle ($r.ExitCode -eq 0 -and $r.StdErr -match 'caminho renomeado' -and (Get-Xpz $kb.Archive) -contains 'falha.xpz') 'pedido com o caminho antigo deveria usar o arquivo renomeado' $r
 
+    # --- Erro na abertura ou no encerramento: nada fica preso no PowerShell que continua aberto.
+    function Get-LockProbe {
+        # Outro processo tenta abrir a sessao: a trava pertence a thread que a pegou.
+        param($Kb)
+        $probe = { param($Library, $Root, $File) . $Library; $s = Open-XpzSyncSession -ParallelKbRoot $Root -InputPath $File -LockTimeoutMilliseconds 400; "$($s.ExitCode)"; Close-XpzSyncSession -Session $s }
+        return (& pwsh -NoProfile -Command $probe -args (Join-Path $PSScriptRoot 'XpzProtectedAreaSupport.ps1'), $Kb.Root, $external)
+    }
+    $lock = New-TestKb -Name 'trava'
+    $message = ''
+    try { [void](Open-XpzSyncSession -ParallelKbRoot $lock.Root -InputPath $external -PendingDecision archive) } catch { $message = $_.Exception.Message }
+    Assert-Cycle ($message -match '-PendingDecision so vale') "a mensagem de validacao deveria ser mantida; obtida '$message'"
+    Assert-Cycle ((Get-LockProbe $lock) -eq '0') 'decisao recusada nao pode deixar a trava presa'
+
+    $ledgerFolder = Join-Path $lock.Archive '.registro'
+    $l = Join-Path $lock.Inbox 'registro.xpz'
+    New-TestXpz -Path $l -Name 'Iota'
+    [IO.File]::WriteAllText($ledgerFolder, 'arquivo no lugar da pasta')
+    $threw = $false
+    try { [void](Open-XpzSyncSession -ParallelKbRoot $lock.Root -InputPath $l) } catch { $threw = $true }
+    Assert-Cycle $threw 'registro impossivel deveria impedir o sync'
+    $writable = $true
+    try { [IO.File]::Open($l, 'Open', 'ReadWrite', 'None').Dispose() } catch { $writable = $false }
+    Assert-Cycle ($writable -and (Get-LockProbe $lock) -eq '0') 'falha ao registrar nao pode deixar o XPZ nem a trava presos'
+    [IO.File]::Delete($ledgerFolder)
+
+    $failing = Open-XpzSyncSession -ParallelKbRoot $lock.Root -InputPath $l
+    [IO.File]::SetAttributes($failing.LedgerPath, 'ReadOnly')
+    $message = ''
+    try {
+        try { throw 'erro original do sync' } finally { Close-XpzSyncSession -Session $failing -FailureMessage 'erro original do sync' }
+    } catch { $message = $_.Exception.Message }
+    [IO.File]::SetAttributes($failing.LedgerPath, 'Normal')
+    Assert-Cycle ($message -eq 'erro original do sync') "falha ao registrar nao pode esconder o erro do sync; obtido '$message'"
+    Assert-Cycle ($failing.ArchiveStatus -eq 'failed' -and ($failing.Messages -join ' ') -match 'registro local falhou') 'a falha do registro deveria ser informada'
+    Assert-Cycle ((Get-LockProbe $lock) -eq '0') 'encerramento com registro falho deveria soltar a trava'
+
     Write-Output 'XPZ_SYNC_KB_METADATA_SELFTEST_OK'
     exit 0
 } finally {
