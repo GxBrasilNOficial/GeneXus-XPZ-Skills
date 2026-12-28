@@ -8,7 +8,7 @@ description: Executa sincronização ou conferência de XPZ de uma KB GeneXus ch
 Invoca os scripts locais do repositório GeneXus ativo para sincronizar XMLs individuais a partir de um XPZ exportado pela IDE, ou para conferir um export completo da KB.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
-> - **Invariantes críticas:** nunca editar XMLs manualmente nem `ObjetosDaKbEmXml`; nunca rodar `sync` normal com pasta paralela não validada; nunca sincronizar sem as duas áreas de XPZ (`AUDIT_REQUIRED`); nunca mover à mão um `.xpz` entre `XpzExportadosParaSincronizacao` e `XpzJaSincronizados` (o wrapper arquiva); nunca decidir pelo usuário uma pendência de arquivamento; nunca tratar XML local de trabalho como snapshot oficial.
+> - **Invariantes críticas:** nunca editar XMLs manualmente nem `ObjetosDaKbEmXml`; nunca rodar `sync` normal com pasta paralela não validada; nunca sincronizar sem as duas áreas de XPZ (`AUDIT_REQUIRED`); nunca mover à mão um `.xpz` entre `XpzExportadosParaSincronizacao` e `XpzJaSincronizados` (o wrapper arquiva); nunca decidir pelo usuário uma pendência de arquivamento; nunca tratar XML local de trabalho como snapshot oficial; depois de um sync que alterou arquivo versionado, terminar pedindo autorização para o commit (passo 21 do WORKFLOW).
 > - **Mapa de seções críticas (após 46 KB):** `## EXPORTS LEGADOS (GeneXus 9)`, `## CONSTRAINTS`.
 
 ---
@@ -371,7 +371,14 @@ Os wrappers seguem esta convenção de parâmetros:
       sync principal
     - quando o contexto identificar uma frente ativa, declarar explicitamente: `objetos-foco que voltaram`, `objetos-foco que não voltaram` e `retorno oficial adicional da KB` — mesmo quando `-ExpectedItems` não foi passado ou não está disponível no wrapper
 20. O resumo Git do item anterior é apenas informativo; não autoriza `git add`, `commit` ou `push`
-21. Se o usuário não pedir fechamento Git de forma explícita, o fluxo deve terminar no handoff técnico e, no máximo, sugerir próximos passos sem executar publicação
+21. Encerrar com o pedido de commit do que o sync alterou. Vale para materialização concluída, com índice em ordem, em pasta versionada em Git, mesmo que só `kb-source-metadata.md` tenha mudado:
+    - Conferir `git status --short` e listar os arquivos que este sync alterou (XMLs do acervo e `kb-source-metadata.md`). O que já estava alterado antes ou é de outra sessão só se informa, sem entrar no pedido.
+    - Conferir se há revisão de fechamento de versão em andamento: `scripts/Invoke-XpzKbClosurePass.ps1 Status -RepoRoot <pasta-paralela>`, na base compartilhada, campo `openPass`.
+    - Com `openPass=false`, terminar a resposta com a pergunta que pede autorização para o commit desses arquivos, com a mensagem proposta. Só listar os arquivos ou dizer que estão sem commit não basta. Não commitar sem a autorização; o pedido de sincronizar não vale para o commit, e a autorização do commit não vale para `push`.
+    - Com `openPass=true`, não pedir o commit agora: listar os arquivos e dizer que ele fica para depois do encerramento da revisão, porque commit no meio dela obriga a abrir outra passada.
+    - Não pedir quando nenhum arquivo versionado mudou, em `-VerifyOnly`, ou quando o sync falhou ou ficou incompleto, inclusive com índice pendente; nesse caso, relatar o que falta.
+    - Pendência de arquivamento do XPZ não impede o commit, mas `awaiting-decision` vem primeiro: tratar a decisão do usuário e só depois pedir o commit.
+    - Se o usuário já tiver autorizado o commit no pedido, fazê-lo sem perguntar de novo. Se recusar ou adiar, dizer quais arquivos ficaram sem commit.
 
 ---
 
