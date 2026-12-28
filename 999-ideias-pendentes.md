@@ -1324,6 +1324,8 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 
 **Gates de paridade de enumeração.** `Test-PrePushGateEnumerationParity` lista do disco os `.md` da raiz; `Test-PrePushBackendEnumerationParity` lista os da raiz e, com recursão, os de `xpz-llm-delegate/`. Em teste de 2026-12-28 num clone, rascunhos não rastreados nesses lugares geraram avisos falsos nos dois. A direção é a mesma: enumerar por `git ls-files`. Os worktrees de `.claude/worktrees/` e as cópias em `Temp/` da raiz não entram nessas varreduras.
 
+**Arquivos soltos em `scripts/`.** `Test-PyScriptsParse.ps1` lista do disco os `.py` de `scripts/`, e `Test-PsScriptsParse.ps1` faz o mesmo com os `.ps1`. Em teste de 2026-12-28 num clone, um arquivo não rastreado com erro de sintaxe nessa pasta reprovou cada um deles. Aqui a leitura do disco pode ser desejável, porque confere o script novo antes do commit; decidir junto com o caso do molde novo.
+
 **Cuidado ao usar `git ls-files`.** Sem `-c core.quotePath=false`, o Git devolve entre aspas e com escapes o caminho que tem acento, e o arquivo some da varredura sem aviso. O teste confirmou isso em `Test-PrePushSharedScriptSkillCoverage`; os outros gates da pré-push que já usam `git ls-files` fazem a chamada do mesmo jeito. Em 2026-12-28, nenhum `.md` versionado tinha caminho com acento.
 
 **Origem.** Eixo vizinho visto em 2026-12-28, ao corrigir o mesmo defeito em `Test-PrePushSharedScriptSkillCoverage.ps1`.
