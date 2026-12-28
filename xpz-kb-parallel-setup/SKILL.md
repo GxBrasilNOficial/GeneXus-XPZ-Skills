@@ -722,7 +722,7 @@ A auditoria mostra a situação em `areas-xpz/estrutura` (`OK`, `PENDENTE` ou `C
 A correção entra no plano consolidado e só é aplicada com aprovação. O plano informa a premissa: tudo que está em `XpzExportadosPelaIDE` já foi sincronizado. Não triar por nome: o prefixo `processado_` era opcional, e a falta dele não prova pendência. Se o usuário souber de algum `.xpz` ainda não consumido, combinar antes o destino dele.
 
 1. Parar o monitor da KB, se houver, e esperar o sync em curso.
-2. Se `areas-xpz/gitignore` vier `pending`, propor as entradas das duas pastas (`<pasta>/*` e `!<pasta>/.gitkeep`) antes de qualquer `git add`.
+2. Se `areas-xpz/gitignore` vier `pending`, propor as entradas das duas pastas (`<pasta>/*` e `!<pasta>/.gitkeep`) antes de qualquer `git add`. Ignorar só `*.xpz` não basta: o sync grava registros `.json` em `XpzJaSincronizados\.registro`.
 3. Ver o plano e, com aprovação, repetir com `-Apply`:
 
 ```powershell

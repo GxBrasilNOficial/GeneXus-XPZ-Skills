@@ -291,6 +291,15 @@ exit 0
     Assert-Cycle ((Invoke-XpzTransferAreaMigration -ParallelKbRoot $mig.Root -Apply).Status -eq 'collision') 'legada + arquivo sem entrada deveria ser colisao'
     Assert-Cycle ((Test-Path (Join-Path $mig.Legacy 'novo.xpz')) -and (Test-Path (Join-Path $mig.Archive 'processado_a.xpz')) -and -not (Test-Path $mig.Inbox)) 'colisao deveria preservar as duas pastas'
 
+    # --- .gitignore: "*.xpz" sozinho deixaria o registro .json do sync aparecer no Git.
+    $ign = New-TestKb -Name 'ign'
+    & git -C $ign.Root init -q 2>$null
+    $ignorePath = Join-Path $ign.Root '.gitignore'
+    [IO.File]::WriteAllText($ignorePath, "*.xpz`n")
+    Assert-Cycle ((Get-XpzTransferAreaGitIgnoreState -ParallelKbRoot $ign.Root) -eq 'pending') 'so *.xpz nao cobre o registro do sync'
+    [IO.File]::WriteAllText($ignorePath, "*.xpz`nXpzExportadosParaSincronizacao/*`n!XpzExportadosParaSincronizacao/.gitkeep`nXpzJaSincronizados/*`n!XpzJaSincronizados/.gitkeep`n")
+    Assert-Cycle ((Get-XpzTransferAreaGitIgnoreState -ParallelKbRoot $ign.Root) -eq 'ok') 'as linhas propostas deveriam bastar'
+
     # --- Precondicao: falta de uma pasta para o sync sem criar nada nem tocar no acervo.
     $pre = New-TestKb -Name 'pre' -WithoutAreas
     [void][IO.Directory]::CreateDirectory($pre.Inbox)

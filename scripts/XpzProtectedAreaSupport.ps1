@@ -187,13 +187,18 @@ function Get-XpzTransferAreaGitIgnoreState {
     if (-not (Test-Path -LiteralPath (Join-Path $ParallelKbRoot '.git'))) { return 'not-versioned' }
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return 'unknown' }
 
-    foreach ($folder in @($script:XpzInboxFolderName, $script:XpzArchiveFolderName)) {
-        & git -C $ParallelKbRoot check-ignore -q --no-index -- "$folder/exemplo.xpz" 2>$null
-        $xpzExit = $LASTEXITCODE
-        & git -C $ParallelKbRoot check-ignore -q --no-index -- "$folder/.gitkeep" 2>$null
-        $keepExit = $LASTEXITCODE
-        if ($xpzExit -gt 1 -or $keepExit -gt 1) { return 'unknown' }
-        if ($xpzExit -ne 0 -or $keepExit -ne 1) { return 'pending' }
+    # 0 = ignorado, 1 = nao ignorado. O registro do sync e .json: "*.xpz" sozinho nao o cobre.
+    $expected = [ordered]@{
+        "$($script:XpzInboxFolderName)/exemplo.xpz" = 0
+        "$($script:XpzInboxFolderName)/.gitkeep" = 1
+        "$($script:XpzArchiveFolderName)/exemplo.xpz" = 0
+        "$($script:XpzArchiveFolderName)/$($script:XpzSyncLedgerFolderName)/exemplo.json" = 0
+        "$($script:XpzArchiveFolderName)/.gitkeep" = 1
+    }
+    foreach ($probe in $expected.GetEnumerator()) {
+        & git -C $ParallelKbRoot check-ignore -q --no-index -- $probe.Key 2>$null
+        if ($LASTEXITCODE -gt 1) { return 'unknown' }
+        if ($LASTEXITCODE -ne $probe.Value) { return 'pending' }
     }
     return 'ok'
 }
