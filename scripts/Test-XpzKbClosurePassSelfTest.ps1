@@ -40,6 +40,9 @@
        as decisões sem confronto; registro de outra versão não conta; dúvidas abertas voltam no
        verdict-final; dúvida em código sem caso real é avisada; se o código mudar durante as
        decisões, dá para reler o gravado e encerrar com a limitação, e o close pede o commit.
+   17. Passada substituída durante as decisões - as anotações passam para a nova, mesmo com
+       outra no meio, só aparecem depois da confirmação e saem da lista ao serem regravadas;
+       a pergunta diz que o registro já foi consultado; passada encerrada não as repassa.
 #>
 
 Set-StrictMode -Version Latest
@@ -53,6 +56,7 @@ $recordPattern = '(?i)^Revisoes/Revisao-Fechamento-[^/]+-Perguntas-e-Respostas\.
 $recordRel = 'Revisoes/Revisao-Fechamento-9999-Perguntas-e-Respostas.md'
 $oldRecordRel = 'Revisoes/Revisao-Fechamento-9998-Perguntas-e-Respostas.md'
 $question = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
+$seenRecordQuestion = 'O registro desta versão já foi consultado na passada anterior. Posso agora retomar as decisões dela e confrontá-las com este parecer?'
 $noRecordQuestion = 'Não há registro anterior desta versão. Posso seguir para as decisões desta primeira passada e, no fim, propor o texto do registro?'
 
 function Assert-True {
@@ -471,6 +475,58 @@ try {
   Assert-True ($z6.exit -eq 0 -and $z6.json.nextStep -match 'autorização para o commit' -and $z6.json.nextStep -match 'não declara a versão fechada') "o encerramento deveria mandar pedir o commit: $($z6.stdout)"
   $e6 = (Invoke-Pass $r6 'Status').json
   Assert-True (-not $e6.openPass -and $e6.nextStep -match 'não pede passada nova' -and $e6.nextStep -notmatch 'pergunta literal') "depois do encerramento, o Status não deveria puxar passada nova: $($e6.nextStep)"
+
+  # ---------- Decisões da passada substituída vão para a nova ----------
+  $r9 = New-XpzPrePushSelfTestRepo -Slug 'closure9'; $repos.Add($r9)
+  Set-XpzPrePushSelfTestFile $r9 '.gitignore' "Temp/`n"
+  Set-XpzPrePushSelfTestFile $r9 $recordRel "registro`n"
+  [void](New-XpzPrePushSelfTestCommit -Root $r9 -Message 'base')
+  & git -C $r9 branch base-ref
+  Set-XpzPrePushSelfTestFile $r9 'a.sql' "select 1;`n"
+  # Muda b.sql, abre passada (aproveitando a anterior, se houver) e vai até o parecer.
+  $toVerdict = {
+    param([string]$Content, [string]$From)
+    Set-XpzPrePushSelfTestFile $r9 'b.sql' "$Content`n"
+    [void](New-XpzPrePushSelfTestCommit -Root $r9 -Message $Content)
+    $more = if ($From) { @('-Replace', '-ImportFrom', $From, '-ImportAuthorized') } else { @() }
+    $opened = Invoke-Pass $r9 'Open' (@('-Phase1JsonPath', (Write-Phase1 $r9 'base-ref')) + $more)
+    Assert-True ($opened.exit -eq 0) "passada deveria abrir: $($opened.stdout)"
+    for ($guard = 0; $guard -lt 10; $guard++) {
+      $n = (Invoke-Pass $r9 'Next').stdout
+      if ($n -match 'todas as mudanças têm estudo') { break }
+      if ($n -match 'estudos aproveitados a conferir') { [void](Invoke-Pass $r9 'Record' @('-Kind', 'confirm-study', '-Text', 'nada afeta')) }
+      else { [void](Complete-Piece $r9 (Read-Piece $n) (New-Study $r9 'x' '["busca"]')) }
+    }
+    [void](Invoke-Pass $r9 'Record' @('-Kind', 'verdict-part', '-InputPath', (Write-Input $r9 'parte.md' "PARTE`n`n$question")))
+    $final = Invoke-Pass $r9 'Record' @('-Kind', 'verdict-final', '-RecordName', $recordRel)
+    Assert-True ($final.exit -eq 0) "parecer deveria ser concluído: $($final.stdout)"
+    return $opened.json.passId
+  }
+  $a9 = & $toVerdict 'select 10;' ''
+  Assert-True ((Invoke-Pass $r9 'Next' @('-View', 'verdict')).stdout.Contains($question)) 'sem passada anterior, a pergunta pede para consultar o registro.'
+  [void](Invoke-Pass $r9 'Record' @('-Kind', 'confront'))
+  foreach ($k in 1, 2) { [void](Invoke-Pass $r9 'Record' @('-Kind', 'suspicion', '-Text', "assunto $k", '-InputPath', (Write-Input $r9 'sus.md' "DECISAO-$k"))) }
+  $b9 = & $toVerdict 'select 20;' $a9
+  # Esta é substituída antes da confirmação: as anotações têm de atravessá-la.
+  $c9 = & $toVerdict 'select 30;' $b9
+  $v9 = (Invoke-Pass $r9 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($v9.Contains($seenRecordQuestion) -and -not $v9.Contains($question) -and $v9 -match "Decisões da passada $a9.*: 2 anotação" -and $v9 -notmatch 'DECISAO-|assunto 1') "o parecer deveria só contar as anotações e trocar a pergunta: $v9"
+  $s9a = Invoke-Pass $r9 'Status'
+  Assert-True ($s9a.json.nextStep.Contains($seenRecordQuestion) -and $s9a.stdout -notmatch 'DECISAO-|assunto 1') "antes da confirmação, o Status não mostra as anotações: $($s9a.stdout)"
+  Assert-Refused (Invoke-Pass $r9 'Next' @('-View', 'suspicions')) 'não foi confirmado' 'anotações trazidas antes da confirmação'
+  $cf9 = Invoke-Pass $r9 'Record' @('-Kind', 'confront')
+  Assert-True ($cf9.json.nextStep -match 'pelas 2 anotação' -and [System.Text.Encoding]::UTF8.GetByteCount($cf9.stdout) -lt 9900) "a confirmação deveria mandar reconferir as anotações e caber na saída: $($cf9.json.nextStep)"
+  $sv9 = (Invoke-Pass $r9 'Next' @('-View', 'suspicions')).stdout
+  Assert-True ($sv9 -match "assunto 1 \[trazida da passada $a9; ainda não" -and $sv9 -match 'DECISAO-1' -and $sv9 -match 'DECISAO-2') "as anotações deveriam vir marcadas com a passada em que nasceram: $sv9"
+  [void](Invoke-Pass $r9 'Record' @('-Kind', 'suspicion', '-Text', 'assunto 1', '-InputPath', (Write-Input $r9 'sus.md' 'DECISAO-1 reconferida')))
+  $s9b = Invoke-Pass $r9 'Status'
+  Assert-True ($s9b.json.suspicionsRecorded -eq 2 -and $s9b.json.suspicionsToReconfirm -eq 1 -and $s9b.json.nextStep -match 'pelas 1 anotação' -and [System.Text.Encoding]::UTF8.GetByteCount($s9b.stdout) -lt 9900) "anotação regravada deixa de estar por reconferir: $($s9b.stdout)"
+  [void](Invoke-Pass $r9 'Record' @('-Kind', 'close', '-Text', 'registrada'))
+  [void](& $toVerdict 'select 40;' $c9)
+  $v9 = (Invoke-Pass $r9 'Next' @('-View', 'verdict')).stdout
+  Assert-True ($v9.Contains($seenRecordQuestion) -and $v9 -notmatch 'Decisões da passada') "passada encerrada já tratou as anotações: $v9"
+  [void](Invoke-Pass $r9 'Record' @('-Kind', 'confront'))
+  Assert-True ((Invoke-Pass $r9 'Status').json.suspicionsRecorded -eq 0) 'passada encerrada não repassa anotações.'
 
   # ---------- Retomada de impossível e estudo compartilhado ----------
   $r4 = New-XpzPrePushSelfTestRepo -Slug 'closure4'; $repos.Add($r4)

@@ -160,11 +160,13 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 $pieceChars = 8000
 $segmentChars = 1500
 $stopAfterStatus = 3
+$replacedBy = 'substituída por '
 $guideFirst = 'antes de abrir o registro, ler as seções do roteiro reproduzidas abaixo; '
 $guideAgain = 'o confronto já está em andamento e as seções do roteiro estão reproduzidas abaixo; '
 $guideFirstNoRecord = 'antes de tratar as dúvidas, ler as seções do roteiro reproduzidas abaixo; '
 $guideAgainNoRecord = 'as decisões já estão em andamento e as seções do roteiro estão reproduzidas abaixo; '
 $literalQuestion = 'Posso agora consultar o registro anterior e confrontar as decisões com esta primeira passada?'
+$seenRecordQuestion = 'O registro desta versão já foi consultado na passada anterior. Posso agora retomar as decisões dela e confrontá-las com este parecer?'
 $noRecordQuestion = 'Não há registro anterior desta versão. Posso seguir para as decisões desta primeira passada e, no fim, propor o texto do registro?'
 
 $RepoRoot = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($RepoRoot))
@@ -1067,6 +1069,8 @@ function Get-CoverageLines {
   "- Registros de fechamento, só pelo nome: $(if (@($Nb.records).Count) { @($Nb.records) -join '; ' } else { 'nenhum' })"
   if (@($Nb.localChanges).Count) { "- Arquivos do delta com alteração local, que as Fases 1, 2a e 2b leem do disco: $(@($Nb.localChanges) -join '; ')" }
   if ($Nb.importedFrom) { "- Estudos importados da passada $($Nb.importedFrom) e reconferidos: $(@($Nb.changes | Where-Object { $_.imported -and $_.status -eq 'studied' }).Count)$(if ($Nb['importReview']) { ". Conferência: $($Nb.importReview)" })" }
+  $prior = Get-PriorDecisions $Nb
+  if ($prior -and $prior.suspicions.Count) { "- Decisões da passada $($prior.passId), substituída antes de encerrar: $($prior.suspicions.Count) anotação(ões), a retomar e reconferir depois deste parecer" }
   $compared = @($Nb.changes | Where-Object { $_['comparedWith'] })
   if ($compared.Count) { '- Arquivos novos sem o conteúdo repetido (conferir se o par é o certo):'; foreach ($c in $compared) { "  - $($c.id) $($c.path): $($c.comparedWith)" } }
   foreach ($c in @($Nb.continuations)) { "- Continuação em $($c.at): $($c.text)" }
@@ -1082,7 +1086,28 @@ function Test-NoRecord {
   param($Nb)
   return [bool]($Nb['expectedRecord'] -and -not $Nb['expectedRecord'].exists)
 }
-function Get-FinalQuestion { param($Nb) if (Test-NoRecord $Nb) { return $noRecordQuestion } else { return $literalQuestion } }
+function Get-PriorDecisions {
+  # Etapa de decisões que esta passada continua: a da passada de origem mais próxima que chegou
+  # a ela. As anotações só vêm se ela foi substituída; encerrada com close, já foram tratadas.
+  param($Nb)
+  $from = $Nb.importedFrom
+  while ($from -and (Test-Path -LiteralPath (Join-Path (Get-PassDir $from) 'caderno.json') -PathType Leaf)) {
+    $prior = Read-Notebook $from
+    if (-not $prior.confrontedAt) { $from = $prior.importedFrom; continue }
+    return [pscustomobject]@{
+      passId = $prior.passId
+      recordSeen = $(if ($prior['expectedRecord'] -and $prior.expectedRecord.exists) { $prior.expectedRecord.path } else { $null })
+      suspicions = @(if (-not $prior.closedAt -or "$($prior.closeReason)".StartsWith($replacedBy)) { @($prior.suspicions) })
+    }
+  }
+}
+function Get-FinalQuestion {
+  param($Nb)
+  if (Test-NoRecord $Nb) { return $noRecordQuestion }
+  $prior = Get-PriorDecisions $Nb
+  if ($prior -and $prior.recordSeen -and $Nb['expectedRecord'] -and $prior.recordSeen -eq $Nb.expectedRecord.path) { return $seenRecordQuestion }
+  return $literalQuestion
+}
 function Get-ExpectedRecord {
   # Confere só pelo nome, no disco e no HEAD, se o registro da versão em revisão existe.
   param($Nb, [string]$Path)
@@ -1115,7 +1140,7 @@ function Get-VerdictText {
   foreach ($l in (Get-CoverageLines $Nb)) { $out.Add($l) }
   foreach ($p in @($Nb.verdict.parts)) { $out.Add(''); if ($p.title) { $out.Add("## $($p.title)"); $out.Add('') }; $out.Add($p.text.TrimEnd()) }
   $textOut = ($out -join "`n").TrimEnd()
-  foreach ($q in @($literalQuestion, $noRecordQuestion)) { if ($textOut.EndsWith($q)) { $textOut = $textOut.Substring(0, $textOut.Length - $q.Length).TrimEnd() } }
+  foreach ($q in @($literalQuestion, $seenRecordQuestion, $noRecordQuestion)) { if ($textOut.EndsWith($q)) { $textOut = $textOut.Substring(0, $textOut.Length - $q.Length).TrimEnd() } }
   if ($WithQuestion) { $textOut += "`n`n$(Get-FinalQuestion $Nb)" }
   return $textOut + "`n"
 }
@@ -1184,7 +1209,7 @@ function Get-NextStep {
   param($Nb, [string]$Version, [bool]$Stop)
   $s = Get-Summary $Nb
   if ($Version -eq 'codeChanged' -and (Test-ConfrontPhase $Nb)) {
-    return "o código mudou (HEAD ou base) depois de o responsável confirmar a etapa de decisões. O parecer e as decisões valem só para o headSha $($Nb.headSha), não para o HEAD atual: não reapresentar o parecer como válido. Perguntar ao responsável qual das duas saídas: (1) encerrar com a limitação: ler Next -View verdict e Next -View suspicions, propor o texto do registro com o headSha revisado, o que mudou depois e a passada nova como pendência (resposta ainda não gravada no caderno entra direto nesse texto) e, com o ok dele e o registro gravado, Record -Kind close; (2) refazer a Fase 1 e abrir passada nova: $(Get-ImportHint $Nb)"
+    return "o código mudou (HEAD ou base) depois de o responsável confirmar a etapa de decisões. O parecer e as decisões valem só para o headSha $($Nb.headSha), não para o HEAD atual: não reapresentar o parecer como válido. Perguntar ao responsável qual das duas saídas: (1) encerrar com a limitação: ler Next -View verdict e Next -View suspicions, propor o texto do registro com o headSha revisado, o que mudou depois e a passada nova como pendência (resposta ainda não gravada no caderno entra direto nesse texto) e, com o ok dele e o registro gravado, Record -Kind close; (2) refazer a Fase 1 e abrir passada nova: $(Get-ImportHint $Nb). Só com -ImportFrom as anotações das decisões vão junto; elas voltam depois do parecer novo e da confirmação, e resposta ainda não gravada entra nessa hora"
   }
   if ($Version -eq 'codeChanged') {
     return "o código mudou desde a abertura (HEAD ou base): não reapresentar parecer nem abrir registro. Refazer a Fase 1 e abrir passada nova: $(Get-ImportHint $Nb)"
@@ -1194,8 +1219,10 @@ function Get-NextStep {
   if ($s.pending -gt $s.importedToConfirm) { return "estudar o próximo trecho: Next$note" }
   if ($s.pending -gt 0) { return "conferir de uma vez os estudos aproveitados: Next$note" }
   $noRecord = Test-NoRecord $Nb
-  if ($noRecord -and (Test-ConfrontPhase $Nb)) { return "seguir para as decisões, sem comparação, porque não havia registro desta versão (no roteiro, pular os passos 1 e 3), a partir do que já está gravado (Next -View verdict; Next -View suspicions): reconferir no fonte cada dúvida; gravar cada uma com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro novo ($($Nb.expectedRecord.path)), com o intervalo, o parecer e as decisões, e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
-  if (Test-ConfrontPhase $Nb) { return "seguir o confronto na ordem do roteiro, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
+  $carried = @($Nb.suspicions | Where-Object { $_['fromPass'] }).Count
+  $review = if ($carried) { "começar pelas $carried anotação(ões) trazidas da passada anterior (Next -View suspicions): reconferir cada uma no código atual e regravar com o mesmo -Text, mantendo a resposta do responsável; decisão que continua valendo não se pergunta de novo; depois, " }
+  if ($noRecord -and (Test-ConfrontPhase $Nb)) { return "${review}seguir para as decisões, sem comparação, porque não havia registro desta versão (no roteiro, pular os passos 1 e 3), a partir do que já está gravado (Next -View verdict; Next -View suspicions): reconferir no fonte cada dúvida; gravar cada uma com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro novo ($($Nb.expectedRecord.path)), com o intervalo, o parecer e as decisões, e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
+  if (Test-ConfrontPhase $Nb) { return "${review}seguir o confronto na ordem do roteiro, a partir do que já está gravado (Next -View verdict; Next -View suspicions): comparar cada dúvida com o registro; reconferir no fonte a que continuar aberta; informar o que o registro deixa pendente e o parecer não trouxe; gravar cada dúvida com Record -Kind suspicion; levar ao responsável uma pergunta por vez e regravar a dúvida com a resposta dele antes da próxima; sem dúvida aberta, propor o texto do registro e, depois de gravá-lo ou de o responsável dispensar a gravação, Record -Kind close$note. Autorização de ajuste ou de commit não vale para o registro de fechamento: mostrar antes o texto proposto e esperar o ok" }
   if ($Nb.verdict.completedAt) { return "reapresentar o parecer gravado (Next -View verdict), sem acrescentar exemplo nem conclusão que não esteja nele, terminando com a pergunta literal «$(Get-FinalQuestion $Nb)», e aguardar; com a confirmação, Record -Kind confront $(if ($noRecord) { 'para liberar as decisões (não há registro a abrir nem a criar agora)' } else { 'antes de abrir o registro' })$note" }
   return "todas as mudanças têm estudo. Percorrer os estudos (Next -View studies), reabrir o que liga uma mudança a outra (Next -Id) e gravar o parecer por partes (Record -Kind verdict-part), continuando da última gravada: $(@($Nb.verdict.parts).Count). Se a ferramenta carregou memória com decisões da versão em revisão, declarar no parecer quais assuntos ela trouxe. Por fim, repetir as Fases 1, 2a e 2b, gravar o resultado como parte e Record -Kind verdict-final -RecordName '<caminho esperado do registro da versão em revisão, mesmo que ainda não exista>'$note"
 }
@@ -1222,6 +1249,7 @@ function Invoke-StatusCommand {
     changes = (Get-Summary $nb); verdictParts = @($nb.verdict.parts).Count; verdictComplete = [bool]$nb.verdict.completedAt
     expectedRecord = $(if ($nb['expectedRecord']) { [ordered]@{ path = $nb.expectedRecord.path; existedAtVerdict = $nb.expectedRecord.exists } } else { $null })
     confrontConfirmed = [bool]$nb.confrontedAt; suspicionsRecorded = @($nb.suspicions).Count
+    suspicionsToReconfirm = @($nb.suspicions | Where-Object { $_['fromPass'] }).Count
     statusWithoutRecord = [int]$nb.statusCount; stop = $stop
     ifNotYours = 'se esta conversa não reconhece a passada, perguntar uma vez ao responsável se continua (Record -Kind continue -Text ...) ou começa outra (Fase 1 e Open -Replace)'
     nextStep = $(if ($guide) { if (Test-NoRecord $nb) { $guideAgainNoRecord } else { $guideAgain } }) + (Get-NextStep $nb $version $stop)
@@ -1353,7 +1381,7 @@ function Invoke-OpenCommand {
   }
   Save-Notebook $nb
   # As abertas só são encerradas depois que a nova está gravada por inteiro.
-  foreach ($c in $current) { $c.closedAt = Get-Now; $c.closeReason = "substituída por $passId"; Save-Notebook $c }
+  foreach ($c in $current) { $c.closedAt = Get-Now; $c.closeReason = "$replacedBy$passId"; Save-Notebook $c }
   $s = Get-Summary $nb
   return [ordered]@{
     status = 'ok'; passId = $passId; baseSha = $nb.baseSha; headSha = $nb.headSha
@@ -1414,7 +1442,7 @@ function Invoke-NextCommand {
     'suspicions' {
       if (-not $nb.confrontedAt) { Deny 'o confronto ainda não foi confirmado' }
       $lines = [System.Collections.Generic.List[string]]::new()
-      foreach ($x in @($nb.suspicions)) { $lines.Add("--- $($x.title)"); foreach ($l in (Split-Lines $x.text)) { Add-DisplayLine $lines ' ' '' $l } }
+      foreach ($x in @($nb.suspicions)) { $lines.Add("--- $($x.title)$(if ($x['fromPass']) { " [trazida da passada $($x.fromPass); ainda não reconferida nesta]" })"); foreach ($l in (Split-Lines $x.text)) { Add-DisplayLine $lines ' ' '' $l } }
       Write-Pages 'suspeitas confrontadas' $lines.ToArray(); return
     }
   }
@@ -1630,6 +1658,10 @@ function Invoke-RecordCommand {
     'confront' {
       if (-not $nb.verdict.completedAt) { Deny 'o parecer ainda não foi concluído' }
       $guide = Get-ConfrontGuide
+      # Só agora: antes do parecer, elas trariam o que o registro diz.
+      if (-not $nb.confrontedAt -and ($prior = Get-PriorDecisions $nb)) {
+        $nb.suspicions = @($prior.suspicions | ForEach-Object { [ordered]@{ title = $_.title; text = $_.text; at = $_.at; fromPass = $(if ($_['fromPass']) { $_.fromPass } else { $prior.passId }) } })
+      }
       $nb.confrontedAt = Get-Now
     }
     'suspicion' {
