@@ -2,11 +2,11 @@
 
 > **Natureza:** plano inicial de trabalho, não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** registro inicial para uma sessão dedicada. Última revisão em 2026-12-28. O usuário pediu reunir aqui as rodadas 2 e 3 discutidas. As escolhas de implementação e ensaio continuam abertas; a organização das pastas foi decidida e implementada.
+**Estado:** rota A escolhida para ensaio provisório em 2026-12-28 (DLL dedicada com task MSBuild somente leitura, via SDK Artech). Última revisão em 2026-12-28. O usuário pediu reunir aqui as rodadas 2 e 3 discutidas; as decisões definitivas de contrato e integração ficam condicionadas aos dados coletados na versão temporária de testes.
 
 **Objetivo:** permitir que o agente sincronize as alterações salvas na KB desde a última sincronização confirmada. A etapa intermediária é uma exportação incremental com data e hora informadas pelo usuário.
 
-**Próximo passo:** revalidar a base abaixo e conversar com o usuário sobre a KB e a versão do primeiro ensaio, o que entra na seleção e o efeito esperado. Só então completar o plano de testes e implementação. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
+**Próximo passo:** aprofundar a coleta na KB de ensaio (identificar os `7` objetos com `DateTime.Kind = Unspecified`, testar primeiro salvamento/edição/rename/não salvo e comparar diretamente com a seleção da IDE na mesma janela), decidir quais tipos de objeto entram e então fechar o contrato definitivo da DLL. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
 
 ## O que já se sabe
 
@@ -18,11 +18,28 @@
 
 ## Rodada 2 — Selecionar e exportar com corte informado
 
-A proposta do usuário é uma DLL dedicada a listar objetos, com uma tarefa MSBuild somente de leitura como primeiro caminho a avaliar. A ferramenta recebe um corte explícito e devolve objetos salvos com nome, tipo, módulo, GUID e `LastUpdate`, quando esses dados estiverem disponíveis. A seleção pode então alimentar o exportador existente. O host, o formato da saída e a interface da DLL são escolhas da sessão dedicada. O [catálogo de rótulos da task Export](../10a-gx-export-task-labels.md) orienta a conversão para a lista nominal.
+**Decisão aprovada (2026-12-28):** seguir pela **rota A** (DLL dedicada com task MSBuild somente leitura, via SDK Artech), em vez de plugin/MCP (rota B) ou SQL direto em `GX_KB_*` (rota C). A rota A alinha-se ao fluxo headless já adotado pelas skills, usa o SDK oficial e mantém portabilidade entre harnesses. Antes de tomar decisões definitivas de contrato/empacotamento, coletar dados em uma versão temporária de testes usando `C:\Dev\Prod\Gx_wsEducacaoSpTeste` como KB de ensaio autorizada.
+
+A ferramenta recebe um corte explícito e devolve objetos salvos com nome, tipo, módulo, GUID e `LastUpdate`, quando esses dados estiverem disponíveis. A seleção pode então alimentar o exportador existente. O host, o formato da saída e a interface da DLL serão fechados após a coleta de dados da versão provisória. O [catálogo de rótulos da task Export](../10a-gx-export-task-labels.md) orienta a conversão para a lista nominal.
+
+### Evidências medidas na versão provisória (2026-12-28)
+
+Protótipo temporário fora do repositório (`ListChangedObjectsProbe`, herdando de `Artech.MsBuild.Common.ArtechTask`, compilado com `csc.exe` 4.x contra `GeneXus18` 18.0.15.188745 e executado via `MSBuild.exe` `v4.0.30319` com `Architecture="x86"`). Somente leitura, sem gravação na KB nem no acervo.
+
+- **Compilação e carregamento:** compilou sem erros/avisos referenciando `Artech.Architecture.Common`, `Artech.Architecture.Interfaces`, `Artech.Common.Properties`, `Artech.MsBuild.Common`, `Artech.Udm.Framework`, `Microsoft.Build.Framework` e `Microsoft.Build.Utilities.v4.0`. Carregou com `<UsingTask ... Architecture="x86" />` junto de `Genexus.Tasks.targets`, reaproveitando `this.KB` de `OpenKnowledgeBase` e encerrando com `CloseKnowledgeBase`.
+- **Desempenho na KB `wsEducacaoSpTeste`:** `1.620` objetos enumerados em `KB.DesignModel.Objects.GetAll()` em `2.846 ms` (`0` erros); tempo total do MSBuild (abrir KB + varrer + gravar JSON + fechar KB): `11,01 s`.
+- **Representação temporal de `LastUpdate`:** dos `1.620` objetos, `1.613` retornaram `DateTime.Kind = Utc` e `7` retornaram `Unspecified`. Nos registros recentes observados, a precisão foi de segundos inteiros (`.0000000Z`).
+- **`LastCommitedDate`:** nos 30 objetos mais recentes retornou `0001-01-01T00:00:00.0000000` (`Unspecified`), não servindo como corte alternativo fora de fluxo GXserver.
+- **Corte de teste (`Since=2026-12-27T00:00:00Z`):** retornou `2` objetos (`domainTest3` em `2026-12-28T12:35:13.0000000Z` e `domainTest1` em `2026-12-28T12:34:48.0000000Z`). O máximo `LastUpdate` da KB (`12:35:13Z`) é coerente com o `updated` do `kb-source-metadata.md` (`12:36:36Z`, pacote `wsEducacaoSpTeste_TestDomains_20261228a.xpz`).
+- **Observações para a próxima etapa de ensaio:**
+  - Inspecionar quais são os `7` objetos com `DateTime.Kind = Unspecified` (se são `DateTime.MinValue` ou objetos legados com fuso ambíguo).
+  - Decidir o tratamento de tipos de apoio/infraestrutura (`ExternalObject`, `Image`, `ThemeClass`, `Folder`, `Index`, `Module`, `Table`, `Category`, etc.) na lista retornada.
+  - Validar a conversão de `TypeName` vs `TypeGuid` para `Tipo:Nome` da task `Export` (ex.: `WebComponent` retornou `TypeGuid` igual ao de `WebPanel`: `c9584656-94b6-4ccd-890f-332d11fc2c25`).
+  - Repetir os ensaios controlados restantes: primeiro salvamento, edição, rename, alteração não salva na IDE, bordas de empate no corte e comparação direta com a seleção da IDE na mesma janela.
 
 Primeiro, comparar a seleção do protótipo com a seleção da IDE para a mesma janela em uma KB de ensaio autorizada. Medir o que ocorre no primeiro salvamento, após edição e renomeação, em uma alteração ainda em aberto na IDE e nas bordas da janela. Confirmar fuso, precisão e `DateTime.Kind` antes de assumir UTC ou uma regra para empates no corte. A enumeração de objetos existentes deixa de fora os removidos. Se exclusões fizerem parte do objetivo, discutir com o usuário como identificá-las.
 
-A prova desta rodada é uma lista temporal verificável que produz um XPZ real com os itens esperados. Consulta SQL direta a banco `GX_KB_*` exige pedido ou aprovação explícita do usuário na conversa, com banco, finalidade e escopo informados antes, e é somente de leitura; alterar esses bancos por SQL é proibido. Nenhuma DLL foi criada e nenhum ensaio da seleção temporal foi executado nesta sessão.
+A prova desta rodada é uma lista temporal verificável que produz um XPZ real com os itens esperados. Consulta SQL direta a banco `GX_KB_*` exige pedido ou aprovação explícita do usuário na conversa, com banco, finalidade e escopo informados antes, e é somente de leitura; alterar esses bancos por SQL é proibido. O protótipo temporário descrito acima foi compilado e executado fora do repositório; nenhuma DLL definitiva foi incorporada às skills ainda.
 
 ## Rodada 3 — Retomar do último corte confirmado
 
