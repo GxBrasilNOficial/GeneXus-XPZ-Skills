@@ -10,7 +10,8 @@
       - skill que cita o script e NÃO está no diff -> candidata (transversal);
       - quality-checklist.md que cita o script e NÃO está no diff -> candidata;
       - skill que cita o script mas ESTÁ no diff (dona tocada) -> não vira candidata;
-      - skill que NÃO cita o script -> não vira candidata.
+      - skill que NÃO cita o script -> não vira candidata;
+      - cópia ignorada ou não rastreada que cita o script -> não vira candidata.
 #>
 
 Set-StrictMode -Version Latest
@@ -58,6 +59,12 @@ try {
     Write-TempFile -RelativePath 'skill-transversal/quality-checklist.md' -Content "# Checklist`n- [ ] verificar saida de ``$scriptName```n"
     # Skill que NÃO cita o script -> nunca candidata.
     Write-TempFile -RelativePath 'skill-outra/SKILL.md' -Content "# Outra`nNada a ver com o engine.`n"
+    Write-TempFile -RelativePath '.gitignore' -Content "Temp/`n.claude/`n"
+    $untrackedCopies = @(
+        'Temp/rodada/skill-transversal/SKILL.md',
+        '.claude/worktrees/w1/skill-transversal/quality-checklist.md',
+        'nao-rastreada/SKILL.md'
+    )
 
     [void](Invoke-TempGit @('add', '-A'))
     [void](Invoke-TempGit @('commit', '-q', '-m', 'base'))
@@ -69,6 +76,11 @@ try {
 
     [void](Invoke-TempGit @('add', '-A'))
     [void](Invoke-TempGit @('commit', '-q', '-m', 'altera engine e skill dona'))
+
+    # Copias fora do indice do Git, criadas depois do commit: ignoradas e apenas nao rastreada.
+    foreach ($copyPath in $untrackedCopies) {
+        Write-TempFile -RelativePath $copyPath -Content "# Copia`nCita ``$scriptName``.`n"
+    }
 
     $output = & pwsh -NoProfile -File $scriptPath -RootPath $tempRoot -BaseRef $baseSha -AsJson 2>&1
     $exitCode = $LASTEXITCODE
@@ -95,6 +107,12 @@ try {
     }
     if (@($candidatePaths | Where-Object { $_ -like 'skill-outra/SKILL.md:*' }).Count -ne 0) {
         throw "skill-outra/SKILL.md nao cita o script e NAO deveria virar candidata; candidatas: $($candidatePaths -join ', ')"
+    }
+
+    foreach ($copyPath in $untrackedCopies) {
+        if (@($candidatePaths | Where-Object { $_ -like "${copyPath}:*" }).Count -ne 0) {
+            throw "$copyPath nao e versionado e NAO deveria virar candidata; candidatas: $($candidatePaths -join ', ')"
+        }
     }
 
     Write-Output 'OK: Test-PrePushSharedScriptSkillCoverageSelfTest.ps1'

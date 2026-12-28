@@ -15,9 +15,10 @@
 
     Para cada script compartilhado (scripts/*.ps1 ou *.py) no intervalo
     BaseRef..HEAD, procura o nome base do script (como palavra) em todos os
-    SKILL.md e quality-checklist.md do repositório (fora de historico/). Cada
-    documento que cita o script e NÃO está no diff vira CANDIDATA a comparacao
-    documental.
+    SKILL.md e quality-checklist.md versionados do repositório (fora de
+    historico/); cópia ignorada ou não rastreada, como a de Temp/ ou de worktree
+    em .claude/, não entra. Cada documento que cita o script e NÃO está no diff
+    vira CANDIDATA a comparacao documental.
 
     Consultivo: severity 'warn'; findings entram em agentWarnings e a fase
     semantica confronta cada candidata (atualizar contrato/checklist ou
@@ -120,12 +121,20 @@ $findings = [System.Collections.Generic.List[object]]::new()
 $truncated = $false
 
 if ($changedScripts.Count -gt 0) {
-    # Documentos-alvo: SKILL.md e quality-checklist.md, fora de historico/ e .git/.
-    $docFiles = @(Get-ChildItem -LiteralPath $resolvedRoot -Recurse -File -ErrorAction SilentlyContinue |
+    # Documentos-alvo: SKILL.md e quality-checklist.md VERSIONADOS, fora de historico/.
+    # Cópia ignorada ou não rastreada (Temp/, .claude/worktrees/) não fica defasada num
+    # push. Sem fallback para o disco: a ref base já exige repositório Git.
+    $trackedResult = Invoke-RepoGit -RepositoryRoot $resolvedRoot -Arguments @('ls-files', '--cached', '--', '*.md')
+    if ($trackedResult.ExitCode -ne 0) {
+        throw ("Falha ao listar arquivos versionados em '{0}': {1}" -f $resolvedRoot, $trackedResult.Text)
+    }
+    $docFiles = @($trackedResult.Lines |
         Where-Object {
-            ($_.Name -eq 'SKILL.md' -or $_.Name -eq 'quality-checklist.md') -and
-            $_.FullName -notmatch '[\\/](\.git|historico)[\\/]'
-        })
+            $_ -match '(^|/)(SKILL|quality-checklist)\.md$' -and
+            $_ -notmatch '(^|/)historico/'
+        } |
+        ForEach-Object { [System.IO.FileInfo]::new((Join-Path $resolvedRoot $_)) } |
+        Where-Object { $_.Exists })
 
     # Pre-le cada doc uma vez (texto completo + linhas).
     $docCache = [System.Collections.Generic.List[object]]::new()

@@ -1313,14 +1313,16 @@ Mesmos três caminhos hard-coded (`%ProgramFiles%\Git\cmd`, x86, `%LOCALAPPDATA%
 - **Estado (2026-11-16)** — **parcialmente tratado, não fechado.** Parâmetros comuns do PowerShell como token antigo (`LiteralPath`, `Verbose`, `WhatIf` etc.) só casam alias que os estende (`InputLiteralPath`); o par `PlanPath`/`LiteralPath` que gerava 497 das 500 candidatas exibidas saiu (self-test `Test-PrePushNewTokenPropagationSelfTest.ps1`). **Continua aberto** o caso de sufixo de tipo entre contratos do projeto (`ReceiptPath`/`MessagePath`, `ReceiptPath`/`ScratchPath`), que não foi calibrado: qualquer restrição nova pode esconder um alias real (ex.: `InputPath`/`Path`, citado no próprio gate) e exige medição antes de mudar.
 - **Origem** — fase semântica da pré-push de 2026-08-24, ao explicar o volume de candidatas do intervalo do perfil Antigravity `public-review`. A primeira leitura atribuiu o ruído a tokens genéricos pré-existentes (`Cd`, `Force`, `Recurse`); a inspeção dos pares reais mostrou que esses nem viram par — o filtro de morfema os descarta —, e que o gerador dominante era o sufixo `Path`.
 
-## `Test-PrePushSharedScriptSkillCoverage`: varredura do disco inclui cópias ignoradas pelo git (`.claude/worktrees/`)
+## `Test-PsScriptsParse`: varredura do disco inclui cópias de `*.example.ps1` ignoradas pelo git
 
-- **Importância** — média (consultivo, não bloqueia; mas o gate passa a produzir avisos falsos de forma sistemática enquanto houver worktree residual na máquina, o que treina o revisor a descartá-lo em lote — e um aviso legítimo pode ser descartado junto).
-- **Maturidade** — pronta para implementar (direção clara e já usada por outro gate).
+- **Importância** — baixa (só atrapalha se uma cópia em `Temp/` ou `.claude/worktrees/` tiver erro de sintaxe; nesse caso o passo mecânico da pré-push falha sem motivo real).
+- **Maturidade** — ideia (falta decidir se o motor passa a depender do Git).
 
-**O defeito.** O gate monta a lista de `SKILL.md`/`quality-checklist.md` com `Get-ChildItem -Recurse` sobre a raiz, excluindo só `.git/` e `historico/`. Com isso lê cópias de skills em pastas ignoradas pelo git, em especial os worktrees que o Claude Code cria em `.claude/worktrees/<nome>/`. Medido na pré-push de 2026-10-04: os **6** avisos `SHARED_SCRIPT_SKILL_DOC_NOT_IN_DIFF` apontavam para `.claude/worktrees/peaceful-lumiere-300946/...` — cópias antigas das mesmas skills que estavam no diff e tinham sido atualizadas. Nenhum aviso real.
+**O que se sabe.** `scripts/Test-PsScriptsParse.ps1` procura os `*.example.ps1` com `Get-ChildItem -Recurse` sobre a raiz, excluindo só `historico/`. Em 2026-12-28, nenhuma cópia tinha erro.
 
-**Direção.** Enumerar os documentos-alvo por `git ls-files` (arquivos versionados), como o `Test-PrePushNewTokenPropagation.ps1` já faz para não inflar candidatas com rascunho ignorado. Self-test com fixture de cópia não versionada que não pode gerar finding. Conferir na mesma frente se outros gates consultivos do orquestrador também varrem o disco em vez do índice do git (eixo vizinho, conforme o §5 do `13`). Manter consultivo (`warn`).
+**Direção.** Enumerar por `git ls-files`, como `Test-PrePushSharedScriptSkillCoverage.ps1` passou a fazer. Avaliar antes se molde novo, ainda não rastreado, deve continuar sendo conferido; nesse caso, usar `--cached --others --exclude-standard`, como em `Test-PrePushTraceabilityCoverage.ps1`.
+
+**Origem.** Eixo vizinho visto em 2026-12-28, ao corrigir o mesmo defeito em `Test-PrePushSharedScriptSkillCoverage.ps1`.
 
 ## Maturar a Fase 2b da rotina pré-push de pasta paralela de KB (Fase 2b da skill `xpz-kb-parallel-pre-push`, hoje classificador documental)
 

@@ -84,3 +84,18 @@ Registro de ideias que saíram de `999-ideias-pendentes.md` por terem sido imple
 ### Rastreabilidade
 
 - `7ada1e09` (`Impede roundtrip-ok sem a leitura dos sinais da importação`) — commit material: motores, teste de ponta a ponta, documentação e retirada deste eixo do 999.
+
+## `Test-PrePushSharedScriptSkillCoverage`: varredura do disco inclui cópias ignoradas pelo git (`.claude/worktrees/`) [RESOLVIDO em 2026-12-28]
+
+- **Importância** — média (consultivo, não bloqueia; mas o gate passa a produzir avisos falsos de forma sistemática enquanto houver worktree residual na máquina, o que treina o revisor a descartá-lo em lote — e um aviso legítimo pode ser descartado junto).
+- **Maturidade** — pronta para implementar (direção clara e já usada por outro gate).
+
+**O defeito.** O gate monta a lista de `SKILL.md`/`quality-checklist.md` com `Get-ChildItem -Recurse` sobre a raiz, excluindo só `.git/` e `historico/`. Com isso lê cópias de skills em pastas ignoradas pelo git, em especial os worktrees que o Claude Code cria em `.claude/worktrees/<nome>/`. Medido na pré-push de 2026-10-04: os **6** avisos `SHARED_SCRIPT_SKILL_DOC_NOT_IN_DIFF` apontavam para `.claude/worktrees/peaceful-lumiere-300946/...` — cópias antigas das mesmas skills que estavam no diff e tinham sido atualizadas. Nenhum aviso real.
+
+**Direção.** Enumerar os documentos-alvo por `git ls-files` (arquivos versionados), como o `Test-PrePushNewTokenPropagation.ps1` já faz para não inflar candidatas com rascunho ignorado. Self-test com fixture de cópia não versionada que não pode gerar finding. Conferir na mesma frente se outros gates consultivos do orquestrador também varrem o disco em vez do índice do git (eixo vizinho, conforme o §5 do `13`). Manter consultivo (`warn`).
+
+**Resolução (2026-12-28).** Os documentos-alvo passaram a vir de `git ls-files --cached`, sem recorrer ao disco. No intervalo publicado naquele dia (`53b57e02..80bd071b`), os avisos caíram de 42 para 2: os 40 retirados eram cópias em `Temp/`, e os 2 reais continuaram. O self-test ganhou cópias em `Temp/`, em `.claude/worktrees/` e numa pasta não rastreada. Na conferência dos outros gates, `Test-PsScriptsParse.ps1` também varre o disco; esse eixo ficou no 999.
+
+### Rastreabilidade
+
+- hash no commit seguinte (`Limita aos arquivos versionados a varredura de skills da pré-push`) — commit material: gate, self-test, `CHANGELOG` e retirada desta entrada do 999.
