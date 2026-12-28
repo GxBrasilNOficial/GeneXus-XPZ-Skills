@@ -36,7 +36,7 @@ Use esta skill para:
 - Usuário quer gerar documentação a partir de fonte técnica validada do KB Intelligence, preservando a distinção entre evidência direta e inferência
 
 Do NOT use this skill for:
-- Sincronizar XMLs a partir de um XPZ exportado pela IDE (use `xpz-sync`)
+- Sincronizar XMLs a partir de um XPZ exportado da KB pela IDE ou pelo MSBuild (use `xpz-sync`)
 - Analisar um XML isolado sem intenção de atualizar a documentação (use `xpz-reader`)
 - Gerar ou clonar objetos XPZ para empacotamento (use `xpz-builder`)
 - Tratar o SQLite do KB Intelligence como fonte normativa no lugar dos XMLs oficiais

@@ -136,7 +136,7 @@ Se você quer entender a base rapidamente:
 
 - nesta trilha, a pasta nativa da KB GeneXus e diferente da pasta paralela da KB
 - nesta trilha, a pasta nativa da KB deve ser tratada como area proibida para gravacao por agentes; leitura e permitida apenas quando o fluxo operacional explicito realmente exigir
-- a pasta paralela da KB e a pasta de trabalho que concentra `XPZ` exportados pela IDE, XMLs materializados pelo fluxo oficial, índice derivado para triagem e artefatos preparados para importação posterior
+- a pasta paralela da KB e a pasta de trabalho que concentra `XPZ` exportados da KB pela IDE ou pelo MSBuild, XMLs materializados pelo fluxo oficial, índice derivado para triagem e artefatos preparados para importação posterior
 
 - `ObjetosDaKbEmXml`: snapshot oficial da KB; somente leitura para agentes
 - `KbIntelligence`: pasta do índice SQLite derivado e regenerável, usado para triagem técnica e funcional curta sem substituir o snapshot oficial
@@ -167,7 +167,7 @@ Se você quer entender a base rapidamente:
 - quando a regra for deterministica, o enforcement primario deve viver em `.ps1`; para colisao de pacote, preferir gate dedicado como `Test-XpzPackageCollision.ps1` ou wrapper local equivalente
 - se já existir pacote com o mesmo prefixo de frente e o mesmo `nn`, o gate deve abortar a gravacao; não sobrescrever silenciosamente a rodada
 - em caso de colisao, o erro explicito e a sugestao do próximo `nn` livre devem sair do próprio gate, sem autoincrementar nem gravar automaticamente com o valor sugerido
-- a promoção para `ObjetosDaKbEmXml` ocorre apenas pelo fluxo oficial do script `.ps1` alimentado por `XPZ` exportado pela IDE
+- a promoção para `ObjetosDaKbEmXml` ocorre apenas pelo fluxo oficial do script `.ps1` alimentado por `XPZ` oficial exportado da KB pela IDE ou pelo MSBuild
 - `ObjetosDaKbEmXml` não deve ser atualizado por edição manual; ele e atualizado pelo fluxo do `.ps1` a partir dos `XPZ` disponibilizados na pasta paralela da KB
 - se o objeto ainda não voltou da KB por export oficial, o trabalho deve acontecer em `ObjetosGeradosParaImportacaoNaKbNoGenexus`
 - edição detectada ou pretendida em `ObjetosDaKbEmXml` para delta ainda não reexportado oficialmente pela KB deve ser tratada como erro explícito de processo, não como detalhe operacional
@@ -403,7 +403,7 @@ Si quieres entender la base rápidamente:
 
 - en esta trilha, la carpeta nativa de la KB GeneXus es distinta de la carpeta paralela de la KB
 - en esta trilha, la carpeta nativa de la KB debe tratarse como área prohibida para escritura por agentes; la lectura solo se permite cuando el flujo operativo explícito realmente lo exija
-- la carpeta paralela de la KB es la carpeta de trabajo que concentra `XPZ` exportados por la IDE, XMLs materializados por el flujo oficial, índice derivado para triaje y artefactos preparados para importación posterior
+- la carpeta paralela de la KB es la carpeta de trabajo que concentra `XPZ` exportados de la KB por la IDE o por MSBuild, XMLs materializados por el flujo oficial, índice derivado para triaje y artefactos preparados para importación posterior
 
 - `ObjetosDaKbEmXml`: snapshot oficial de la KB; solo lectura para agentes
 - `KbIntelligence`: carpeta del índice SQLite derivado y regenerable, usado para triaje técnico y funcional corto sin sustituir el snapshot oficial
@@ -434,7 +434,7 @@ Si quieres entender la base rápidamente:
 - si ya existe un paquete con el mismo prefijo de frente y el mismo `nn`, abortar la grabación; no sobrescribir silenciosamente la ronda
 - cuando la regla sea determinística, el enforcement primario debe vivir en `.ps1`; para colisión de paquete, preferir un gate dedicado como `Test-XpzPackageCollision.ps1` o un wrapper local equivalente
 - en caso de colisión, el error explícito y la sugerencia del próximo `nn` libre deben salir del propio gate, sin autoincrementar ni grabar automáticamente con el valor sugerido
-- la promoción hacia `ObjetosDaKbEmXml` ocurre solo por el flujo oficial del script `.ps1` alimentado por el `XPZ` exportado por la IDE
+- la promoción hacia `ObjetosDaKbEmXml` ocurre solo por el flujo oficial del script `.ps1` alimentado por el `XPZ` oficial exportado de la KB por la IDE o por MSBuild
 - `ObjetosDaKbEmXml` no debe actualizarse por edición manual; se actualiza por el flujo del `.ps1` a partir de los `XPZ` disponibilizados en la carpeta paralela de la KB
 - si el objeto todavía no volvió de la KB por export oficial, el trabajo debe ocurrir en `ObjetosGeradosParaImportacaoNaKbNoGenexus`
 - una edición detectada o pretendida en `ObjetosDaKbEmXml` para un delta aún no reexportado oficialmente por la KB debe tratarse como error explícito de proceso, no como detalle operativo
@@ -670,7 +670,7 @@ If you want to understand the repository quickly:
 
 - in this trail, the native GeneXus KB folder is different from the KB parallel folder
 - in this trail, the native KB folder must be treated as a write-prohibited area for agents; reading is allowed only when the explicit operational flow truly requires it
-- the KB parallel folder is the working folder that concentrates `XPZ` exported by the IDE, XMLs materialized by the official flow, derived index for triage, and artifacts prepared for later import
+- the KB parallel folder is the working folder that concentrates `XPZ` exported from the KB by the IDE or MSBuild, XMLs materialized by the official flow, derived index for triage, and artifacts prepared for later import
 
 - `ObjetosDaKbEmXml`: official KB snapshot; read-only for agents
 - `KbIntelligence`: folder for the derived and regenerable SQLite index, used for technical and short functional triage without replacing the official snapshot
@@ -701,7 +701,7 @@ If you want to understand the repository quickly:
 - if a package with the same front prefix and the same `nn` already exists, abort the write; do not silently overwrite that round
 - when the rule is deterministic, the primary enforcement should live in `.ps1`; for package collision, prefer a dedicated gate such as `Test-XpzPackageCollision.ps1` or an equivalent local wrapper
 - on collision, the explicit error and the suggested next free `nn` must come from the gate itself, without auto-incrementing or automatically writing with the suggested value
-- promotion into `ObjetosDaKbEmXml` happens only through the official `.ps1` script flow fed by the XPZ exported from the IDE
+- promotion into `ObjetosDaKbEmXml` happens only through the official `.ps1` script flow fed by the official XPZ exported from the KB by the IDE or MSBuild
 - `ObjetosDaKbEmXml` must not be updated by manual editing; it is updated by the `.ps1` flow from the XPZ files made available in the KB parallel folder
 - if the object has not yet returned from the KB by official export, the work must happen in `ObjetosGeradosParaImportacaoNaKbNoGenexus`
 - detected or intended editing in `ObjetosDaKbEmXml` for a delta that has not yet been officially re-exported by the KB must be treated as an explicit process error, not as an operational detail

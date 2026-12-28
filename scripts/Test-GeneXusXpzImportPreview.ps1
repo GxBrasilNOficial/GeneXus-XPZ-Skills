@@ -84,7 +84,7 @@ Intervalo válido: 30-3600.
 
 .PARAMETER ParallelKbRoot
 Raiz da pasta paralela da KB. Obrigatório em preview/import seletivo com -IncludeItems. Define a pasta da rodada: <ParallelKbRoot>\Temp\xpz-msbuild-import-export\. Inexistente, sob Program Files (x86) ou arquivo: exit 46, causeId parallel-kb-root-invalid.
-Exige as duas áreas de XPZ (XpzExportadosParaSincronizacao e XpzJaSincronizados); sem elas, exit 46, causeId parallel-kb-setup-audit-required.
+Exige as duas áreas de XPZ (XpzExportadosParaSincronizacao e XpzJaSincronizados); sem elas, ou com arquivos em XpzExportadosPelaIDE e XpzJaSincronizados vazia, exit 46, causeId parallel-kb-setup-audit-required.
 
 .PARAMETER IndexPath
 Caminho explícito do kb-intelligence.sqlite; prevalece sobre -ParallelKbRoot.

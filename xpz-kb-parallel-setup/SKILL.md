@@ -5,7 +5,7 @@ description: Prepara e valida a estrutura inicial da pasta paralela da KB para c
 
 # xpz-kb-parallel-setup
 
-Define e valida a estrutura inicial da pasta paralela da KB usada ao redor de uma Knowledge Base GeneXus. Essa estrutura não substitui a pasta nativa da KB; ela concentra os `XPZ` exportados pela IDE, os XMLs materializados pelo fluxo oficial, o índice derivado para triagem e os artefatos locais preparados para importação posterior.
+Define e valida a estrutura inicial da pasta paralela da KB usada ao redor de uma Knowledge Base GeneXus. Essa estrutura não substitui a pasta nativa da KB; ela concentra os `XPZ` exportados da KB pela IDE ou pelo MSBuild, os XMLs materializados pelo fluxo oficial, o índice derivado para triagem e os artefatos locais preparados para importação posterior.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
 > - **Invariantes críticas:** nunca gravar na pasta nativa da KB nem manualmente em `ObjetosDaKbEmXml`; nunca assumir o tipo de um diretório em `ObjetosDaKbEmXml` sem verificar GUID no XML; nunca manter lote ativo na raiz de `ObjetosGeradosParaImportacaoNaKbNoGenexus` (usar `NomeCurto_GUID_YYYYMMDD`); nunca triar, copiar ou apagar arquivos ao migrar `XpzExportadosPelaIDE` (renomear a pasta inteira); nunca propor essa migração sem informar a premissa de que tudo nela já foi sincronizado (sem triagem por nome); nunca declarar `tudo certo` / `wrappers_atualizados` sem concluir verificações de naming e aderência.
@@ -378,7 +378,7 @@ Do NOT use this skill for:
 
 - Se a intencao for consultar o acervo materializado da KB:
   - usar a pasta com função de acervo materializado
-  - essa pasta recebe XMLs individuais extraidos do `XPZ` exportado pela IDE
+  - essa pasta recebe XMLs individuais extraidos do `XPZ` exportado da KB pela IDE ou pelo MSBuild
   - essa pasta pode usar subpastas por tipo amigavel de objeto GeneXus
 - Se a intencao for consultar relacoes, impacto técnico ou trilha funcional curta por índice derivado:
   - usar a pasta `KbIntelligence` como destino do SQLite derivado e dos relatórios de validação
@@ -388,7 +388,7 @@ Do NOT use this skill for:
   - usar a pasta com função de geração para importação
   - essa pasta recebe apenas XMLs novos ou copias alteradas geradas pelo agente
   - cada frente ativa deve usar sua própria subpasta `NomeCurto_GUID_YYYYMMDD`
-- Se a intencao for guardar `XPZ` exportado pela IDE:
+- Se a intencao for guardar `XPZ` exportado da KB pela IDE ou pelo MSBuild:
   - usar a pasta com função de entrada de `XPZ`
   - essa pasta não e acervo materializado nem area de geração de XML
 - Se a intencao for guardar pacote final de importação:
@@ -1127,7 +1127,7 @@ Quando acionado de forma isolada, seguir os mesmos passos de 8.g2.i a 8.g2.vii. 
 14. Não salvar memoria externa do agente fora da pasta paralela da KB sem autorizacao explicita do usuário
 15. Explicar o papel de cada pasta:
    - `ObjetosDaKbEmXml` = snapshot oficial extraido via fluxo oficial do `.ps1`
-   - `ObjetosDaKbEmXml` = materialização do `XPZ` completo ou parcial da IDE, quebrando `full.xml` em XMLs individuais por objeto
+   - `ObjetosDaKbEmXml` = materialização do `XPZ` completo ou parcial da KB, vindo da IDE ou do MSBuild, quebrando `full.xml` em XMLs individuais por objeto
    - `ObjetosDaKbEmXml` = organizacao por subpastas de tipo amigavel e nomes amigaveis de objeto
    - `KbIntelligence` = índice SQLite derivado e regeneravel a partir de `ObjetosDaKbEmXml`
    - `XpzExportadosParaSincronizacao` = entrada dos `.xpz` novos, da IDE ou do MSBuild

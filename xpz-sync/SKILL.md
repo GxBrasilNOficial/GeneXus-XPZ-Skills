@@ -5,7 +5,7 @@ description: Executa sincronização ou conferência de XPZ de uma KB GeneXus ch
 
 # xpz-sync
 
-Invoca os scripts locais do repositório GeneXus ativo para sincronizar XMLs individuais a partir de um XPZ exportado pela IDE, ou para conferir um export completo da KB.
+Invoca os scripts locais do repositório GeneXus ativo para sincronizar XMLs individuais a partir de um XPZ exportado da KB pela IDE ou pelo MSBuild, ou para conferir um export completo da KB.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
 > - **Invariantes críticas:** nunca editar XMLs manualmente nem `ObjetosDaKbEmXml`; nunca rodar `sync` normal com pasta paralela não validada; nunca sincronizar sem as duas áreas de XPZ (`AUDIT_REQUIRED`); nunca mover à mão um `.xpz` entre `XpzExportadosParaSincronizacao` e `XpzJaSincronizados` (o wrapper arquiva); nunca decidir pelo usuário uma pendência de arquivamento; nunca tratar XML local de trabalho como snapshot oficial; depois de um sync que alterou arquivo versionado, terminar pedindo autorização para o commit (passo 21 do WORKFLOW).
@@ -18,7 +18,7 @@ Invoca os scripts locais do repositório GeneXus ativo para sincronizar XMLs ind
 Identificar a raiz do repositório pelo contexto, localizar os scripts de sincronização na pasta `scripts\`, montar o comando correto e executá-lo via Bash. Reportar o resultado de forma clara. Não alterar arquivos manualmente — delegar tudo ao script. Tratar `ObjetosDaKbEmXml` como snapshot oficial somente leitura para agentes e não antecipar manualmente nenhuma promoção para esse acervo. Distinguir sempre a pasta nativa da KB da pasta paralela da KB. Se houver edição detectada ou pretendida em `ObjetosDaKbEmXml` para delta ainda não reexportado oficialmente pela KB, tratar isso como erro explícito de processo.
 
 - `ObjetosDaKbEmXml` é o snapshot oficial da KB e nunca deve ser alterado manualmente pelo agente.
-- `ObjetosDaKbEmXml` só pode ser atualizado pelo fluxo oficial de `sync`, a partir de `XPZ` exportado pela IDE do GeneXus.
+- `ObjetosDaKbEmXml` só pode ser atualizado pelo fluxo oficial de `sync`, a partir de `XPZ` oficial exportado da KB pela IDE ou pelo MSBuild.
 - XML gerado localmente para importação, mesmo após preview ou importação bem-sucedida, nunca deve ser promovido manualmente para `ObjetosDaKbEmXml`.
 - Enquanto o delta ainda não tiver retornado em `XPZ` oficial da KB, o trabalho deve permanecer em `ObjetosGeradosParaImportacaoNaKbNoGenexus`.
 
@@ -79,7 +79,7 @@ O repositório deve conter em `<repo_root>\scripts\` dois wrappers:
 
 | Propósito | Quando usar |
 |---|---|
-| **Atualização diária** — extrai e materializa XMLs no acervo a partir de um XPZ parcial | XPZ do dia a dia exportado pela IDE |
+| **Atualização diária** — extrai e materializa XMLs no acervo a partir de um XPZ parcial | XPZ do dia a dia exportado da KB pela IDE ou pelo MSBuild |
 | **Conferência full** — verifica completude do acervo contra um export completo da KB, sem regravar o acervo nem `kb-source-metadata.md`; relatórios solicitados podem ser gravados | Novo export full da KB |
 
 Os nomes exatos dos wrappers são definidos por cada repositório. Consulte o `README.md` local para identificá-los.
@@ -143,7 +143,7 @@ Gravabilidade parcial é outro sinal e não segura o arquivamento.
 
 ## MAPEAMENTO INTENÇÃO -> FUNÇÃO DA PASTA
 
-- Se a intenção for materializar `XPZ` exportado pela IDE para consulta futura do agente:
+- Se a intenção for materializar `XPZ` exportado da KB pela IDE ou pelo MSBuild para consulta futura do agente:
   - usar a pasta com função de acervo materializado da KB
   - essa pasta recebe XMLs individuais por objeto após a quebra do `full.xml`
 - Se a intenção for atualizar acervo materializado com `XPZ` parcial:
@@ -153,7 +153,7 @@ Gravabilidade parcial é outro sinal e não segura o arquivamento.
   - usar a pasta com função de geração para importação
   - essa pasta recebe apenas XMLs novos ou cópias alteradas geradas pelo agente
   - cada frente deve usar sua própria subpasta `NomeCurto_GUID_YYYYMMDD`
-- Se a intenção for guardar `XPZ` exportado pela IDE:
+- Se a intenção for guardar `XPZ` exportado da KB pela IDE ou pelo MSBuild:
   - usar a pasta com função de entrada de `XPZ`
   - essa pasta não é acervo materializado nem área de geração de XML
 

@@ -87,7 +87,7 @@ de iniciar o MSBuild. Requer -MonitorLogPath.
 .PARAMETER ParallelKbRoot
 Raiz da pasta paralela da KB (onde existem ObjetosDaKbEmXml e KbIntelligence). Define a pasta da rodada: <ParallelKbRoot>\Temp\xpz-msbuild-import-export\. Inexistente, sob Program Files (x86) ou arquivo: exit 46, causeId parallel-kb-root-invalid.
 Obrigatório em export seletivo (-ObjectList sem ExportAll/full): resolve o SQLite do índice.
-Exige as duas áreas de XPZ (XpzExportadosParaSincronizacao e XpzJaSincronizados); sem elas, exit 46, causeId parallel-kb-setup-audit-required.
+Exige as duas áreas de XPZ (XpzExportadosParaSincronizacao e XpzJaSincronizados); sem elas, ou com arquivos em XpzExportadosPelaIDE e XpzJaSincronizados vazia, exit 46, causeId parallel-kb-setup-audit-required.
 
 .PARAMETER PublishForSync
 Depois do export, copia o XPZ para XpzExportadosParaSincronizacao, só com sucesso operacional, sinais lidos e inventário consolidado. Exige -ParallelKbRoot e -XpzPath fora das áreas de XPZ; não sobrescreve. Resultado em syncPublication; publicação recusada não muda o exit do export.
