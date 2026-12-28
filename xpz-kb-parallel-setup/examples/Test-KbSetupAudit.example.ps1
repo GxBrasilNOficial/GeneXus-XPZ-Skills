@@ -7,7 +7,8 @@ Wrapper local sanitizado para auditoria agregada da pasta paralela da KB.
 .DESCRIPTION
 Executa o script compartilhado `Test-XpzSetupAudit.ps1` para consolidar, em
 saida deterministica, as evidencias principais de auditoria operacional da
-pasta paralela: `powershell/runtime`, `sync/materializacao`,
+pasta paralela: `powershell/runtime`, `areas-xpz/estrutura`,
+`areas-xpz/gitignore`, `sync/materializacao`,
 `naming/objetos-da-kb`, `indice/gate`, `indice/semantica`, `metadata wrapper`,
 `empacotamento local`, `declarativo/timestamps`, `wrappers/inventario` e
 `estado_operacional_sugerido`. A dimensao `naming/objetos-da-kb` delega ao

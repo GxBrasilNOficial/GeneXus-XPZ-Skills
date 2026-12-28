@@ -234,6 +234,8 @@ try {
         foreach ($folder in @('scripts', 'ObjetosDaKbEmXml', 'KbIntelligence')) { [void][IO.Directory]::CreateDirectory((Join-Path $root $folder)) }
         if (-not $WithoutAreas) { [void](Invoke-XpzTransferAreaMigration -ParallelKbRoot $root -Apply) }
         Copy-Item -LiteralPath $moldPath -Destination (Join-Path $root 'scripts\Update-DemoKbFromXpz.ps1')
+        $fullMold = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $moldPath) 'Test-KbFullSnapshot.example.ps1'))
+        [IO.File]::WriteAllText((Join-Path $root 'scripts\Test-DemoKbFullSnapshot.ps1'), $fullMold.Replace('"Update-KbFromXpz.ps1"', '"Update-DemoKbFromXpz.ps1"'), $utf8)
         # Rebuild simulado: conta as chamadas, tenta trocar o XPZ da entrada durante o sync e falha sob pedido.
         [IO.File]::WriteAllText((Join-Path $root 'scripts\Rebuild-KbIntelligenceIndex.ps1'), @'
 param([string]$SharedSkillsRoot, [switch]$AllowMaskDegraded)
@@ -263,6 +265,17 @@ exit 0
         $rebuilds = 0
         if (Test-Path -LiteralPath $rebuildLog) { $rebuilds = @([IO.File]::ReadAllLines($rebuildLog)).Count }
         return [pscustomobject]@{ ExitCode = $code; StdOut = (@($out) -join "`n"); StdErr = [IO.File]::ReadAllText($errPath); Rebuilds = $rebuilds }
+    }
+
+    # Conferencia full: chama o Update em processo, sem -SharedSkillsRoot; o caminho vem fixado na copia.
+    function Invoke-FullCheck {
+        param($Kb, [string]$InputPath)
+        $updatePath = Join-Path $Kb.Root 'scripts\Update-DemoKbFromXpz.ps1'
+        $updateText = [IO.File]::ReadAllText($updatePath).Replace('C:\CAMINHO\PARA\GeneXus-XPZ-Skills', $skillsRoot)
+        [IO.File]::WriteAllText($updatePath, $updateText, $utf8)
+        $errPath = Join-Path $tempRoot ([guid]::NewGuid().ToString('N') + '.err')
+        $out = & pwsh -NoProfile -File (Join-Path $Kb.Root 'scripts\Test-DemoKbFullSnapshot.ps1') -InputPath $InputPath 2>$errPath
+        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; StdOut = (@($out) -join "`n"); StdErr = [IO.File]::ReadAllText($errPath) }
     }
 
     function Get-Xpz { param([string]$Folder) return @(Get-ChildItem -LiteralPath $Folder -Filter '*.xpz' -File -Recurse | ForEach-Object Name | Sort-Object) }
@@ -306,6 +319,8 @@ exit 0
     New-TestXpz -Path (Join-Path $pre.Inbox 'a.xpz')
     $r = Invoke-Update $pre (Join-Path $pre.Inbox 'a.xpz')
     Assert-Cycle ($r.ExitCode -eq 10 -and $r.StdOut -eq '' -and $r.StdErr -match 'AUDIT_REQUIRED: pasta XpzJaSincronizados ausente') 'sync sem uma das areas deveria pedir auditoria' $r
+    $r = Invoke-FullCheck $pre (Join-Path $pre.Inbox 'a.xpz')
+    Assert-Cycle ($r.ExitCode -eq 10 -and $r.StdOut -eq '' -and $r.StdErr -match 'AUDIT_REQUIRED') 'conferencia full deveria repassar a parada do sync' $r
     Assert-Cycle (-not (Test-Path $pre.Archive) -and @(Get-ChildItem $pre.Acervo -Recurse -File).Count -eq 0) 'consumidor nao pode criar area nem materializar'
 
     # --- Publicacao direta: recusa incompleto e nome ocupado.
@@ -327,6 +342,8 @@ exit 0
     # --- Conferencia nao move; sync arquiva; tentativa de troca durante o sync e recusada pelo Windows.
     $r = Invoke-Update $kb $published.Path @('-VerifyOnly')
     Assert-Cycle ((Test-Path $published.Path) -and $null -eq (Get-Entry $kb $published.Sha256) -and $r.Rebuilds -eq 0) 'VerifyOnly nao pode mover nem registrar' $r
+    $r = Invoke-FullCheck $kb $published.Path
+    Assert-Cycle ($r.ExitCode -eq 1 -and (Test-Path $published.Path)) 'conferencia full com divergencia deveria falhar sem mover' $r
     [IO.File]::WriteAllText((Join-Path $kb.Root 'swap.txt'), $published.Path)
     $r = Invoke-Update $kb $published.Path
     [IO.File]::Delete((Join-Path $kb.Root 'swap.txt'))
@@ -334,6 +351,9 @@ exit 0
     Assert-Cycle ($r.StdErr -match 'ARCHIVE_STATUS: archived' -and @(Get-Xpz $kb.Inbox).Count -eq 0 -and (Get-Xpz $kb.Archive) -contains 'a.xpz') 'consumido deveria ir para o arquivo' $r
     Assert-Cycle ([IO.File]::ReadAllText((Join-Path $kb.Root 'swap.result')) -eq 'recusado') 'o XPZ em uso pelo sync nao pode ser trocado'
     Assert-Cycle ((Get-Entry $kb $published.Sha256).state -eq 'archived') 'registro deveria terminar em archived'
+
+    $r = Invoke-FullCheck $kb $ready
+    Assert-Cycle ($r.ExitCode -eq 0 -and ($r.StdOut | ConvertFrom-Json).FullSnapshotMissing -eq 0) 'conferencia full igual ao acervo deveria sair com 0' $r
 
     # --- Mesmo nome, conteudo novo: sufixo numerico, sem sobrescrever.
     $inboxA = Join-Path $kb.Inbox 'a.xpz'

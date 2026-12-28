@@ -38,6 +38,8 @@
                                             import_real_without_watcher quando AST comprova chamada direta a
                                             Invoke-GeneXusXpzImport.ps1 sem o par StartWatcher+MonitorLogPath
                                             nem o par AllowWithoutWatcher+WithoutWatcherReason;
+                                            sync_exit_not_propagated quando Test-*KbFullSnapshot
+                                            chama o Update e nao repassa o codigo de saida dele;
                                             help_example_undeclared_param:-<flag> quando o comment-based help
                                             do wrapper invoca o proprio script num .EXAMPLE com uma flag que o
                                             binder advanced rejeitaria — so em script advanced com param()
@@ -418,6 +420,16 @@ foreach ($exampleFile in Get-ChildItem -LiteralPath $SkillsExamplesPath -Filter 
             # nao arquiva o consumido.
             if ($exampleText -match 'Open-XpzSyncSession' -and $localText -notmatch 'Open-XpzSyncSession') {
                 $customized.Add(('{0}(reason=managed_sync_contract_missing)' -f $standardLocalName))
+            }
+        }
+
+        if ($baseName -ieq 'Test-KbFullSnapshot') {
+            # Sem `exit`, a parada do Update (ex.: exit 10 AUDIT_REQUIRED) viraria exit 0 na conferencia.
+            $exitStatementPattern = '(?m)^[^#\r\n]*\bexit\s+\$'
+            $exampleText = [System.IO.File]::ReadAllText($examplePath)
+            $localText = [System.IO.File]::ReadAllText($standardPath)
+            if ($exampleText -match $exitStatementPattern -and $localText -notmatch $exitStatementPattern) {
+                $customized.Add(('{0}(reason=sync_exit_not_propagated)' -f $standardLocalName))
             }
         }
 

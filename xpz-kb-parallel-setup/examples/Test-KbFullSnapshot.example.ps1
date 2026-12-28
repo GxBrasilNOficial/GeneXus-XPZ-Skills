@@ -8,6 +8,9 @@ Wrapper local sanitizado para conferência completa de um export full da KB.
 Reaproveita o wrapper diário em modo somente verificação, com comparação do
 snapshot completo mantido em `ObjetosDaKbEmXml`.
 
+Quando o wrapper diário para antes de conferir (por exemplo, exit 10
+`AUDIT_REQUIRED`), este wrapper termina com o mesmo código de saída.
+
 .PARAMETER ExpectedItems
 Lista opcional de itens esperados no formato `Tipo:Nome`, repassada ao wrapper
 diário para comparar foco esperado versus retorno oficial da KB.
@@ -81,3 +84,13 @@ if ($NoGitSummary) {
 }
 
 & $wrapperPath @params
+$updateSucceeded = $?
+# Decidir por $?: após sucesso, $LASTEXITCODE pode guardar valor antigo de outro comando.
+if (-not $updateSucceeded) {
+    $lastExitCodeVariable = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+    $updateExitCode = 1
+    if ($null -ne $lastExitCodeVariable -and $lastExitCodeVariable.Value -is [int] -and $lastExitCodeVariable.Value -ne 0) {
+        $updateExitCode = $lastExitCodeVariable.Value
+    }
+    exit $updateExitCode
+}

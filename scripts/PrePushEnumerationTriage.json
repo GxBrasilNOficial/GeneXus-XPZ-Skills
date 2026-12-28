@@ -1207,6 +1207,45 @@
       "triagedBy": "decisão original de 2026-12-11 (DeepSeek V4.1 Flash, com autorização do usuário); âncora atual aprovada explicitamente pelo usuário em 2026-12-12",
       "kind": "closed",
       "excerpt": "**Mapa de família do Grok (D2map) e limites da v1.** `Get-LlmDelegateTargetFamily` resolve `grok/<id>` pelo prefixo do slug"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "3d49dc335f53167f6044fd01be04e711cced88eb9b973cb8b80013aa56475a10",
+      "listedMembers": [
+        "codex",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Registro datado de um incidente de 2026-12-27 no Codex Desktop, que envolveu só os resolvedores do Codex e do opencode; uma ferramenta nova não torna o relato falso.",
+      "triagedAt": "2026-12-27",
+      "triagedBy": "Claude Opus 5.6, com autorização explícita do usuário em 2026-12-27",
+      "kind": "closed",
+      "excerpt": "O harness pode rodar comandos num ambiente isolado, diferente do terminal do usuário: pastas"
+    },
+    {
+      "code": "BACKEND_ENUMERATION_SUBSET",
+      "file": "xpz-llm-delegate/SKILL.md",
+      "unitHash": "3561934ad58c960fdad813a804a5c9560349e0de3930584d5c783a5bae2ccb07",
+      "listedMembers": [
+        "codex",
+        "opencode"
+      ],
+      "verdict": "non-gap",
+      "reason": "Conferido em 2026-12-27 nos scripts *CliSupport.ps1: só os resolvedores do Codex e do opencode descartam o stderr de --version. Reavaliar quando o conjunto canônico mudar.",
+      "triagedAt": "2026-12-27",
+      "triagedBy": "Claude Opus 5.6, com autorização explícita do usuário em 2026-12-27",
+      "kind": "live-contract",
+      "canonicalMembers": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "copilot",
+        "gemini",
+        "grok",
+        "opencode"
+      ],
+      "excerpt": "Os resolvedores do Codex e do opencode descartam o stderr de `--version`. Diante de um `BLOCK` genérico,"
     }
   ]
 }

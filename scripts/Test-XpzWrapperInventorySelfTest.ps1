@@ -603,6 +603,32 @@ $raw
     Set-Content -LiteralPath $updateMoldPath -Value $updateMoldBefore -Encoding utf8NoBOM
     Remove-Item -LiteralPath $structureMoldPath, $structureLocalPath -Force
 
+    # Conferencia full: copia local que termina na chamada do Update engole a parada do sync.
+    $fullMoldPath = Join-Path $examplesPath 'Test-KbFullSnapshot.example.ps1'
+    $fullLocalPath = Join-Path $scriptsPath 'Test-DemoKbFullSnapshot.ps1'
+    $fullMoldText = [System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'xpz-kb-parallel-setup\examples\Test-KbFullSnapshot.example.ps1'))
+    $callIndex = $fullMoldText.IndexOf('& $wrapperPath @params')
+    $fullMoldBefore = if (Test-Path -LiteralPath $fullMoldPath) { [System.IO.File]::ReadAllText($fullMoldPath) } else { $null }
+    $fullLocalBefore = [System.IO.File]::ReadAllText($fullLocalPath)
+    if ($callIndex -lt 0) { throw 'molde da conferencia full deveria chamar o wrapper diario' }
+    Set-Content -LiteralPath $fullMoldPath -Value $fullMoldText -Encoding utf8NoBOM
+    foreach ($case in @(
+        @{ Text = $fullMoldText.Substring(0, $callIndex) + "& `$wrapperPath @params`n# exit `$codigo"; Flagged = $true },
+        @{ Text = $fullMoldText; Flagged = $false }
+    )) {
+        Set-Content -LiteralPath $fullLocalPath -Value $case.Text -Encoding utf8NoBOM
+        $output = (& $inventoryScriptPath -KbParallelRoot $kbRoot -SkillsExamplesPath $examplesPath 2>&1 |
+            ForEach-Object { $_.ToString() }) -join ' '
+        $fullPattern = 'Test-DemoKbFullSnapshot\.ps1\(reason=sync_exit_not_propagated\)'
+        if ($case.Flagged) {
+            Assert-Contains -Text $output -Pattern $fullPattern -Message 'conferencia full sem repasse do codigo de saida deve ser sinalizada'
+        } else {
+            Assert-NotContains -Text $output -Pattern $fullPattern -Message 'conferencia full igual ao molde nao pode ser sinalizada'
+        }
+    }
+    Set-Content -LiteralPath $fullLocalPath -Value $fullLocalBefore -Encoding utf8NoBOM
+    if ($null -ne $fullMoldBefore) { Set-Content -LiteralPath $fullMoldPath -Value $fullMoldBefore -Encoding utf8NoBOM } else { Remove-Item -LiteralPath $fullMoldPath -Force }
+
     # Motor compartilhado .ps1 bem-sucedido nao define necessariamente $LASTEXITCODE.
     # O padrao legado `exit $LASTEXITCODE` quebra sob StrictMode ou reaproveita valor
     # antigo. A regra e generica para wrappers que chamam motores PowerShell.
