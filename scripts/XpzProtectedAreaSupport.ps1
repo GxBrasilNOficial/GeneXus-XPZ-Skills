@@ -503,6 +503,15 @@ public static void Rename(Microsoft.Win32.SafeHandles.SafeFileHandle handle, str
 function Move-XpzSessionInputToArchive {
     param([Parameter(Mandatory = $true)]$Session)
 
+    # Registrar que so falta mover antes de soltar o arquivo: se outro programa o mantiver aberto,
+    # a abertura abaixo falha e a proxima chamada precisa saber que o sync ja terminou.
+    try {
+        Write-XpzSyncLedgerEntry -Session $Session -State 'archive-pending' -Reason 'sync concluido; falta mover'
+    } catch {
+        $Session.ArchiveStatus = 'unrecorded'
+        $Session.Messages.Add("ARCHIVE_STATUS: unrecorded; sync concluido, mas o registro local falhou: $($_.Exception.Message) O XPZ ficou na entrada.")
+        return
+    }
     if ($null -ne $Session.Stream) { $Session.Stream.Dispose(); $Session.Stream = $null }
     $inbox = Join-Path $Session.Root $script:XpzInboxFolderName
     $archive = Join-Path $Session.Root $script:XpzArchiveFolderName

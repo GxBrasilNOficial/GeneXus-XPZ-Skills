@@ -434,7 +434,7 @@ exit 0
     Assert-Cycle ($swapped.ArchiveStatus -eq 'content-changed' -and [IO.File]::ReadAllText($t) -eq 'conteudo novo' -and (Get-Xpz $kb.Archive) -notcontains 'troca.xpz') 'conteudo trocado nao pode ser arquivado'
     [IO.File]::Delete($t)
 
-    # --- Entre a conferencia e o movimento, o arquivo segue preso: nem escrita, nem exclusao, nem rename.
+    # --- Nas duas gravacoes de archive-pending (antes de soltar o arquivo e ja preso para mover): nem escrita, nem exclusao, nem rename.
     New-TestXpz -Path $t -Name 'Zeta'
     $sha = Get-XpzFileSha256 -Path $t
     $pinned = Open-XpzSyncSession -ParallelKbRoot $kb.Root -InputPath $t
@@ -456,8 +456,33 @@ exit 0
         ${function:Write-XpzSyncLedgerEntry} = $realLedger
         Close-XpzSyncSession -Session $pinned
     }
-    Assert-Cycle (($attempts -join ',') -eq 'recusado,recusado,recusado') "arquivo deveria ficar preso ate o fim do movimento; obtido $($attempts -join ',')"
+    Assert-Cycle (($attempts -join ',') -eq ((@('recusado') * 6) -join ',')) "arquivo deveria ficar preso ate o fim do movimento; obtido $($attempts -join ',')"
     Assert-Cycle ($pinned.ArchiveStatus -eq 'archived' -and -not (Test-Path $t) -and (Get-XpzFileSha256 -Path (Join-Path $kb.Archive 'troca.xpz')) -eq $sha) "o arquivo sincronizado deveria ser o arquivado; mensagens: $($pinned.Messages -join ' | ')"
+
+    # --- Outro programa lendo o XPZ impede mover: o registro diz que so falta mover, e repetir nao refaz o sync.
+    foreach ($retryArguments in @(@(), @('-Automatic'))) {
+        $o = Join-Path $kb.Inbox "aberto$($retryArguments.Count).xpz"
+        New-TestXpz -Path $o -Name "Aberto$($retryArguments.Count)"
+        $sha = Get-XpzFileSha256 -Path $o
+        $reader = [IO.File]::Open($o, 'Open', 'Read', 'Read')
+        try { $r = Invoke-Update $kb $o } finally { $reader.Dispose() }
+        Assert-Cycle ($r.ExitCode -eq 0 -and (Test-Path $o) -and $r.StdErr -match 'ARCHIVE_STATUS: archive-pending') 'arquivo aberto por outro programa deveria deixar so o movimento pendente' $r
+        Assert-Cycle ((Get-Entry $kb $sha).state -eq 'archive-pending') 'o registro deveria dizer que so falta mover' $r
+        $count = $r.Rebuilds
+        $r = Invoke-Update $kb $o $retryArguments
+        Assert-Cycle ($r.ExitCode -eq 0 -and $r.Rebuilds -eq $count -and -not (Test-Path $o) -and (Get-Entry $kb $sha).state -eq 'archived') 'repetir deveria retomar so o movimento' $r
+    }
+
+    # --- Se nem esse registro puder ser gravado, a mensagem nao promete retomar so o movimento.
+    $u = Join-Path $kb.Inbox 'sem-registro.xpz'
+    New-TestXpz -Path $u -Name 'SemRegistro'
+    $unrecorded = Open-XpzSyncSession -ParallelKbRoot $kb.Root -InputPath $u
+    [IO.File]::SetAttributes($unrecorded.LedgerPath, 'ReadOnly')
+    Complete-XpzSyncSession -Session $unrecorded -Result ([pscustomobject]@{ PackageHasExportedItems = $true; SkippedOlderLastUpdate = 0; ExpectedMissingCount = $null })
+    Close-XpzSyncSession -Session $unrecorded
+    [IO.File]::SetAttributes($unrecorded.LedgerPath, 'Normal')
+    Assert-Cycle ($unrecorded.ArchiveStatus -eq 'unrecorded' -and (Test-Path $u) -and ($unrecorded.Messages -join ' ') -notmatch 'retoma so o movimento') "registro falho deveria sair como unrecorded; mensagens: $($unrecorded.Messages -join ' | ')"
+    [IO.File]::Delete($u)
 
     # --- Escrita em andamento; mascara degradada; XPZ externo; pedido com o caminho antigo.
     $w = Join-Path $kb.Inbox 'escrevendo.xpz'
