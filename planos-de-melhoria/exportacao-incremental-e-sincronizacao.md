@@ -14,6 +14,7 @@
 - A entrada [Seleção temporal de objetos salvos para exportação incremental](../999-ideias-pendentes.md#seleção-temporal-de-objetos-salvos-para-exportação-incremental) registra a observação de `LastUpdate` no plugin FBGxBrain via SDK Artech. Isso sustenta investigar a API. Ainda faltam a confirmação do host, da semântica do carimbo e da equivalência com a seleção da IDE no GeneXus alvo.
 - Em uma exportação real no GeneXus 18, a lista de três pares `Tipo:Nome` separada por vírgula produziu um XPZ com apenas um objeto e retorno zero. A pré-validação consultou um nome concatenado. Com os pares separados por `;`, a pré-validação examinou os três e o inventário confirmou todos no XPZ. O exportador agora converte array e lista por vírgula para `;` antes da pré-validação, da task e do inventário; há self-tests, mas falta repetir a prova com a task `Export` real. A lista selecionada precisa chegar inteira à task e ser comprovada pelo inventário antes da sincronização.
 - A [xpz-sync](../xpz-sync/SKILL.md) documenta a entrada de XPZ e o arquivamento após sucesso. O sync oficial inclui a atualização do acervo e do índice KbIntelligence. Falha no índice pode ocorrer depois da materialização dos XMLs e deixa o fluxo incompleto.
+- Em 2026-12-27, em uma KB real, o pedido «exporte da KB os domínios» foi atendido com a lista de 51 domínios do índice, cuja base era o sync de 2026-11-03. O pacote trouxe os 51 e o sync confirmou «51 esperados, 51 voltaram». Essa conferência só compara o pacote com a lista pedida: um domínio criado na KB depois daquele sync ficaria fora sem aviso. Não se verificou se havia algum. A seleção feita na própria KB, e não no índice, é o que esta frente precisa entregar para fechar essa lacuna.
 
 ## Rodada 2 — Selecionar e exportar com corte informado
 
@@ -33,4 +34,11 @@ Ainda estão em aberto o local e a chave do registro por KB e versão, o tratame
 
 Decidido e implementado em 2026-12-27: `XpzExportadosParaSincronizacao` é a entrada única, para IDE e MSBuild, e `XpzJaSincronizados` guarda os XPZ já consumidos. O sync arquiva o pacote depois da materialização e do índice. O contrato está na [xpz-sync](../xpz-sync/SKILL.md) (Ciclo do XPZ), a migração na [xpz-kb-parallel-setup](../xpz-kb-parallel-setup/SKILL.md) e a publicação do MSBuild na [xpz-msbuild-import-export](../xpz-msbuild-import-export/SKILL.md).
 
-Falta provar em KB real: a migração de uma pasta existente, um export da IDE e um do MSBuild seguidos de sync, e o [monitor de XPZ](../xpz-daemon/SKILL.md). A rodada 3 pode usar o registro do sync como evidência do pacote consumido, mas ele não guarda a janela temporal.
+Provado em KB real em 2026-12-27:
+
+- migração de uma pasta existente, com 10 XPZ preservados;
+- export seletivo do MSBuild com `-PublishForSync`, seguido de sync, índice reconstruído e arquivamento com o mesmo SHA-256. Os 51 objetos já estavam iguais ao acervo, então criação e atualização não foram exercitadas.
+
+Falta provar em KB real: um export da IDE seguido de sync, um sync com objetos novos ou alterados, a retomada após falha e o [monitor de XPZ](../xpz-daemon/SKILL.md).
+
+A rodada 3 pode usar o registro do sync como evidência do pacote consumido, mas ele não guarda a janela temporal.
