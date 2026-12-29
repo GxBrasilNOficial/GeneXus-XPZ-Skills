@@ -533,7 +533,7 @@ $setEnvLine
 
     $stdOutPath = Join-Path $resolvedWorkingDir 'list-objects.msbuild.stdout.log'
     $stdErrPath = Join-Path $resolvedWorkingDir 'list-objects.msbuild.stderr.log'
-    $msBuildArgs = @('/nologo', '/nodeReuse:false', '/verbosity:minimal', $projectPath)
+    $msBuildArgs = @('/nologo', '/nodeReuse:false', '/verbosity:minimal', ('"{0}"' -f $projectPath))
 
     $msBuildWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $proc = Start-Process -FilePath $resolvedMsBuildPath -ArgumentList $msBuildArgs -WorkingDirectory $resolvedWorkingDir -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdOutPath -RedirectStandardError $stdErrPath

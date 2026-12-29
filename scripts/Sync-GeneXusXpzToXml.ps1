@@ -747,9 +747,12 @@ function Test-ItemSkippedByOlderLastUpdate {
     # estritamente mais antigo nao e gravado. lastUpdate ilegivel devolve $false, para a
     # comparacao de GUID continuar valendo. Rename por GUID (destino ainda inexistente) tambem
     # devolve $false: naquele caminho o arquivo e movido antes da regra de lastUpdate.
+    # Itens explicitamente aprovados em -ApprovedOlderOverwritePath tambem devolvem $false
+    # para que a protecao de GUIDs de SDT continue valendo antes da gravacao.
     param(
         [Parameter(Mandatory = $true)][object]$Item,
-        [Parameter(Mandatory = $true)][string]$Root
+        [Parameter(Mandatory = $true)][string]$Root,
+        [hashtable]$ApprovedOlderOverwriteKeys = @{}
     )
 
     $filePath = Resolve-ItemDestinationPath -Root $Root -FolderType $Item.FolderType -NormalizedName $Item.NormalizedName
@@ -757,7 +760,19 @@ function Test-ItemSkippedByOlderLastUpdate {
     try {
         $incoming = Get-LastUpdateInfoFromNode -Node $Item.Node
         $existing = Get-LastUpdateInfoFromFile -FilePath $filePath
-        return ($incoming.ParsedValue -lt $existing.ParsedValue)
+        if (-not ($incoming.ParsedValue -lt $existing.ParsedValue)) { return $false }
+        if ($ApprovedOlderOverwriteKeys.Count -gt 0 -and $null -ne $Item.Guid) {
+            $normGuid = ([string]$Item.Guid).Trim().Trim('{', '}').ToLowerInvariant()
+            $normLu = if ($incoming.ParsedValue -is [System.DateTimeOffset]) {
+                $incoming.ParsedValue.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+            } else {
+                [string]$incoming.RawValue
+            }
+            if (-not [string]::IsNullOrWhiteSpace($normGuid) -and -not [string]::IsNullOrWhiteSpace($normLu) -and $ApprovedOlderOverwriteKeys.ContainsKey("$normGuid|$normLu")) {
+                return $false
+            }
+        }
+        return $true
     } catch {
         return $false
     }
@@ -769,7 +784,8 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
         [Parameter(Mandatory = $true)][string]$DestinationRoot,
         [AllowNull()][string]$ApprovedPath = $null,
         [bool]$ApprovalPathSupplied = $false,
-        [bool]$LegacyFormatDetected = $false
+        [bool]$LegacyFormatDetected = $false,
+        [hashtable]$ApprovedOlderOverwriteKeys = @{}
     )
 
     $sdtItems = @($Items | Where-Object {
@@ -814,7 +830,7 @@ function Invoke-GeneXusSdtItemGuidChurnDetection {
             }) | Out-Null
             continue
         }
-        if (Test-ItemSkippedByOlderLastUpdate -Item $item -Root $DestinationRoot) {
+        if (Test-ItemSkippedByOlderLastUpdate -Item $item -Root $DestinationRoot -ApprovedOlderOverwriteKeys $ApprovedOlderOverwriteKeys) {
             $skippedOlderObjects.Add("$($item.FolderType):$($item.LogicalName)") | Out-Null
             continue
         }
@@ -1267,6 +1283,7 @@ try {
     # entao esse sinal nao se aplica.
     $shouldWriteKbMetadata = (-not [bool]$VerifyOnly) -and [bool]$KbMetadataPath
 
+    $approvedOlderOverwriteKeys = @{}
     if (Test-GeneXusLegacyExportFilePackage -XmlDocument $packageXml) {
         # ===== RAMO LEGADO (export GeneXus 9) =====
         # Ordem (v2.8.5 secao 4.1): resolver catalogo -> construir/validar itens (fail-closed
@@ -1321,10 +1338,40 @@ try {
 
         $items = Convert-PackageToItems -XmlDocument $packageXml -CatalogGuidToFolderMap $catalogGuidMap
 
+        $approvedOlderOverwriteKeys = @{}
+        if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) {
+            if (-not (Test-Path -LiteralPath $ApprovedOlderOverwritePath -PathType Leaf)) {
+                throw "BLOCK: ApprovedOlderOverwritePath nao encontrado: $ApprovedOlderOverwritePath"
+            }
+            $olderApprovalRaw = [System.IO.File]::ReadAllText($ApprovedOlderOverwritePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -NoEnumerate
+            $olderEntries = if ($olderApprovalRaw -is [System.Array]) {
+                @($olderApprovalRaw)
+            } elseif ($null -ne $olderApprovalRaw.PSObject.Properties['entries']) {
+                @($olderApprovalRaw.entries)
+            } else {
+                throw "BLOCK: ApprovedOlderOverwritePath invalido (esperado array ou objeto com 'entries')."
+            }
+            foreach ($entry in $olderEntries) {
+                $eg = if ($null -ne $entry.PSObject.Properties['guid']) { ([string]$entry.guid).Trim().Trim('{', '}').ToLowerInvariant() } else { '' }
+                $eluRaw = if ($null -ne $entry.PSObject.Properties['lastUpdate']) { $entry.lastUpdate } else { $null }
+                $elu = if ($eluRaw -is [System.DateTimeOffset]) {
+                    $eluRaw.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+                } elseif ($eluRaw -is [System.DateTime]) {
+                    $eluRaw.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+                } else {
+                    [string]$eluRaw
+                }
+                if ([string]::IsNullOrWhiteSpace($eg) -or [string]::IsNullOrWhiteSpace($elu)) {
+                    throw "BLOCK: ApprovedOlderOverwritePath contem entrada sem guid ou lastUpdate."
+                }
+                $approvedOlderOverwriteKeys["$eg|$elu"] = $true
+            }
+        }
+
         # Deteccao cross-fluxo: pos-$items, ANTES da metadata e do rename (snapshot pre-rename).
         $crossFlowCollisions = Invoke-GeneXusCrossFlowDetection -Items $items -Root $DestinationRoot -Warnings $warnings -Block:$BlockCrossFlowDataSource
 
-        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied -LegacyFormatDetected $LegacyFormatDetected
+        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied -LegacyFormatDetected $LegacyFormatDetected -ApprovedOlderOverwriteKeys $approvedOlderOverwriteKeys
         $sdtGuidChurnBlocked = [bool]$sdtGuidChurnResult.Blocked
 
         if ($shouldWriteKbMetadata -and -not $sdtGuidChurnBlocked) {
@@ -1364,36 +1411,6 @@ try {
     $crossFlowKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($c in $crossFlowCollisions) {
         [void]$crossFlowKeys.Add("$($c.FolderType)|$($c.NormalizedName)")
-    }
-
-    $approvedOlderOverwriteKeys = @{}
-    if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) {
-        if (-not (Test-Path -LiteralPath $ApprovedOlderOverwritePath -PathType Leaf)) {
-            throw "BLOCK: ApprovedOlderOverwritePath nao encontrado: $ApprovedOlderOverwritePath"
-        }
-        $olderApprovalRaw = [System.IO.File]::ReadAllText($ApprovedOlderOverwritePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-        $olderEntries = if ($olderApprovalRaw -is [System.Array]) {
-            @($olderApprovalRaw)
-        } elseif ($null -ne $olderApprovalRaw.PSObject.Properties['entries']) {
-            @($olderApprovalRaw.entries)
-        } else {
-            throw "BLOCK: ApprovedOlderOverwritePath invalido (esperado array ou objeto com 'entries')."
-        }
-        foreach ($entry in $olderEntries) {
-            $eg = if ($null -ne $entry.PSObject.Properties['guid']) { ([string]$entry.guid).Trim().Trim('{', '}').ToLowerInvariant() } else { '' }
-            $eluRaw = if ($null -ne $entry.PSObject.Properties['lastUpdate']) { $entry.lastUpdate } else { $null }
-            $elu = if ($eluRaw -is [System.DateTimeOffset]) {
-                $eluRaw.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
-            } elseif ($eluRaw -is [System.DateTime]) {
-                $eluRaw.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
-            } else {
-                [string]$eluRaw
-            }
-            if ([string]::IsNullOrWhiteSpace($eg) -or [string]::IsNullOrWhiteSpace($elu)) {
-                throw "BLOCK: ApprovedOlderOverwritePath contem entrada sem guid ou lastUpdate."
-            }
-            $approvedOlderOverwriteKeys["$eg|$elu"] = $true
-        }
     }
 
     $writeResults = @()

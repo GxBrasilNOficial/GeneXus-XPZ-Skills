@@ -975,13 +975,16 @@ try {
             Add-BlockingReason -Reason ("ExpectedObjectsJsonPath não encontrado: '{0}'." -f $ExpectedObjectsJsonPath)
             throw "ExpectedObjectsJsonPath não encontrado: '$ExpectedObjectsJsonPath'."
         }
-        $expectedRaw = Get-Content -LiteralPath $ExpectedObjectsJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $expectedRaw = Get-Content -LiteralPath $ExpectedObjectsJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json -NoEnumerate
         if ($expectedRaw -is [System.Array]) {
             $expectedLiveKbObjects = @($expectedRaw)
         } elseif ($null -ne $expectedRaw.PSObject.Properties['objects']) {
             $expectedLiveKbObjects = @($expectedRaw.objects)
         } else {
             throw "ExpectedObjectsJsonPath inválido: esperado array ou objeto com propriedade 'objects'."
+        }
+        if ($expectedLiveKbObjects.Count -eq 0) {
+            throw "ExpectedObjectsJsonPath inválido: lista de objetos esperados está vazia."
         }
     }
 

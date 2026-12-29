@@ -143,10 +143,21 @@ function Test-XpzDaemonActive {
     return $false
 }
 
+function Get-WindowIdentityKeys {
+    param([AllowEmptyCollection()][object[]]$Objects = @())
+    return @(
+        @($Objects) | ForEach-Object {
+            $g = ([string]$_.guid).Trim().Trim('{', '}').ToLowerInvariant()
+            $ts = Format-UtcIso -Value $_.timestamp
+            "$g|$ts"
+        } | Sort-Object
+    )
+}
+
 function Get-IndexObjectsByGuid {
     param([string]$SqlitePath)
     if (-not (Test-Path -LiteralPath $SqlitePath -PathType Leaf)) {
-        return @{}
+        throw "Indice KbIntelligence ausente para deteccao de renomeacoes: $SqlitePath"
     }
     $pyCode = @"
 import json, sqlite3, sys
@@ -155,9 +166,9 @@ rows = conn.execute("SELECT guid, type, name, origin, file_path FROM objects WHE
 conn.close()
 print(json.dumps([{"guid": r[0], "type": r[1], "name": r[2], "origin": r[3], "file_path": r[4]} for r in rows]))
 "@
-    $raw = & python -c $pyCode $SqlitePath 2>$null | Out-String
+    $raw = & python -c $pyCode $SqlitePath 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) {
-        return @{}
+        throw "Falha ao ler indice KbIntelligence para deteccao de renomeacoes (exit=$LASTEXITCODE): $raw"
     }
     $map = @{}
     foreach ($r in ($raw | ConvertFrom-Json)) {
@@ -296,18 +307,20 @@ function Invoke-ListObjectsCall {
     return (Get-Content -LiteralPath $OutLog -Raw -Encoding UTF8 | ConvertFrom-Json)
 }
 
+$transferAreaMutex = $null
 try {
     if (-not (Test-Path -LiteralPath $resolvedWorkingDir -PathType Container)) {
         [void](New-Item -ItemType Directory -Path $resolvedWorkingDir -Force)
     }
 
-    # 1. Trava propria: recusar se xpz-daemon estiver ativo
-    if (Test-XpzDaemonActive -Root $resolvedParallelKbRoot) {
+    # 1. Trava compartilhada de areas XPZ (mesmo mutex de Open-XpzSyncSession)
+    $transferAreaMutex = Enter-XpzTransferAreaLock -ParallelKbRoot $resolvedParallelKbRoot -TimeoutMilliseconds 5000
+    if ($null -eq $transferAreaMutex) {
         Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 46
-            stage = 'daemon-active'
-            blockingReasons = @('xpz-daemon ativo na pasta paralela; recusando sync incremental para evitar corrida na caixa de entrada.')
+            stage = 'sync-busy'
+            blockingReasons = @('Outro sync ou migracao das areas XPZ esta em andamento nesta pasta paralela.')
         })
     }
 
@@ -384,6 +397,17 @@ try {
         })
     }
 
+    # 4b. Recusar sobrescrever pendingAttempt anterior ainda aberto
+    if ($null -ne $state -and $state.Contains('pendingAttempt') -and $null -ne $state['pendingAttempt']) {
+        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'pending-attempt-exists'
+            pendingAttempt = $state['pendingAttempt']
+            blockingReasons = @('Existe pendingAttempt aberto em sync-state.json. Reconcilie/recupere a tentativa anterior antes de iniciar outra.')
+        })
+    }
+
     # 5. Capturar TimestampFim (UTC agora) ANTES da selecao
     $windowEndUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $windowEndDto = Parse-UtcDateTimeOffset -Raw $windowEndUtc
@@ -437,7 +461,16 @@ try {
     }
 
     # Detectar TODOS os renames (guid igual, nome diferente ordinal -cne) contra o indice
-    $indexByGuid = Get-IndexObjectsByGuid -SqlitePath $indexPath
+    try {
+        $indexByGuid = Get-IndexObjectsByGuid -SqlitePath $indexPath
+    } catch {
+        Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 45
+            stage = 'index-unavailable-for-rename-check'
+            blockingReasons = @($_.Exception.Message)
+        })
+    }
     $detectedRenames = [System.Collections.Generic.List[object]]::new()
     if ($indexByGuid.Count -gt 0) {
         foreach ($liveObj in @($fullList.objects)) {
@@ -606,9 +639,9 @@ try {
     if ($exportable.Count -eq 0) {
         $recheckLog = Join-Path $resolvedWorkingDir 'inc-recheck-empty.json'
         $recheck = Invoke-ListObjectsCall -OutLog $recheckLog -TsStart $windowStartUtc -TsEnd $windowEndUtc
-        $recheckGuids = @($recheck.objects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
-        $origGuids = @($windowObjects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
-        if (($recheckGuids -join ',') -ne ($origGuids -join ',')) {
+        $recheckKeys = Get-WindowIdentityKeys -Objects @($recheck.objects)
+        $origKeys = Get-WindowIdentityKeys -Objects @($windowObjects)
+        if (($recheckKeys -join ',') -ne ($origKeys -join ',')) {
             Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
                 status = 'blocked'
                 exitCode = 48
@@ -695,6 +728,11 @@ try {
     $publishedXpzPath = [string]$syncPub.path
     $publishedSha256 = [string]$syncPub.sha256
 
+    # Persistir SHA-256 do pacote publicado na tentativa pendente
+    $state['pendingAttempt']['sha256'] = $publishedSha256
+    $state['pendingAttempt']['publishedXpzPath'] = $publishedXpzPath
+    Save-SyncStateAtomic -State $state
+
     # 9. Sync com -CaseSensitiveContentCompare (-ceq), -ExpectedItems canonicos e -KbMetadataPath
     $kbMetadataPath = Join-Path $resolvedParallelKbRoot 'kb-source-metadata.md'
     $expectedCanonicalItems = @($exportable | ForEach-Object { '{0}:{1}' -f [string]$_.catalogTypeName, [string]$_.name })
@@ -708,6 +746,7 @@ try {
         ParallelKbRoot              = $resolvedParallelKbRoot
         ExpectedItems               = ($expectedCanonicalItems -join ',')
         CaseSensitiveContentCompare = $true
+        BlockCrossFlowDataSource    = $true
     }
     if (Test-Path -LiteralPath $kbMetadataPath -PathType Leaf) {
         $syncArgs.KbMetadataPath = $kbMetadataPath
@@ -774,13 +813,22 @@ try {
         })
     }
     $metaObj = $metaRaw | ConvertFrom-Json
-    $sourceMaskDegraded = $false
+    $rawMaskDegraded = $null
     if ($null -ne $metaObj.PSObject.Properties['metadata'] -and $null -ne $metaObj.metadata.PSObject.Properties['source_mask_degraded']) {
-        $sourceMaskDegraded = ([string]$metaObj.metadata.source_mask_degraded).Equals('true', [System.StringComparison]::OrdinalIgnoreCase)
+        $rawMaskDegraded = $metaObj.metadata.source_mask_degraded
     } elseif ($null -ne $metaObj.PSObject.Properties['source_mask_degraded']) {
-        $sourceMaskDegraded = ([string]$metaObj.source_mask_degraded).Equals('true', [System.StringComparison]::OrdinalIgnoreCase)
+        $rawMaskDegraded = $metaObj.source_mask_degraded
     }
-    if ($sourceMaskDegraded) {
+    $maskText = if ($null -eq $rawMaskDegraded) { '' } else { ([string]$rawMaskDegraded).Trim().ToLowerInvariant() }
+    if ($maskText -notin @('true', 'false')) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'index-source-mask-unknown'
+            blockingReasons = @("Indice reconstruido sem source_mask_degraded valido ('$maskText'); pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+    if ($maskText -eq 'true') {
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48
@@ -832,9 +880,9 @@ try {
     # 10. Re-verificacao de janela estavel antes de gravar novo corte
     $recheckLog2 = Join-Path $resolvedWorkingDir "$runBaseName.recheck.json"
     $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
-    $recheck2Guids = @($recheck2.objects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
-    $orig2Guids = @($windowObjects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
-    if (($recheck2Guids -join ',') -ne ($orig2Guids -join ',')) {
+    $recheck2Keys = Get-WindowIdentityKeys -Objects @($recheck2.objects)
+    $orig2Keys = Get-WindowIdentityKeys -Objects @($windowObjects)
+    if (($recheck2Keys -join ',') -ne ($orig2Keys -join ',')) {
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48
@@ -881,4 +929,9 @@ catch {
         stage = 'internal-error'
         blockingReasons = @($_.Exception.Message)
     })
+}
+finally {
+    if ($null -ne $transferAreaMutex) {
+        Exit-XpzTransferAreaLock -Mutex $transferAreaMutex
+    }
 }
