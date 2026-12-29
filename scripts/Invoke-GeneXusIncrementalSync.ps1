@@ -151,9 +151,9 @@ function Get-IndexObjectsByGuid {
     $pyCode = @"
 import json, sqlite3, sys
 conn = sqlite3.connect(sys.argv[1])
-rows = conn.execute("SELECT guid, type, name, origin FROM objects WHERE guid IS NOT NULL AND guid != ''").fetchall()
+rows = conn.execute("SELECT guid, type, name, origin, file_path FROM objects WHERE guid IS NOT NULL AND guid != ''").fetchall()
 conn.close()
-print(json.dumps([{"guid": r[0], "type": r[1], "name": r[2], "origin": r[3]} for r in rows]))
+print(json.dumps([{"guid": r[0], "type": r[1], "name": r[2], "origin": r[3], "file_path": r[4]} for r in rows]))
 "@
     $raw = & python -c $pyCode $SqlitePath 2>$null | Out-String
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) {
@@ -170,6 +170,63 @@ print(json.dumps([{"guid": r[0], "type": r[1], "name": r[2], "origin": r[3]} for
         }
     }
     return $map
+}
+
+function Get-XmlObjectNameByGuid {
+    param(
+        [string]$XmlPath,
+        [string]$ExpectedGuid = ''
+    )
+    if ([string]::IsNullOrWhiteSpace($XmlPath) -or -not (Test-Path -LiteralPath $XmlPath -PathType Leaf)) {
+        return $null
+    }
+    $normExpected = if (-not [string]::IsNullOrWhiteSpace($ExpectedGuid)) {
+        $ExpectedGuid.Trim().Trim('{', '}').ToLowerInvariant()
+    } else {
+        ''
+    }
+    $settings = [System.Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Ignore
+    $settings.IgnoreComments = $true
+    $settings.IgnoreWhitespace = $true
+    $reader = $null
+    try {
+        $reader = [System.Xml.XmlReader]::Create($XmlPath, $settings)
+        $sawFirstElement = $false
+        while ($reader.Read()) {
+            if ($reader.NodeType -ne [System.Xml.XmlNodeType]::Element) { continue }
+            $localName = $reader.LocalName
+            if ($localName -eq 'Object') {
+                $objName = $reader.GetAttribute('name')
+                $objGuid = $reader.GetAttribute('guid')
+                if (-not [string]::IsNullOrWhiteSpace($normExpected)) {
+                    $normObjGuid = if (-not [string]::IsNullOrWhiteSpace($objGuid)) {
+                        $objGuid.Trim().Trim('{', '}').ToLowerInvariant()
+                    } else {
+                        ''
+                    }
+                    if ($normObjGuid -eq $normExpected -and -not [string]::IsNullOrWhiteSpace($objName)) {
+                        return $objName
+                    }
+                } elseif (-not [string]::IsNullOrWhiteSpace($objName)) {
+                    return $objName
+                }
+            } elseif (-not $sawFirstElement) {
+                $rootName = $reader.GetAttribute('name')
+                if ($localName -notin @('ExportFile', 'Objects') -and -not [string]::IsNullOrWhiteSpace($rootName)) {
+                    return $rootName
+                }
+            }
+            $sawFirstElement = $true
+        }
+        return $null
+    } catch {
+        return $null
+    } finally {
+        if ($null -ne $reader) {
+            $reader.Dispose()
+        }
+    }
 }
 
 function Get-CandidateConsumersForRename {
@@ -383,6 +440,22 @@ try {
             foreach ($im in $idxMatches) {
                 if ([string]$im.origin -eq 'packaged-module') { continue }
                 if ([string]$im.name -cne [string]$liveObj.name) {
+                    $xmlRealName = $null
+                    $imFilePath = if ($im.PSObject.Properties.Name -contains 'file_path' -and $null -ne $im.file_path) { [string]$im.file_path } else { '' }
+                    if (-not [string]::IsNullOrWhiteSpace($imFilePath)) {
+                        $resolvedXmlPath = if ([System.IO.Path]::IsPathRooted($imFilePath)) {
+                            $imFilePath
+                        } else {
+                            Join-Path $acervoPath ($imFilePath.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
+                        }
+                        $xmlRealName = Get-XmlObjectNameByGuid -XmlPath $resolvedXmlPath -ExpectedGuid $lg
+                        if (-not [string]::IsNullOrWhiteSpace($xmlRealName) -and $xmlRealName -ceq [string]$liveObj.name) {
+                            # Nome no indice SQLite veio de path.stem sanitizado (ex.: ':' -> '_'),
+                            # mas o atributo @name do XML ja bate ordinalmente com a KB viva.
+                            continue
+                        }
+                    }
+                    $effectiveOldName = if (-not [string]::IsNullOrWhiteSpace($xmlRealName)) { $xmlRealName } else { [string]$im.name }
                     $consumerInfo = Get-CandidateConsumersForRename `
                         -IndexSqlitePath $indexPath `
                         -OldType ([string]$im.type) `
@@ -393,7 +466,7 @@ try {
                     $detectedRenames.Add([ordered]@{
                         guid                      = $lg
                         type                      = [string]$im.type
-                        oldName                   = [string]$im.name
+                        oldName                   = $effectiveOldName
                         newName                   = [string]$liveObj.name
                         detectedAtUtc             = $windowEndUtc
                         queryableByKbIntelligence = [bool]$consumerInfo.queryable

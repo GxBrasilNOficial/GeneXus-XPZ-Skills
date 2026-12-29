@@ -7,6 +7,7 @@ Self-test sintetico da Rodada 3:
 2. Sync-GeneXusXpzToXml.ps1 -ApprovedOlderOverwritePath permite sobrescrita restrita ao par (guid, lastUpdate).
 3. Invoke-GeneXusIncrementalSync.ps1 respeita a trava persistente pendingRenames[] com N>=2 objetos (exit 47).
 4. Invoke-GeneXusIncrementalSync.ps1 recusa sync-state.json ausente sem bootstrap explicito (exit 45).
+5. Get-IndexObjectsByGuid retorna file_path e Get-XmlObjectNameByGuid resolve o @name real do XML (ex.: ':' sanitizado para '_' no nome do arquivo), evitando falso-positivo de rename em ThemeClass.
 #>
 
 Set-StrictMode -Version Latest
@@ -115,6 +116,55 @@ try {
     $r4 = Get-Content -LiteralPath $log4 -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($exit4 -ne 47 -or $r4.stage -ne 'pending-renames-lock' -or [int]$r4.pendingRenamesCount -ne 2) {
         throw "Case 4 expected exit=47 stage=pending-renames-lock count=2, got exit=$exit4 stage=$($r4.stage) count=$($r4.pendingRenamesCount)"
+    }
+
+    # 5. Sanitized filename stem (':' -> '_') must NOT look like a rename when XML @name matches live KB
+    $incAst = [System.Management.Automation.Language.Parser]::ParseFile($incScript, [ref]$null, [ref]$null)
+    $fnNames = @('Get-IndexObjectsByGuid', 'Get-XmlObjectNameByGuid')
+    foreach ($fnName in $fnNames) {
+        $fnAst = $incAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fnName }, $false) | Select-Object -First 1
+        if ($null -eq $fnAst) { throw "Case 5 failed: function $fnName not found in Invoke-GeneXusIncrementalSync.ps1" }
+        Invoke-Expression $fnAst.Extent.Text
+    }
+
+    $tcGuid = 'b8894597-d2cf-59a8-b6d8-9acf5ae685b2'
+    $tcDir = Join-Path $kbRoot 'ObjetosDaKbEmXml\ThemeClass'
+    New-Item -ItemType Directory -Path $tcDir -Force | Out-Null
+    $tcXmlPath = Join-Path $tcDir 'ImageHandCenter_hover.xml'
+    $tcXml = @"
+<ExportFile>
+  <Objects>
+    <Object guid="$tcGuid" name="ImageHandCenter:hover" type="c9584656-94b6-4ccd-890f-332d11fc2c25" />
+  </Objects>
+</ExportFile>
+"@
+    [System.IO.File]::WriteAllText($tcXmlPath, $tcXml, $utf8NoBom)
+
+    $sqlitePath = Join-Path $tmpRoot 'test-index.sqlite'
+    $pySeed = @"
+import sqlite3, sys
+conn = sqlite3.connect(sys.argv[1])
+conn.execute("CREATE TABLE objects (guid TEXT, type TEXT, name TEXT, origin TEXT, file_path TEXT)")
+conn.execute("INSERT INTO objects VALUES (?, ?, ?, ?, ?)", (sys.argv[2], "ThemeClass", "ImageHandCenter_hover", "local", "ThemeClass/ImageHandCenter_hover.xml"))
+conn.commit()
+conn.close()
+"@
+    & python -c $pySeed $sqlitePath $tcGuid
+    if ($LASTEXITCODE -ne 0) { throw "Case 5 failed: could not seed sqlite index" }
+
+    $idxMap = Get-IndexObjectsByGuid -SqlitePath $sqlitePath
+    if (-not $idxMap.ContainsKey($tcGuid)) { throw "Case 5 failed: guid missing from Get-IndexObjectsByGuid" }
+    $idxRow = @($idxMap[$tcGuid])[0]
+    if ([string]$idxRow.file_path -ne 'ThemeClass/ImageHandCenter_hover.xml') {
+        throw "Case 5 failed: expected file_path ThemeClass/ImageHandCenter_hover.xml, got '$($idxRow.file_path)'"
+    }
+    $resolvedTcXml = Join-Path (Join-Path $kbRoot 'ObjetosDaKbEmXml') (([string]$idxRow.file_path).Replace('/', [System.IO.Path]::DirectorySeparatorChar))
+    $realName = Get-XmlObjectNameByGuid -XmlPath $resolvedTcXml -ExpectedGuid $tcGuid
+    if ($realName -cne 'ImageHandCenter:hover') {
+        throw "Case 5 failed: expected XML @name 'ImageHandCenter:hover', got '$realName'"
+    }
+    if ($realName -ceq 'ImageHandCenter:Hover') {
+        throw "Case 5 failed: ordinal comparison must still distinguish case-only rename"
     }
 
     Write-Output 'GENEXUS_INCREMENTAL_SYNC_SELFTEST_OK'
