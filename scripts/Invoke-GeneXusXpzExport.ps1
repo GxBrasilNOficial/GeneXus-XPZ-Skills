@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -98,6 +98,14 @@ Caminho explícito do kb-intelligence.sqlite; prevalece sobre a resolução via 
 .PARAMETER CatalogOverridePath
 Override opcional de scripts/gx-object-type-catalog.override.json (senão detectado pela pasta paralela).
 
+.PARAMETER ExpectedObjectsJsonPath
+Caminho opcional de JSON (array ou objeto com propriedade objects[]) emitido por
+Invoke-GeneXusKbListObjects.ps1. Quando informado: (1) fornece identidades vivas
+da KB (tipo, nome, GUID) ao preflight de identidade, transformando homonímia de
+outros tipos no índice defasado em aviso; (2) quando combinado com -PublishForSync,
+confere GUID e tipo dos itens esperados no inventário do XPZ ANTES de chamar
+Publish-XpzForSync (bloqueia publicação se houver divergência ou ausência).
+
 .PARAMETER WatcherIntervalSeconds
 Intervalo de polling em segundos do watcher. Padrão: 5. Intervalo válido: 1-60.
 
@@ -155,6 +163,8 @@ param(
     [string]$IndexPath,
 
     [string]$CatalogOverridePath,
+
+    [string]$ExpectedObjectsJsonPath,
 
     [ValidateRange(1, 60)]
     [int]$WatcherIntervalSeconds = 5,
@@ -959,13 +969,30 @@ try {
         exit $exitCode
     }
 
+    $expectedLiveKbObjects = @()
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedObjectsJsonPath)) {
+        if (-not (Test-Path -LiteralPath $ExpectedObjectsJsonPath -PathType Leaf)) {
+            Add-BlockingReason -Reason ("ExpectedObjectsJsonPath não encontrado: '{0}'." -f $ExpectedObjectsJsonPath)
+            throw "ExpectedObjectsJsonPath não encontrado: '$ExpectedObjectsJsonPath'."
+        }
+        $expectedRaw = Get-Content -LiteralPath $ExpectedObjectsJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($expectedRaw -is [System.Array]) {
+            $expectedLiveKbObjects = @($expectedRaw)
+        } elseif ($null -ne $expectedRaw.PSObject.Properties['objects']) {
+            $expectedLiveKbObjects = @($expectedRaw.objects)
+        } else {
+            throw "ExpectedObjectsJsonPath inválido: esperado array ou objeto com propriedade 'objects'."
+        }
+    }
+
     $preflightResult = Invoke-GeneXusObjectListIdentityPreflight `
         -ObjectList $objectListSpec `
         -ExportAll $ExportAll `
         -FullExportRequested $FullExport.IsPresent `
         -ParallelKbRoot $ParallelKbRoot `
         -IndexPath $IndexPath `
-        -CatalogOverridePath $CatalogOverridePath
+        -CatalogOverridePath $CatalogOverridePath `
+        -LiveKbObjects $expectedLiveKbObjects
 
     foreach ($warn in @($preflightResult.warnings)) {
         Add-WarningMessage -Message $warn
@@ -1423,7 +1450,7 @@ try {
     $operationalSubState = Resolve-ExportOperationalSubState -InventoryBlock $inventoryBlock -ExportErrors $exportErrors
 
     # Publicação só com evidência completa; qualquer dúvida deixa o XPZ onde foi gerado.
-    $syncPublication = [ordered]@{ requested = $PublishForSync.IsPresent; published = $false; path = $null; sha256 = $null; reason = $null }
+    $syncPublication = [ordered]@{ requested = $PublishForSync.IsPresent; published = $false; path = $null; sha256 = $null; reason = $null; guidCheck = $null }
     if ($PublishForSync.IsPresent) {
         if ($exportExitCode -ne 0) {
             $syncPublication.reason = 'exportação sem sucesso operacional'
@@ -1434,13 +1461,73 @@ try {
         } elseif ($operationalSubState -ne 'exportação concluída e inventário consolidado') {
             $syncPublication.reason = "inventário a conciliar: $operationalSubState"
         } else {
-            try {
-                $published = Publish-XpzForSync -ParallelKbRoot $ParallelKbRoot -XpzPath $resolvedXpzPath
-                $syncPublication.published = $true
-                $syncPublication.path = $published.Path
-                $syncPublication.sha256 = $published.Sha256
-            } catch {
-                $syncPublication.reason = $_.Exception.Message
+            $guidCheckOk = $true
+            if ($expectedLiveKbObjects.Count -gt 0) {
+                $guidMismatches = [System.Collections.Generic.List[string]]::new()
+                if ([string]::IsNullOrWhiteSpace($inventoryBlock.packageInventoryPath) -or -not (Test-Path -LiteralPath $inventoryBlock.packageInventoryPath -PathType Leaf)) {
+                    $guidMismatches.Add('inventário completo (package-inventory.json) indisponível para conferência de GUID antes de publicar')
+                } else {
+                    $fullInv = Get-Content -LiteralPath $inventoryBlock.packageInventoryPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                    if ($null -ne $fullInv.PSObject.Properties['items']) {
+                        $invItems = @($fullInv.items)
+                    } elseif ($null -ne $fullInv.PSObject.Properties['inventory']) {
+                        $invItems = @($fullInv.inventory)
+                    } else {
+                        $invItems = @()
+                    }
+                    $invByGuid = @{}
+                    foreach ($ii in $invItems) {
+                        $ig = if ($null -ne $ii.PSObject.Properties['guid']) { ([string]$ii.guid).Trim().Trim('{', '}').ToLowerInvariant() } else { '' }
+                        if (-not [string]::IsNullOrWhiteSpace($ig)) {
+                            $invByGuid[$ig] = $ii
+                        }
+                    }
+                    foreach ($exp in $expectedLiveKbObjects) {
+                        $eg = if ($null -ne $exp.PSObject.Properties['guid']) { ([string]$exp.guid).Trim().Trim('{', '}').ToLowerInvariant() } else { '' }
+                        $en = if ($null -ne $exp.PSObject.Properties['name']) { [string]$exp.name } else { '' }
+                        $et = if ($null -ne $exp.PSObject.Properties['catalogTypeName'] -and -not [string]::IsNullOrWhiteSpace([string]$exp.catalogTypeName)) {
+                            [string]$exp.catalogTypeName
+                        } elseif ($null -ne $exp.PSObject.Properties['type'] -and -not [string]::IsNullOrWhiteSpace([string]$exp.type)) {
+                            [string]$exp.type
+                        } elseif ($null -ne $exp.PSObject.Properties['sdkTypeName']) {
+                            [string]$exp.sdkTypeName
+                        } else { '' }
+
+                        if ([string]::IsNullOrWhiteSpace($eg)) {
+                            $guidMismatches.Add("item esperado sem GUID: $et`:$en")
+                            continue
+                        }
+                        if (-not $invByGuid.ContainsKey($eg)) {
+                            $guidMismatches.Add("GUID esperado ausente no XPZ: $et`:$en ($eg)")
+                            continue
+                        }
+                        $actual = $invByGuid[$eg]
+                        $actualType = if ($null -ne $actual.PSObject.Properties['typeName']) { [string]$actual.typeName } elseif ($null -ne $actual.PSObject.Properties['type']) { [string]$actual.type } else { '' }
+                        if (-not [string]::IsNullOrWhiteSpace($et) -and -not [string]::IsNullOrWhiteSpace($actualType) -and -not $actualType.Equals($et, [System.StringComparison]::OrdinalIgnoreCase)) {
+                            $guidMismatches.Add("tipo divergente para GUID $eg ($en): esperado='$et' encontrado='$actualType'")
+                        }
+                    }
+                }
+                $guidCheckOk = ($guidMismatches.Count -eq 0)
+                $syncPublication.guidCheck = [ordered]@{
+                    checked = $true
+                    expectedCount = $expectedLiveKbObjects.Count
+                    ok = $guidCheckOk
+                    mismatches = @($guidMismatches)
+                }
+                if (-not $guidCheckOk) {
+                    $syncPublication.reason = 'conferência de GUID/tipo antes da publicação falhou: ' + ($guidMismatches -join '; ')
+                }
+            }
+            if ($guidCheckOk) {
+                try {
+                    $published = Publish-XpzForSync -ParallelKbRoot $ParallelKbRoot -XpzPath $resolvedXpzPath
+                    $syncPublication.published = $true
+                    $syncPublication.path = $published.Path
+                    $syncPublication.sha256 = $published.Sha256
+                } catch {
+                    $syncPublication.reason = $_.Exception.Message
+                }
             }
         }
         if (-not $syncPublication.published) {

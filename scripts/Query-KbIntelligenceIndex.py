@@ -777,16 +777,21 @@ def search_objects(
     instance_filter: dict[str, str] | None = None,
     origin: str | None = None,
     include_imported: bool = False,
+    exact_name: bool = False,
 ) -> dict[str, object]:
     # WHERE dinamico: object_name pode ser None quando so -InstanceKey e usado.
     where: list[str] = []
     params: list[object] = []
     if object_name:
-        pattern = object_name.replace("*", "%")
-        if "%" not in pattern:
-            pattern = f"%{pattern}%"
-        where.append("name LIKE ?")
-        params.append(pattern)
+        if exact_name:
+            where.append("LOWER(name) = LOWER(?)")
+            params.append(object_name)
+        else:
+            pattern = object_name.replace("*", "%")
+            if "%" not in pattern:
+                pattern = f"%{pattern}%"
+            where.append("name LIKE ?")
+            params.append(pattern)
     if object_type:
         where.append("type = ?")
         params.append(object_type)
@@ -1670,6 +1675,11 @@ def parse_args() -> argparse.Namespace:
         "--instance-key",
         help="search-objects: filtra pela instancia WorkWithForWeb (nome plano ou chave completa <GUID>-<nome>).",
     )
+    parser.add_argument(
+        "--exact-name",
+        action="store_true",
+        help="search-objects: correspondencia exata ignorando caixa (uso interno do preflight de identidade).",
+    )
     parser.add_argument("--relation-id", type=int)
     parser.add_argument("--source-type")
     parser.add_argument("--source-name")
@@ -1695,6 +1705,8 @@ def main() -> int:
 
     if args.instance_key is not None and args.query != "search-objects":
         raise SystemExit("--instance-key is only valid with search-objects.")
+    if args.exact_name and args.query != "search-objects":
+        raise SystemExit("--exact-name is only valid with search-objects.")
 
     if args.query in SEMANTIC_QUERIES and args.object_type:
         try:
@@ -1753,6 +1765,7 @@ def main() -> int:
                 instance_filter,
                 args.origin,
                 args.include_imported,
+                exact_name=bool(args.exact_name),
             )
         elif args.query == "list-by-type":
             if not args.object_type:

@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -567,8 +567,68 @@ if ($declaredItems.Count -gt 0) {
         }).Count -gt 0
 }
 
-if ($selectiveExport -and $attributeItems.Count -gt 0 -and -not $declaredIncludesTransaction) {
-    $warnings.Add(('attributes-top-level-em-export-cirurgico: {0} atributo(s) top-level em export seletiva sem Transaction na lista declarada' -f $attributeItems.Count)) | Out-Null
+$declaredAttributeNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$declaredAttributeItems = @(
+    $declaredItems | Where-Object {
+        -not [string]::IsNullOrWhiteSpace($_.typeName) -and
+        $_.typeName.Equals('Attribute', [System.StringComparison]::OrdinalIgnoreCase) -and
+        -not [string]::IsNullOrWhiteSpace($_.name)
+    }
+)
+foreach ($da in $declaredAttributeItems) {
+    [void]$declaredAttributeNames.Add([string]$da.name)
+}
+
+$reconciledAttributeItems = @()
+$unreconciledAttributeItems = @()
+if ($attributeItems.Count -gt 0) {
+    if ($declaredIncludesTransaction) {
+        $reconciledAttributeItems = @($attributeItems)
+    } else {
+        $reconciledAttributeItems = @($attributeItems | Where-Object { -not [string]::IsNullOrWhiteSpace($_.name) -and $declaredAttributeNames.Contains([string]$_.name) })
+        $unreconciledAttributeItems = @($attributeItems | Where-Object { [string]::IsNullOrWhiteSpace($_.name) -or -not $declaredAttributeNames.Contains([string]$_.name) })
+    }
+}
+
+if ($selectiveExport -and $null -ne $deltaComparison -and $declaredAttributeItems.Count -gt 0) {
+    # Concilia Attribute:Nome pedidos explicitamente contra o bloco <Attributes>
+    $foundAttrNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($ai in $attributeItems) {
+        if (-not [string]::IsNullOrWhiteSpace($ai.name)) {
+            [void]$foundAttrNames.Add([string]$ai.name)
+        }
+    }
+    $resolvedAttrDeclaredKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($da in $declaredAttributeItems) {
+        if ($foundAttrNames.Contains([string]$da.name)) {
+            [void]$resolvedAttrDeclaredKeys.Add([string]$da.key)
+        }
+    }
+    if ($resolvedAttrDeclaredKeys.Count -gt 0) {
+        $newFound = @($deltaComparison.requestedItemsFound)
+        foreach ($da in $declaredAttributeItems) {
+            if ($resolvedAttrDeclaredKeys.Contains([string]$da.key) -and (@($newFound | Where-Object { $_.key -eq $da.key }).Count -eq 0)) {
+                $newFound += $da
+            }
+        }
+        $newMissing = @($deltaComparison.requestedItemsMissing | Where-Object { -not $resolvedAttrDeclaredKeys.Contains([string]$_.key) })
+        $deltaComparison.requestedItemsFound = @($newFound)
+        $deltaComparison.requestedItemsMissing = @($newMissing)
+        $deltaComparison.missingObjects = @($newMissing)
+        $deltaComparison.matchedCount = @($newFound).Count
+        $deltaComparison.missingCount = @($newMissing).Count
+        if ($deltaComparison.extraCount -eq 0 -and $deltaComparison.missingCount -eq 0 -and $deltaComparison.uncomparableCount -eq 0 -and $unreconciledAttributeItems.Count -eq 0) {
+            $deltaComparison.status = 'MATCH'
+            if ($status -eq 'DELTA_MISMATCH') {
+                $status = 'INVENTORY_OK'
+                $exitCode = 0
+            }
+        }
+    }
+}
+
+if ($selectiveExport -and $unreconciledAttributeItems.Count -gt 0 -and -not $declaredIncludesTransaction) {
+    $warnings.Add(('attributes-top-level-em-export-cirurgico: {0} atributo(s) top-level em export seletiva nao declarado(s) e sem Transaction na lista declarada' -f $unreconciledAttributeItems.Count)) | Out-Null
     $attributesTopLevelUnreconciled = $true
 }
 

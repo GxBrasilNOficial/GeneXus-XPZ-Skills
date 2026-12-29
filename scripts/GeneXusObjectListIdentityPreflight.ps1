@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -194,6 +194,7 @@ function Invoke-GeneXusKbIntelligenceQueryJson {
         [string]$Query,
         [string]$ObjectType,
         [string]$ObjectName,
+        [switch]$ExactName,
         [int]$Limit = 0,
         [string]$ParallelKbRoot,
         [string]$CatalogOverridePath
@@ -211,6 +212,7 @@ function Invoke-GeneXusKbIntelligenceQueryJson {
     }
     if (-not [string]::IsNullOrWhiteSpace($ObjectType)) { $args.ObjectType = $ObjectType }
     if (-not [string]::IsNullOrWhiteSpace($ObjectName)) { $args.ObjectName = $ObjectName }
+    if ($ExactName.IsPresent) { $args.ExactName = $true }
     if ($Limit -gt 0) { $args.Limit = $Limit }
     if (-not [string]::IsNullOrWhiteSpace($ParallelKbRoot)) { $args.ParallelKbRoot = $ParallelKbRoot }
     if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $args.CatalogOverridePath = $CatalogOverridePath }
@@ -277,7 +279,8 @@ function Get-GeneXusObjectListIdentityPreflightItem {
         [string]$CatalogTypeName,
         [string]$IndexPath,
         [string]$ParallelKbRoot,
-        [string]$CatalogOverridePath
+        [string]$CatalogOverridePath,
+        [switch]$HasLiveKbIdentity
     )
 
     $name = [string]$Item.name
@@ -309,6 +312,7 @@ function Get-GeneXusObjectListIdentityPreflightItem {
         -IndexPath $IndexPath `
         -Query 'search-objects' `
         -ObjectName $name `
+        -ExactName `
         -Limit 50 `
         -ParallelKbRoot $ParallelKbRoot `
         -CatalogOverridePath $CatalogOverridePath
@@ -325,7 +329,21 @@ function Get-GeneXusObjectListIdentityPreflightItem {
             Select-Object -Unique
     )
 
+    $hasDifferentTypesOnly = ($typesForName.Count -gt 0) -and (@($typesForName | Where-Object { $_.Equals($CatalogTypeName, [System.StringComparison]::OrdinalIgnoreCase) }).Count -eq 0)
+
     if ($typesForName.Count -gt 1) {
+        if ($HasLiveKbIdentity.IsPresent -and $hasDifferentTypesOnly) {
+            return [pscustomobject]@{
+                declaredKey       = $declaredKey
+                declaredTypeLabel = $declaredLabel
+                catalogTypeName   = $CatalogTypeName
+                name              = $name
+                status            = 'ambiguous_live_kb_warning'
+                note              = ('Aviso (KB viva com GUID): nome "{0}" existe no índice defasado em outro(s) tipo(s): {1}; selecionado como "{2}".' -f $name, ($typesForName -join ', '), $CatalogTypeName)
+                indexTypesForName = @($typesForName)
+                searchTotal       = $searchTotal
+            }
+        }
         return [pscustomobject]@{
             declaredKey       = $declaredKey
             declaredTypeLabel = $declaredLabel
@@ -339,6 +357,18 @@ function Get-GeneXusObjectListIdentityPreflightItem {
     }
 
     if ($typesForName.Count -eq 1 -and -not $typesForName[0].Equals($CatalogTypeName, [System.StringComparison]::OrdinalIgnoreCase)) {
+        if ($HasLiveKbIdentity.IsPresent) {
+            return [pscustomobject]@{
+                declaredKey       = $declaredKey
+                declaredTypeLabel = $declaredLabel
+                catalogTypeName   = $CatalogTypeName
+                name              = $name
+                status            = 'ambiguous_live_kb_warning'
+                note              = ('Aviso (KB viva com GUID): nome "{0}" existe no índice defasado como tipo "{1}", não como "{2}".' -f $name, $typesForName[0], $CatalogTypeName)
+                indexTypesForName = @($typesForName)
+                searchTotal       = $searchTotal
+            }
+        }
         return [pscustomobject]@{
             declaredKey       = $declaredKey
             declaredTypeLabel = $declaredLabel
@@ -419,7 +449,8 @@ function Invoke-GeneXusObjectListIdentityPreflight {
         [string]$ParallelKbRoot,
         [string]$IndexPath,
         [string]$CatalogOverridePath,
-        [string]$BaseCatalogPath
+        [string]$BaseCatalogPath,
+        [object[]]$LiveKbObjects = @()
     )
 
     $itemListText = $null
@@ -523,17 +554,32 @@ function Invoke-GeneXusObjectListIdentityPreflight {
     $blockingReasons = [System.Collections.Generic.List[string]]::new()
     $warnings = [System.Collections.Generic.List[string]]::new()
 
+    $liveKbKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($liveObj in @($LiveKbObjects)) {
+        if ($null -eq $liveObj) { continue }
+        $liveGuid = if ($null -ne $liveObj.PSObject.Properties['guid']) { [string]$liveObj.guid } else { '' }
+        $liveName = if ($null -ne $liveObj.PSObject.Properties['name']) { [string]$liveObj.name } else { '' }
+        $liveType = if ($null -ne $liveObj.PSObject.Properties['catalogTypeName']) { [string]$liveObj.catalogTypeName } elseif ($null -ne $liveObj.PSObject.Properties['type']) { [string]$liveObj.type } elseif ($null -ne $liveObj.PSObject.Properties['sdkTypeName']) { [string]$liveObj.sdkTypeName } else { '' }
+        if (-not [string]::IsNullOrWhiteSpace($liveGuid) -and -not [string]::IsNullOrWhiteSpace($liveName) -and -not [string]::IsNullOrWhiteSpace($liveType)) {
+            [void]$liveKbKeys.Add(('{0}:{1}' -f $liveType, $liveName))
+        }
+    }
+
     foreach ($item in $items) {
         $catalogTypeName = Resolve-GeneXusCatalogTypeForExportLabel `
             -MergedCatalog $catalogResolved.MergedCatalog `
             -ExportLabel ([string]$item.declaredTypeLabel) -PreferExportTaskLabel ($GateContext -eq 'export')
+
+        $hasLiveKbId = $liveKbKeys.Contains(('{0}:{1}' -f $catalogTypeName, [string]$item.name)) -or
+            $liveKbKeys.Contains(('{0}:{1}' -f [string]$item.declaredTypeLabel, [string]$item.name))
 
         $row = Get-GeneXusObjectListIdentityPreflightItem `
             -Item $item `
             -CatalogTypeName $catalogTypeName `
             -IndexPath $resolvedIndex `
             -ParallelKbRoot $resolvedParallel `
-            -CatalogOverridePath $catalogResolved.OverridePath
+            -CatalogOverridePath $catalogResolved.OverridePath `
+            -HasLiveKbIdentity:$hasLiveKbId
 
         [void]$preflightItems.Add([ordered]@{
             declaredKey       = $row.declaredKey
@@ -549,6 +595,9 @@ function Invoke-GeneXusObjectListIdentityPreflight {
         switch ($row.status) {
             'ambiguous' {
                 [void]$blockingReasons.Add([string]$row.note)
+            }
+            'ambiguous_live_kb_warning' {
+                [void]$warnings.Add([string]$row.note)
             }
             'not_in_index' {
                 [void]$warnings.Add([string]$row.note)

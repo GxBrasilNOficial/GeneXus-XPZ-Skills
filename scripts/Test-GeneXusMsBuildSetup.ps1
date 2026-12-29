@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -283,6 +283,31 @@ function Validate-KbPath {
     }
 }
 
+function Resolve-Csc4xInformative {
+    $candidates = @(
+        'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe'
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $resolved = Get-FullPathSafe -PathValue $candidate
+            return [ordered]@{
+                path = $resolved
+                result = 'ok'
+                detail = 'csc.exe 4.x (x86) localizado para compilação sob demanda de tasks MSBuild.'
+                code = 0
+            }
+        }
+    }
+
+    Add-WarningMessage -Message 'csc.exe 4.x (x86) não localizado em C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe. Informativo: não bloqueia Export/Import/Build, mas é exigido por Invoke-GeneXusKbListObjects.ps1.'
+    return [ordered]@{
+        path = $null
+        result = 'warn'
+        detail = 'csc.exe 4.x (x86) não localizado (informativo; bloqueante apenas em Invoke-GeneXusKbListObjects.ps1).'
+        code = 0
+    }
+}
+
 function Get-PrimaryExitCode {
     param([int[]]$Codes)
 
@@ -322,6 +347,7 @@ try {
     $workingValidation = Resolve-ExplicitWorkingDirectory -PathValue $WorkingDirectory -ProgramFilesX86 $ProgramFilesX86 -FailureCode 13
     $logValidation = Validate-LogPath
     $kbValidation = Validate-KbPath
+    $cscResolution = Resolve-Csc4xInformative
 
     if (-not [string]::IsNullOrWhiteSpace($workingValidation.blockingReason)) {
         Add-BlockingReason -Reason $workingValidation.blockingReason
@@ -338,6 +364,7 @@ try {
         (New-Check -Name 'MSBuild host' -Result $msBuildResolution.result -Detail $msBuildResolution.detail),
         (New-Check -Name 'Genexus.Tasks.targets' -Result $targetsResolution.result -Detail $targetsResolution.detail),
         (New-Check -Name 'KbPath' -Result $kbValidation.result -Detail $kbValidation.detail),
+        (New-Check -Name 'C# compiler (csc.exe 4.x, informative)' -Result $cscResolution.result -Detail $cscResolution.detail),
         $workingValidation.check,
         $logValidation.check
     )
@@ -371,6 +398,7 @@ try {
             GeneXusDir = $geneXusResolution.path
             MsBuildPath = $msBuildResolution.path
             KbPath = $kbValidation.path
+            CscExePath = $cscResolution.path
             WorkingDirectory = $workingValidation.path
             LogPath = $logValidation.path
         }

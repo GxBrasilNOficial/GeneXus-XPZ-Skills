@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -33,6 +33,7 @@ param(
     [switch]$IncludeImported,
     [switch]$Generated,
     [switch]$Authored,
+    [switch]$ExactName,
     [int]$Limit,
     [ValidateSet("json", "text")]
     [string]$Format = "json",
@@ -78,6 +79,7 @@ if ($Origin) { $arguments += @("--origin", $Origin) }
 if ($IncludeImported) { $arguments += @("--include-imported") }
 if ($Generated) { $arguments += @("--generated") }
 if ($Authored) { $arguments += @("--authored") }
+if ($ExactName) { $arguments += @("--exact-name") }
 if ($Limit) { $arguments += @("--limit", $Limit) }
 if ($Format) { $arguments += @("--format", $Format) }
 if ($ParallelKbRoot) { $arguments += @("--parallel-kb-root", $ParallelKbRoot) }
