@@ -1,8 +1,8 @@
 # Exportação incremental e retomada da sincronização XPZ
 
-> **Natureza:** plano de trabalho (**v3**, pós-triagem das rodadas 1 e 2 da revisão por pares em 2026-12-28/29), não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
+> **Natureza:** plano de trabalho (**v4**, versão final pós-triagem das rodadas 1, 2 e 3 da revisão por pares em 2026-12-28/29), não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** **v3 consolidada em 2026-12-29**, incorporando os ajustes reais apontados nas 2 primeiras rodadas (5/5 famílias: `google`, `openai`, `anthropic`, `opencode-go`, `xai`). **Submetida à 3ª rodada** de revisão por pares.
+**Estado:** **v4 consolidada em 2026-12-29**, incorporando os 5 achados cirúrgicos da 3ª rodada (na qual o revisor `google` já emitiu `sem gaps`). **Submetida à 4ª e última rodada** de revisão por pares.
 
 **Objetivo:** permitir que o agente sincronize com o acervo os **objetos criados e alterados na versão principal da KB cujo `Timestamp` avançou** desde o último corte confirmado (mais os consumidores detectados em caso de rename). Exclusões e arquivos órfãos de rename ficam fora do escopo incremental automático (reconciliação/snapshot completo periódico).
 
@@ -51,7 +51,7 @@ Protótipo temporário fora do repositório (`ListChangedObjectsProbe`, herdando
   - Prova de `Import` com `lastUpdate` antigo (`domainProbeOldLu`, `lastUpdate = 2026-12-27T12:00:00Z`, importado às `2026-12-29T01:26:35Z`): ficou `lastUpdate = 2026-12-27T12:00:00Z` e `timestamp = 2026-12-29T01:26:36Z` (`+134.796 s`).
   - **Leitura:** `LastUpdate` é a data lógica/de autoria (`Modified Date`); `Timestamp` é a última gravação local na KB (save *ou* import).
 
-### Contrato definitivo da DLL e wrapper (v3)
+### Contrato definitivo da DLL e wrapper (v4)
 
 1. **Filtros de data (opcionais, inclusivos, RFC 3339 com fuso explícito):**
    - `LastUpdateInicio` (`>=`) / `LastUpdateFim` (`<=`) e `TimestampInicio` (`>=`) / `TimestampFim` (`<=`).
@@ -80,8 +80,9 @@ Protótipo temporário fora do repositório (`ListChangedObjectsProbe`, herdando
    - Script `Invoke-GeneXusKbListObjects.ps1` permanece separado e somente leitura; a exportação segue via `Invoke-GeneXusXpzExport.ps1`.
    - Export incremental usa obrigatoriamente **`-DependencyType "None" -ReferenceType "None"`**.
    - **Preflight de identidade:** **não** alterar o comportamento global de substring de `search-objects` em `Query-KbIntelligenceIndex.py`; adicionar parâmetro opcional **`--exact-name` / `-ExactName`** consumido **apenas** por `GeneXusObjectListIdentityPreflight.ps1`. Quando `(tipo, nome, guid)` vier da listagem viva da KB, homonímia entre **tipos distintos** no índice defasado vira aviso (não exit 35).
-   - **Conferência de GUID *antes* de publicar:** confrontar GUID e tipo dos itens selecionados (incluindo consumidores de rename) contra o inventário do XPZ **antes** da publicação na entrada; só publicar se bater 100%.
-   - Validar obrigatoriamente **`syncPublication.published == true`** antes de acionar `xpz-sync`.
+   - **Conferência de GUID *antes* de publicar:** rodar o export **sem** `-PublishForSync`, confrontar GUID e tipo dos itens selecionados (incluindo consumidores de rename) contra o inventário do XPZ e **só então** chamar `Publish-XpzForSync` (ou integrar o gate opcional de GUIDs esperados dentro do próprio branch `-PublishForSync`).
+   - **Conciliação de `Attribute:Nome` no inventário:** em `Get-GeneXusImportPackageObjectInventory.ps1`, conciliar atributos pedidos explicitamente (por nome e GUID) contra `<Attributes>`, mantendo a recusa atual (`attributesTopLevelUnreconciled`) para atributos **não** pedidos.
+   - Validar obrigatoriamente **`syncPublication.published == true`** no passo efetivo de publicação antes de acionar `xpz-sync`.
    - **Caixa de entrada limpa:** se já houver outro XPZ não pertencente à rodada atual em `XpzExportadosParaSincronizacao`, parar e avisar antes de publicar/sincronizar.
 
 ### Critérios de aceite da Rodada 2 (antes da Rodada 3)
@@ -90,33 +91,37 @@ Protótipo temporário fora do repositório (`ListChangedObjectsProbe`, herdando
 2. Medir bordas inclusivas (`>=` / `<=`) de `TimestampInicio` e `TimestampFim`.
 3. Testar **`sync`/materialização** com `lastUpdate` antigo **sobre um objeto já existente no acervo** (confirmar `skipped-older-lastUpdate` e `ARCHIVE_STATUS`).
 4. Medir o `Timestamp` dos consumidores após rename de `Domain` (e de um tipo `queryableByKbIntelligence = false`) na IDE, e medir criação/alteração de **`Index`** vs `Timestamp` da `Table` dona.
-5. Validar `Type`, `Module` e `Pattern` e executar provas reais para encolher `unverified` (começando por `WebComponent`/`MasterPage` → `WebPanel:Nome` e `Attribute:Nome`).
+5. Validar `Type`, `Module` e `Pattern` e executar provas reais para encolher `unverified` (começando por `WebComponent`/`MasterPage` → `WebPanel:Nome` e `Attribute:Nome` **até `syncPublication.published == true` e materialização**, não apenas geração do XPZ).
 
 ## Rodada 3 — Retomar do último corte confirmado
 
-Script orquestrador dedicado (ex.: `Invoke-GeneXusIncrementalSync.ps1`), com **trava própria** (recusando o modo automático se `xpz-daemon` estiver ativo, para evitar corrida na caixa de entrada) cobrindo: leitura do corte → seleção → export → conferência de GUID → publicação → sync → gravação do corte.
+Script orquestrador dedicado (ex.: `Invoke-GeneXusIncrementalSync.ps1`), com **trava própria** (recusando execução — automática ou manual — se `xpz-daemon` estiver ativo, para evitar corrida na caixa de entrada) cobrindo: leitura do corte → seleção → export → conferência de GUID → publicação → sync → re-verificação de janela estável → gravação do corte.
 
-### Decisões aprovadas da Rodada 3 (v3)
+### Decisões aprovadas da Rodada 3 (v4)
 
-1. **Critério temporal do corte automático:** **`Timestamp`** (`TimestampInicio` / `TimestampFim`, `Utc`, mantendo a mesma precisão persistida). Em **qualquer** conclusão bem-sucedida (com objetos, janela vazia ou apenas `non_exportable`), `lastConfirmedTimestampUtc` recebe `TimestampFim`. Pressupõe relógios sincronizados entre máquinas que gravem na mesma KB; a prova de concorrência deve verificar se há visibilidade tardia de gravação após o início da seleção.
-2. **Somente a versão principal da KB:** validar pela propriedade **`versionGuid`** (comparada ao tronco registrado no `sync-state.json` e à mesma versão efetiva passada ao export via `-VersionName` quando necessário), nunca por heurística aproximada de nome. `activeEnvironment` não entra na chave do corte.
+1. **Critério temporal do corte automático e janela estável:** **`Timestamp`** (`TimestampInicio` / `TimestampFim`, `Utc`, mantendo a mesma precisão persistida). **`TimestampFim` é sempre o relógio UTC capturado *antes* da seleção** (nunca `max(seleção)`), tanto no bootstrap quanto nas rodadas normais. Antes de gravar o novo corte, **relistar a janela fechada**; se surgir objeto ou `Timestamp` ausente na primeira listagem (visibilidade tardia), **não** avançar o corte. Em conclusão estável e bem-sucedida (com objetos, janela vazia ou apenas `non_exportable`), `lastConfirmedTimestampUtc` recebe `TimestampFim`. Pressupõe relógios sincronizados entre máquinas que gravem na mesma KB.
+2. **Somente a versão principal da KB e detecção de KB física restaurada/copiada:** validar pela propriedade **`versionGuid`** (comparada ao tronco registrado no `sync-state.json` e à mesma versão efetiva passada ao export via `-VersionName` quando necessário). `activeEnvironment` não entra na chave do corte. Gravar também `physicalKbId` (máquina/caminho ou servidor/banco) e `maxTimestampSeenUtc`; recusar o modo automático e exigir novo bootstrap/confirmação se a KB física mudar ou se o maior `Timestamp` atual regredir abaixo de `maxTimestampSeenUtc` (backup restaurado).
 3. **Arquivo `sync-state.json` (versionado no Git, sem histórico):**
    - Na raiz da pasta paralela, gravado atomicamente via `XpzAtomicTextWriteSupport.ps1`, e incluído no mesmo commit do acervo pelo fluxo de `xpz-sync`.
-   - Chave **`(kbGuid, versionGuid)`**, contendo apenas o estado atual (`lastConfirmedTimestampUtc`, `lastPackageName`, `lastPackageSha256`, `lastObjectCount`, `updatedAtUtc`) e um campo transitório opcional `pendingAttempt` (gravado **antes** da publicação: janela, SHA-256 e GUIDs) para recuperação determinística caso o processo caia após publicar/arquivar.
+   - Chave **`(kbGuid, versionGuid)`**, contendo apenas o estado atual (`lastConfirmedTimestampUtc`, `maxTimestampSeenUtc`, `physicalKbId`, `lastFullReconciliationAtUtc`, `lastPackageName`, `lastPackageSha256`, `lastObjectCount`, `updatedAtUtc`), o mapa durável **`resolutions`** (chaveado por `(guid, timestamp)` com `reason` e `decision`: `skip` ou `allow-older-overwrite`) e o campo transitório opcional **`pendingAttempt`** (gravado **antes** da publicação: janela, SHA-256 e GUIDs).
    - `XpzJaSincronizados` permanece no `.gitignore`.
    - **Bootstrap explícito:** o primeiro corte nasce apenas de corte informado pelo usuário ou de export/sync **`-ExportAll`** (sem o filtro `exportEligibility` incremental) com `TimestampFim` fixado **antes** do export. Arquivo ausente, corrompido ou de outra KB/versão **recusa** o modo automático.
-4. **Avanço estrito do corte (fail-closed) e `-ExpectedItems`:**
+4. **Avanço estrito do corte (fail-closed), recibo limpo e `-ExpectedItems`:**
    - Passar **`-ExpectedItems`** ao sync com os nomes canônicos de catálogo/pasta (não `WorkWith:Nome`, que diverge de `WorkWithForWeb`), incluindo consumidores de rename, para que `ExpectedMissingCount` seja efetivamente calculado.
-   - Só avança `lastConfirmedTimestampUtc` quando **todas** as condições passarem:
-     - `ARCHIVE_STATUS == "archived"` **por aplicação limpa** (nunca vindo de `-PendingDecision archive` sem aplicar os itens);
+   - **Colisão de destino por nome reutilizado após rename:** no `Sync-GeneXusXpzToXml.ps1`, bloquear qualquer destino cujo arquivo já pertença a outro GUID no acervo (ou seja disputado por dois GUIDs do pacote), encaminhando para reconciliação antes de avançar o corte.
+   - **Recibo estruturado de aplicação limpa:** o orquestrador **nunca** confia em `ARCHIVE_STATUS: archived` sozinho no registro local (pois `-PendingDecision archive` ou retomada `"já estava no destino"` também produzem `archived`). Só avança `lastConfirmedTimestampUtc` quando **a própria chamada desta rodada** executou o motor e gravou recibo estruturado vinculado ao SHA-256 e aos critérios abaixo. Sem recibo válido, descarta `pendingAttempt` e refaz a janela.
+   - Critérios para avanço:
+     - aplicação limpa executada nesta chamada (recibo válido);
      - índice reconstruído sem degradação (`source_mask_degraded == false`);
      - `ExpectedMissingCount == 0`;
-     - zero itens `skipped-older-lastUpdate`;
-     - zero itens `unverified` ou `index_requires_table` pendentes na janela.
-   - **Saída explícita para decisão humana:** prever operação auditada de resolução por item (GUID, `Timestamp`, motivo e decisão), para que o corte não fique travado permanentemente quando o humano decidir conscientemente pular ou aceitar sobrescrita de `unverified` / `skipped-older-lastUpdate`.
-5. **Empates, janela vazia e janela só com `non_exportable`:** repetir o instante UTC persistido (`>=`) na execução seguinte (re-sync de objeto igual é `unchanged`). Janela sem nenhum item exportável/bloqueante (0 objetos **ou** apenas `non_exportable`) avança `lastConfirmedTimestampUtc` para `TimestampFim` sem gerar XPZ (com registro explícito no log).
+     - zero colisões de destino por GUID;
+     - zero itens `skipped-older-lastUpdate` não resolvidos;
+     - zero itens `unverified` ou `index_requires_table` pendentes sem entrada em `resolutions`;
+     - janela fechada re-verificada como estável.
+   - **Saída explícita para decisão humana (`resolutions`):** o corte só avança quando **zero** bloqueantes da janela estiverem sem resolução (nunca pula bloqueante não resolvido). Para `skipped-older-lastUpdate`, prever parâmetro explícito no `Sync-GeneXusXpzToXml.ps1` de **sobrescrita restrita a GUID e `lastUpdate` aprovados** (`allow-older-overwrite`), confirmando a gravação antes de avançar o corte.
+5. **Empates, janela vazia e janela só com `non_exportable`:** repetir o instante UTC persistido (`>=`) na execução seguinte (re-sync de objeto igual é `unchanged`). Janela sem nenhum item exportável/bloqueante (0 objetos **ou** apenas `non_exportable`) avança `lastConfirmedTimestampUtc` para `TimestampFim` sem gerar XPZ (após re-verificação de janela estável, com registro explícito no log).
 6. **Sync/export manual:** **não avança** o corte automático.
-7. **Detecção de rename e consumidores:** comparar `(guid, name)` da listagem da KB com o acervo/índice; ao detectar mudança de nome, consultar `who-uses` pelo **nome antigo** no índice pré-sync (quando `queryableByKbIntelligence = true`; lembrando que `who-uses` é triagem, não prova exaustiva). Se o tipo renomeado tiver `queryableByKbIntelligence = false` (exit 11), **segurar o corte e avisar** (não tratar como zero dependências). Exclusões e remoção de arquivos órfãos ficam fora do escopo automático.
+7. **Detecção de rename, consumidores e reconciliação periódica:** comparar `(guid, name)` da listagem da KB com o acervo/índice; ao detectar mudança de nome, consultar `who-uses` pelo **nome antigo** no índice pré-sync (quando `queryableByKbIntelligence = true`). Se o tipo renomeado tiver `queryableByKbIntelligence = false` (exit 11) **ou** se a prova da Rodada 2 mostrar que o `Timestamp` dos consumidores não avança, exigir export completo + diff (ou `-FullSnapshot`) antes de avançar o corte (usando `who-uses` apenas como lista candidata). Para órfãos de rename e exclusões, manter **`lastFullReconciliationAtUtc`** no `sync-state.json` com gatilho declarado de reconciliação completa periódica.
 8. **Falha parcial / alterações concorrentes:** falha em qualquer etapa mantém o corte anterior e preserva `pendingAttempt` para diagnóstico/retomada; alterações feitas após `TimestampFim` entram na rodada seguinte.
 
 ## Skills responsáveis e alinhamento documental
