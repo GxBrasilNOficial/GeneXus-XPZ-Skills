@@ -2,11 +2,11 @@
 
 > **Natureza:** plano inicial de trabalho, não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** rota A escolhida para ensaio provisório em 2026-12-28 (DLL dedicada com task MSBuild somente leitura, via SDK Artech). Última revisão em 2026-12-28. O usuário pediu reunir aqui as rodadas 2 e 3 discutidas; as decisões definitivas de contrato e integração ficam condicionadas aos dados coletados na versão temporária de testes.
+**Estado:** rota A escolhida e bateria completa de ensaios provisórios (`1` a `4.6`) concluída em 2026-12-28 na KB `wsEducacaoSpTeste`. Última revisão em 2026-12-28. Próxima etapa: fechar o contrato definitivo da DLL (e decidir se incorpora a data de importação se disponível no SDK) e avançar para a Rodada 3.
 
 **Objetivo:** permitir que o agente sincronize as alterações salvas na KB desde a última sincronização confirmada. A etapa intermediária é uma exportação incremental com data e hora informadas pelo usuário.
 
-**Próximo passo:** discutir e executar o item 4 dos ensaios controlados (primeiro salvamento, edição, rename, alteração não salva na IDE, empate no corte e comparação direta com a seleção da IDE na mesma janela), para então fechar o contrato definitivo da DLL. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
+**Próximo passo:** fechar o contrato definitivo da DLL (parâmetros `LastUpdateInicio`/`LastUpdateFim` opcionais, resolução de tipos via catálogo, política para `DateTime.MinValue` e eventual uso de `ImportDate`) e definir o plano de incorporação às skills e a Rodada 3. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
 
 ## O que já se sabe
 
@@ -31,8 +31,8 @@ Protótipo temporário fora do repositório (`ListChangedObjectsProbe`, herdando
 - **Representação temporal de `LastUpdate`:** dos `1.620` objetos, `1.613` retornaram `DateTime.Kind = Utc` e `7` retornaram `Unspecified`. Nos registros recentes observados, a precisão foi de segundos inteiros (`.0000000Z`).
 - **`LastCommitedDate`:** nos 30 objetos mais recentes retornou `0001-01-01T00:00:00.0000000` (`Unspecified`), não servindo como corte alternativo fora de fluxo GXserver.
 - **Corte de teste (`Since=2026-12-27T00:00:00Z`):** retornou `2` objetos (`domainTest3` em `2026-12-28T12:35:13.0000000Z` e `domainTest1` em `2026-12-28T12:34:48.0000000Z`). O máximo `LastUpdate` da KB (`12:35:13Z`) é coerente com o `updated` do `kb-source-metadata.md` (`12:36:36Z`, pacote `wsEducacaoSpTeste_TestDomains_20261228a.xpz`).
-- **Observações para a próxima etapa de ensaio:**
-  - Executar os ensaios controlados do item 4: primeiro salvamento, edição, rename, alteração não salva na IDE, bordas de empate no corte e comparação direta com a seleção da IDE na mesma janela.
+- **Observações para a próxima etapa:**
+  - Fechar o contrato definitivo da DLL e sua integração com o exportador seletivo e `xpz-sync`.
 
 ### Achados resolvidos dos itens 1 a 3 (2026-12-28)
 
@@ -41,6 +41,28 @@ Coleta complementar com a versão provisória v0.2 (somente leitura, `10,54 s` n
 1. **Os `7` objetos com `LastUpdate.Kind = Unspecified`:** todos tinham `lastUpdate = 0001-01-01T00:00:00.0000000` (`ticks = 0`) e `userName = "GeneXus"` — são objetos embutidos/padrão do próprio GeneXus nunca salvos por usuário (`GeneXus.BarcodeType`, `GeneXus.CommonCallTarget`, `GeneXus.SD.Media.MediaMetadataKey`, `GeneXus.SD.Media.MediaStreamType`, `GeneXus.Common.RuntimeEnvironment`, `GeneXus.SD.Media.AudioRecorder` e idioma `Portuguese`). Todos os `1.613` objetos com data real retornaram `DateTime.Kind = Utc`. Decisão de encaminhamento: ignorar/sinalizar `DateTime.MinValue` (`ticks == 0`) e comparar o corte em `Utc`, mantendo a checagem de `Kind` como salvaguarda defensiva.
 2. **Alinhamento ao padrão de tipos de objeto do repositório:** o padrão canônico está em [`scripts/gx-object-type-catalog.json`](../scripts/gx-object-type-catalog.json) (chave por `objectTypeGuid`, não por nome textual; `rootKind`, `folderName`, `inventoryEligible`, `queryableByKbIntelligence`, `containerType` e `exportTaskLabel`). Nos `29` pares do SDK na `wsEducacaoSpTeste`, divergências de nome batem pelo GUID (`WorkWith` → `WorkWithForWeb` com `exportTaskLabel: "WorkWith"`; `Category` → `Module`; `Module` → `PackagedModule`; `Group` → `SubTypeGroup`; `DataStoreCategory` → `DataStore`; `GeneratorCategory` → `Generator`; `Pattern Settings` → `PatternSettings`; `Attribute` → `rootKind: "Attribute"` com `objectTypeGuid: null` no catálogo). Apenas `2` tipos do SDK não existem no catálogo: `Index` (`9e750647-3679-0000-0100-2529de263960`, `34` objetos) e `MissingKBObject` (`497c0353-2904-4b7e-8711-d0ca41ac4460`, `1` objeto). Direção adotada: a DLL devolve os metadados brutos (`typeGuid`, `sdkTypeName`, etc.), e o consumo nas skills resolve tipo canônico e `exportTaskLabel` pelo catálogo efetivo (base + override local).
 3. **`WebComponent` vs `WebPanel` (e `MasterPage`):** os três `TypeName` do SDK (`WebPanel`: `77`, `WebComponent`: `22`, `MasterPage`: `3`) compartilham o `TypeGuid` `c9584656-94b6-4ccd-890f-332d11fc2c25`. A base documental ([`01a`](../01a-catalogo-e-padroes-empiricos.md), [`01b`](../01b-matriz-part-types-por-tipo.md), [`02`](../02-regras-operacionais-e-runtime.md), [`10a`](../10a-gx-export-task-labels.md) e [`README-kb-intelligence.md`](../scripts/README-kb-intelligence.md)) classifica esse GUID exclusivamente como `WebPanel` (Web Component é propriedade `WEB_COMP`, não tipo separado). Portanto, os três mapeiam para `WebPanel:Nome` na task `Export`, mantendo `sdkTypeName` apenas para diagnóstico.
+
+### Evidências medidas do item 4 (2026-12-28)
+
+DLL provisória v0.3 (`ListChangedObjectsProbe`) atualizada com parâmetros opcionais `LastUpdateInicio` (`>=`, inclusivo) e `LastUpdateFim` (`<=`, inclusivo), usados isoladamente, em conjunto ou ambos omitidos. Objeto de teste: `Domain` GUID `9d3fa72d-af41-45af-a4b4-58297f7bfdf0` na KB `wsEducacaoSpTeste` (após pré-condição `xpz-kb-parallel-setup` aprovada).
+
+- **4.1 — Criação via import (`domainProbeTmp4`):** pacote com `lastUpdate="2026-12-29T00:18:44.0000000Z"`, importado às `00:27:17Z`. Na KB ficou `2026-12-29T00:18:44.0000000Z` (`Utc`) — o `Import` **preserva o `lastUpdate` do pacote**, não grava o horário da importação. `totalWithRealLastUpdate`: `1613` → `1614`.
+- **4.2 — Edição via import:** pacote com `lastUpdate="2026-12-29T00:30:00.0000000Z"`. Na KB avançou exatamente para `2026-12-29T00:30:00.0000000Z` (`Utc`).
+- **4.3 — Rename via import e via IDE:**
+  - *Via import* (mesmo GUID, `domainProbeTmp4Ren`, `lastUpdate="2026-12-29T00:35:00.0000000Z"`): atualizou o nome **sem duplicar** (`totalWithRealLastUpdate = 1614`) e preservou `00:35:00Z`. Como estava ~2 min à frente do relógio local (`21:33 -03:00`), o `OpenKnowledgeBase` emitiu aviso de dependência temporal.
+  - *Via IDE* (renomeado para `domainProbeTmp4Renamed` e salvo às `21:42 -03:00`): atualizou o nome sem duplicar (`1614`) e gravou `2026-12-29T00:42:07.0000000Z` (`Utc` = `2026-12-28 21:42:07 -03:00`), ou seja, **o salvamento na IDE grava `UtcNow`**.
+- **4.4 — Alteração não salva com IDE aberta:** com `domainProbeTmp4Ren` alterado na IDE sem salvar, a DLL abriu a KB sem lock (`10,01 s`, `0` erros, `0` avisos) e manteve o último valor salvo (`2026-12-29T00:35:00.0000000Z`).
+- **4.5 — Bordas de `LastUpdateInicio` (`>=`) e `LastUpdateFim` (`<=`):** com `T = 2026-12-29T00:35:00Z` (6 consultas numa única abertura da KB em `17,51 s`), todas bateram exato:
+  - `Inicio = T`, `Fim` vazio → `1` (`domainProbeTmp4Ren`);
+  - `Inicio = T + 1s`, `Fim` vazio → `0`;
+  - `Inicio` vazio, `Fim = T` → `1614` (inclui);
+  - `Inicio` vazio, `Fim = T - 1s` → `1613` (exclui);
+  - `[T, T]` → `1` (`domainProbeTmp4Ren`);
+  - ambos vazios → `1614`.
+- **4.6 — Comparação direta com a IDE (`Modified: After Date/time = 25/12/2026 00:03`):**
+  - A IDE (exibindo horário local `-03:00`) e a DLL (`LastUpdateInicio = 2026-12-25T00:03:00-03:00`, convertido para `2026-12-25T03:03:00Z`) retornaram exatamente os mesmos `4` objetos: `domainProbeTmp4Renamed`, `domainTest3`, `domainTest1` e `procProbeB120_Opt1B`.
+  - Na tela `Export Objects`, a IDE puxou `3` SDTs extras por referência (`sdt_API_ErrorResponse`, `sdt_API_ErrorMessage`, `sdtProbeB120Opt1B_Leaf`), enquanto a DLL devolveu só os `4` modificados no intervalo.
+  - A tela `Select Objects` da IDE exibiu também a coluna `Import Date` (ex.: `domainProbeTmp4Renamed`: `28/12/2026 21:32`; `procProbeB120_Opt1B`: `25/12/2026 20:27`), separada de `Modified Date`. O pacote `Temp\wsEducacaoSpTeste_20261228a.xpz` não foi usado para sincronizar.
 
 Primeiro, comparar a seleção do protótipo com a seleção da IDE para a mesma janela em uma KB de ensaio autorizada. Medir o que ocorre no primeiro salvamento, após edição e renomeação, em uma alteração ainda em aberto na IDE e nas bordas da janela. Confirmar fuso, precisão e `DateTime.Kind` antes de assumir UTC ou uma regra para empates no corte. A enumeração de objetos existentes deixa de fora os removidos. Se exclusões fizerem parte do objetivo, discutir com o usuário como identificá-las.
 
