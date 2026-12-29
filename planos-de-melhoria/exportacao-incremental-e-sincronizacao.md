@@ -2,11 +2,11 @@
 
 > **Natureza:** plano inicial de trabalho, não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** rota A escolhida e bateria completa de ensaios provisórios (`1` a `4.6`) concluída em 2026-12-28 na KB `wsEducacaoSpTeste`. Última revisão em 2026-12-28. Próxima etapa: fechar o contrato definitivo da DLL (e decidir se incorpora a data de importação se disponível no SDK) e avançar para a Rodada 3.
+**Estado:** contrato definitivo da DLL (Rodada 2) **aprovado pelo usuário em 2026-12-28** após bateria de ensaios provisórios (`1` a `4.6` + medição das 4 datas + `Timestamp` vs `LastUpdate` + import antigo). Última revisão em 2026-12-28. Próxima etapa: implementar a versão definitiva (fonte C# + cache local + wrapper somente leitura) ou detalhar a Rodada 3.
 
 **Objetivo:** permitir que o agente sincronize as alterações salvas na KB desde a última sincronização confirmada. A etapa intermediária é uma exportação incremental com data e hora informadas pelo usuário.
 
-**Próximo passo:** fechar o contrato definitivo da DLL (parâmetros `LastUpdateInicio`/`LastUpdateFim` opcionais, resolução de tipos via catálogo, política para `DateTime.MinValue` e eventual uso de `ImportDate`) e definir o plano de incorporação às skills e a Rodada 3. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
+**Próximo passo:** implementar a entrega da Rodada 2 (fonte C# da task MSBuild, cache local por `(hash do .cs + versão/caminho do GeneXusDir)`, wrapper `Invoke-GeneXusKbListObjects.ps1` com resolução pelo catálogo e documentação/testes) ou avançar antes nas decisões da Rodada 3, conforme preferência do usuário. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
 
 ## O que já se sabe
 
@@ -92,6 +92,14 @@ Coleta com a DLL provisória v0.4 na KB `wsEducacaoSpTeste` (`1.621` objetos, `7
   - `Timestamp.Kind != Utc`: `0` (100% `Utc`).
 - **Prova de `Import` com `lastUpdate` antigo (`domainProbeOldLu`, GUID `ab09d18f-e55a-458e-9c09-579c9b6cc2e5`):** pacote com `lastUpdate="2026-12-27T12:00:00Z"`, importado às `2026-12-29T01:26:35Z` (`22:26:35 -03:00`). Na KB ficou `lastUpdate = 2026-12-27T12:00:00.0000000Z` e `timestamp = 2026-12-29T01:26:36.0000000Z` (`+134.796 s`). Prova direta de que filtrar apenas por `LastUpdate` perde objetos importados com carimbo antigo, enquanto `Timestamp` os captura no segundo exato da gravação local.
 - **Implicação para o contrato da DLL e Rodada 3:** devolver **ambos** (`lastUpdate` e `timestamp`) no JSON e suportar filtros opcionais para ambos (`LastUpdateInicio`/`LastUpdateFim` para espelhar `Modified Date` da IDE; `TimestampInicio`/`TimestampFim` como forte candidato a critério principal da Rodada 3).
+
+### Contrato definitivo aprovado para a DLL (2026-12-28)
+
+1. **Filtros de data (opcionais e inclusivos):** `LastUpdateInicio` (`>=`) / `LastUpdateFim` (`<=`) para espelhar `Modified Date` da IDE, e `TimestampInicio` (`>=`) / `TimestampFim` (`<=`) para capturar a gravação local real (inclusive `Import` com `lastUpdate` antigo; forte candidato a critério principal da Rodada 3). O JSON sempre devolve ambos (`lastUpdate` e `timestamp`).
+2. **Sem filtros de data:** quando os quatro parâmetros vierem vazios, lista **todos** os objetos da KB.
+3. **Filtros adicionais espelhando a IDE e classificação de tipos:** aceita filtros opcionais `Type` (`typeGuid`/`sdkTypeName`; no wrapper, também nome canônico do catálogo), `Module` (nome ou GUID) e `Pattern` (substring case-insensitive no nome). A DLL devolve os metadados brutos (`name`, `qualifiedName`, `guid`, `typeGuid`, `sdkTypeName`, `module`, `lastUpdate`, `lastUpdateKind`, `timestamp`, `timestampKind`, `userName`); o wrapper PowerShell resolve o tipo canônico e `exportTaskLabel` via [`scripts/gx-object-type-catalog.json`](../scripts/gx-object-type-catalog.json) (+ override local da pasta paralela), evitando recompilar a DLL quando um tipo novo entrar no catálogo.
+4. **Distribuição e compilação:** versionar **apenas o código-fonte C#** no repositório (sem `.dll` binária no Git), com compilação por `csc.exe` em **cache local** indexado por `(hash do .cs + versão/caminho do GeneXusDir)`. O `xpz-skills-setup` verifica o pré-requisito `csc.exe` (e pode pré-compilar opcionalmente quando `GeneXusDir` for informado); o wrapper reutiliza o cache e compila só quando ausente ou defasado.
+5. **Papel e integração:** script/task **separado e somente leitura** (ex.: `Invoke-GeneXusKbListObjects.ps1`) devolvendo JSON estruturado com metadados brutos e campos resolvidos pelo catálogo (`catalogTypeName`, `exportTaskLabel`, `exportObjectListItem` pronto para `-ObjectList`). A exportação continua sendo acionada separadamente via `Invoke-GeneXusXpzExport.ps1`.
 
 ## Rodada 3 — Retomar do último corte confirmado
 
