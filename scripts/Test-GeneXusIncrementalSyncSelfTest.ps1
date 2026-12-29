@@ -1,0 +1,127 @@
+#requires -Version 7.4
+
+<#
+.SYNOPSIS
+Self-test sintetico da Rodada 3:
+1. Sync-GeneXusXpzToXml.ps1 -CaseSensitiveContentCompare (-ceq) detecta mudanca so de caixa.
+2. Sync-GeneXusXpzToXml.ps1 -ApprovedOlderOverwritePath permite sobrescrita restrita ao par (guid, lastUpdate).
+3. Invoke-GeneXusIncrementalSync.ps1 respeita a trava persistente pendingRenames[] com N>=2 objetos (exit 47).
+4. Invoke-GeneXusIncrementalSync.ps1 recusa sync-state.json ausente sem bootstrap explicito (exit 45).
+#>
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$scriptDir = Split-Path -Parent $PSCommandPath
+$syncScript = Join-Path $scriptDir 'Sync-GeneXusXpzToXml.ps1'
+$incScript = Join-Path $scriptDir 'Invoke-GeneXusIncrementalSync.ps1'
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+$tmpRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("gx-round3-selftest-" + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tmpRoot -Force | Out-Null
+
+try {
+    # 1. Case-sensitive compare (-ceq)
+    $dest1 = Join-Path $tmpRoot 'acervo1'
+    New-Item -ItemType Directory -Path (Join-Path $dest1 'Domain') -Force | Out-Null
+    $guid1 = '11111111-1111-4111-8111-111111111111'
+    $xmlLower = @"
+<ExportFile>
+  <KMW>
+    <MajorVersion>4</MajorVersion>
+    <MinorVersion>0</MinorVersion>
+    <Build>188745</Build>
+  </KMW>
+  <Objects>
+    <Object guid="$guid1" name="DomCase" type="00972a17-9975-449e-aab1-d26165d51393" lastUpdate="2026-12-29T10:00:00.0000000Z" user="test">
+      <Properties><Property><Name>Description</Name><Value>hello</Value></Property></Properties>
+    </Object>
+  </Objects>
+</ExportFile>
+"@
+    $xmlUpper = $xmlLower.Replace('<Value>hello</Value>', '<Value>HELLO</Value>')
+    $pkg1a = Join-Path $tmpRoot 'pkg1a.xml'
+    $pkg1b = Join-Path $tmpRoot 'pkg1b.xml'
+    [System.IO.File]::WriteAllText($pkg1a, $xmlLower, $utf8NoBom)
+    [System.IO.File]::WriteAllText($pkg1b, $xmlUpper, $utf8NoBom)
+
+    $rep1a = Join-Path $tmpRoot 'rep1a.json'
+    & pwsh -NoProfile -File $syncScript -InputPath $pkg1a -DestinationRoot $dest1 -ReportPath $rep1a -KeepReport | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Case 1a failed: exit=$LASTEXITCODE" }
+
+    # Default (-eq case-insensitive) treats HELLO as unchanged
+    $rep1eq = Join-Path $tmpRoot 'rep1eq.json'
+    & pwsh -NoProfile -File $syncScript -InputPath $pkg1b -DestinationRoot $dest1 -ReportPath $rep1eq -KeepReport | Out-Null
+    $r1eq = Get-Content -LiteralPath $rep1eq -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([int]$r1eq.Summary.Unchanged -ne 1) { throw "Case 1b (default -eq) expected Unchanged=1, got $($r1eq.Summary.Unchanged)" }
+
+    # With -CaseSensitiveContentCompare (-ceq) detects HELLO as updated!
+    $rep1ceq = Join-Path $tmpRoot 'rep1ceq.json'
+    & pwsh -NoProfile -File $syncScript -InputPath $pkg1b -DestinationRoot $dest1 -ReportPath $rep1ceq -KeepReport -CaseSensitiveContentCompare | Out-Null
+    $r1ceq = Get-Content -LiteralPath $rep1ceq -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([int]$r1ceq.Summary.Updated -ne 1) { throw "Case 1c (-ceq) expected Updated=1, got $($r1ceq.Summary.Updated)" }
+
+    # 2. ApprovedOlderOverwritePath
+    $xmlOlder = $xmlUpper.Replace('2026-12-29T10:00:00.0000000Z', '2026-12-28T10:00:00.0000000Z').Replace('<Value>HELLO</Value>', '<Value>OLDER</Value>')
+    $pkgOld = Join-Path $tmpRoot 'pkgOld.xml'
+    [System.IO.File]::WriteAllText($pkgOld, $xmlOlder, $utf8NoBom)
+
+    # Without approval -> skipped-older-lastUpdate
+    $rep2a = Join-Path $tmpRoot 'rep2a.json'
+    & pwsh -NoProfile -File $syncScript -InputPath $pkgOld -DestinationRoot $dest1 -ReportPath $rep2a -KeepReport -CaseSensitiveContentCompare | Out-Null
+    $r2a = Get-Content -LiteralPath $rep2a -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([int]$r2a.Summary.SkippedOlderLastUpdate -ne 1) { throw "Case 2a expected SkippedOlderLastUpdate=1, got $($r2a.Summary.SkippedOlderLastUpdate)" }
+
+    # With exact approval -> updated!
+    $apprPath = Join-Path $tmpRoot 'older-approval.json'
+    @{ entries = @(@{ guid = $guid1; lastUpdate = '2026-12-28T10:00:00.0000000Z' }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $apprPath -Encoding UTF8 -NoNewline
+    $rep2b = Join-Path $tmpRoot 'rep2b.json'
+    & pwsh -NoProfile -File $syncScript -InputPath $pkgOld -DestinationRoot $dest1 -ReportPath $rep2b -KeepReport -CaseSensitiveContentCompare -ApprovedOlderOverwritePath $apprPath | Out-Null
+    $r2b = Get-Content -LiteralPath $rep2b -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([int]$r2b.Summary.Updated -ne 1 -or [int]$r2b.Summary.SkippedOlderLastUpdate -ne 0) {
+        throw "Case 2b expected Updated=1/Skipped=0, got Updated=$($r2b.Summary.Updated)/Skipped=$($r2b.Summary.SkippedOlderLastUpdate)"
+    }
+
+    # 3. Missing sync-state.json without bootstrap -> exit 45
+    $kbRoot = Join-Path $tmpRoot 'parallel-kb'
+    $fakeKb = Join-Path $tmpRoot 'fake-kb'
+    New-Item -ItemType Directory -Path (Join-Path $kbRoot 'XpzExportadosParaSincronizacao'), (Join-Path $kbRoot 'XpzJaSincronizados'), (Join-Path $kbRoot 'Temp'), $fakeKb -Force | Out-Null
+    $log3 = Join-Path $tmpRoot 'log3.json'
+    & pwsh -NoProfile -File $incScript -KbPath $fakeKb -ParallelKbRoot $kbRoot -WorkingDirectory (Join-Path $tmpRoot 'wd3') -LogPath $log3 | Out-Null
+    $exit3 = $LASTEXITCODE
+    if ($exit3 -ne 45) { throw "Case 3 expected exit 45 for missing sync-state.json, got $exit3" }
+
+    # 4. Persistent pendingRenames[] lock with N=2 objects -> immediate exit 47
+    $stateObj = [ordered]@{
+        schemaVersion = 1
+        kind = 'gx-incremental-sync-state'
+        kbGuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+        versionGuid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+        physicalKbId = 'TEST|FAKE'
+        lastConfirmedTimestampUtc = '2026-12-29T00:00:00.0000000Z'
+        maxTimestampSeenUtc = '2026-12-29T00:00:00.0000000Z'
+        resolutions = @{}
+        pendingRenames = @(
+            @{ guid = '11111111-1111-4111-8111-111111111111'; type = 'Domain'; oldName = 'DomA'; newName = 'DomARen'; status = 'pending-consumers-export' },
+            @{ guid = '22222222-2222-4222-8222-222222222222'; type = 'Procedure'; oldName = 'ProcB'; newName = 'ProcBRen'; status = 'pending-consumers-export' }
+        )
+        pendingAttempt = $null
+    }
+    [System.IO.File]::WriteAllText((Join-Path $kbRoot 'sync-state.json'), ($stateObj | ConvertTo-Json -Depth 8), $utf8NoBom)
+
+    $log4 = Join-Path $tmpRoot 'log4.json'
+    & pwsh -NoProfile -File $incScript -KbPath $fakeKb -ParallelKbRoot $kbRoot -WorkingDirectory (Join-Path $tmpRoot 'wd4') -LogPath $log4 | Out-Null
+    $exit4 = $LASTEXITCODE
+    $r4 = Get-Content -LiteralPath $log4 -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($exit4 -ne 47 -or $r4.stage -ne 'pending-renames-lock' -or [int]$r4.pendingRenamesCount -ne 2) {
+        throw "Case 4 expected exit=47 stage=pending-renames-lock count=2, got exit=$exit4 stage=$($r4.stage) count=$($r4.pendingRenamesCount)"
+    }
+
+    Write-Output 'GENEXUS_INCREMENTAL_SYNC_SELFTEST_OK'
+    exit 0
+}
+finally {
+    if (Test-Path -LiteralPath $tmpRoot) {
+        Remove-Item -LiteralPath $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}

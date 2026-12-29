@@ -1,0 +1,684 @@
+#requires -Version 7.4
+
+<#
+.SYNOPSIS
+Orquestrador da sincronizacao incremental (Rodada 3) com sync-state.json e trava persistente de rename.
+
+.DESCRIPTION
+Coordena: leitura/validacao de sync-state.json -> checagem da trava persistente pendingRenames[]
+(N objetos) -> captura de TimestampFim (UTC antes da selecao) -> listagem viva da KB -> deteccao
+de rename (gravando pendingRenames[] atomicamente e travando imediatamente!) -> export seletivo
+com -DependencyType None -ReferenceType None e conferencia de GUID antes de Publish-XpzForSync ->
+sync com -CaseSensitiveContentCompare (-ceq) e -ExpectedItems canonicos -> rebuild do indice ->
+re-verificacao de janela estavel -> recibo estruturado e avanco atomico de lastConfirmedTimestampUtc.
+#>
+
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$KbPath,
+
+    [Parameter(Mandatory = $true)]
+    [string]$ParallelKbRoot,
+
+    [Parameter(Mandatory = $true)]
+    [string]$WorkingDirectory,
+
+    [Parameter(Mandatory = $true)]
+    [string]$LogPath,
+
+    [string]$GeneXusDir,
+
+    [string]$MsBuildPath,
+
+    [string]$CscPath,
+
+    [string]$VersionName,
+
+    [string]$EnvironmentName,
+
+    [string]$CatalogOverridePath,
+
+    [string]$PhysicalKbId,
+
+    [string]$BootstrapFromTimestampUtc,
+
+    [switch]$BootstrapExportAll,
+
+    [switch]$DryRun
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$scriptDir = Split-Path -Parent $PSCommandPath
+
+$utf8NoBomSupport = Join-Path $scriptDir 'Utf8NoBomEncodingSupport.ps1'
+. $utf8NoBomSupport
+
+$atomicSupport = Join-Path $scriptDir 'XpzAtomicTextWriteSupport.ps1'
+. $atomicSupport
+
+$protectedAreaSupport = Join-Path $scriptDir 'XpzProtectedAreaSupport.ps1'
+. $protectedAreaSupport
+
+$catalogSupport = Join-Path $scriptDir 'GeneXusObjectTypeCatalogSupport.ps1'
+. $catalogSupport
+
+$resolvedParallelKbRoot = [System.IO.Path]::GetFullPath($ParallelKbRoot)
+$resolvedKbPath = [System.IO.Path]::GetFullPath($KbPath)
+$resolvedWorkingDir = [System.IO.Path]::GetFullPath($WorkingDirectory)
+$resolvedLogPath = [System.IO.Path]::GetFullPath($LogPath)
+$syncStatePath = Join-Path $resolvedParallelKbRoot 'sync-state.json'
+$acervoPath = Join-Path $resolvedParallelKbRoot 'ObjetosDaKbEmXml'
+$indexPath = Join-Path $resolvedParallelKbRoot 'KbIntelligence\kb-intelligence.sqlite'
+$inboxPath = Join-Path $resolvedParallelKbRoot 'XpzExportadosParaSincronizacao'
+$tempDirForState = Join-Path $resolvedParallelKbRoot 'Temp'
+
+$effectivePhysicalKbId = if (-not [string]::IsNullOrWhiteSpace($PhysicalKbId)) {
+    $PhysicalKbId
+} else {
+    '{0}|{1}' -f $env:COMPUTERNAME, $resolvedKbPath
+}
+
+function Write-ResultJson {
+    param(
+        [hashtable]$Payload,
+        [int]$ExitCode
+    )
+    $json = $Payload | ConvertTo-Json -Depth 12
+    $parent = [System.IO.Path]::GetDirectoryName($resolvedLogPath)
+    if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+        [void](New-Item -ItemType Directory -Path $parent -Force)
+    }
+    [System.IO.File]::WriteAllText($resolvedLogPath, $json + "`n", (Get-Utf8NoBomEncoding))
+    Write-Output $json
+    exit $ExitCode
+}
+
+function Save-SyncStateAtomic {
+    param([hashtable]$State)
+    if (-not (Test-Path -LiteralPath $tempDirForState -PathType Container)) {
+        [void](New-Item -ItemType Directory -Path $tempDirForState -Force)
+    }
+    $State['updatedAtUtc'] = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    $json = $State | ConvertTo-Json -Depth 12
+    Write-XpzTextFileAtomic -Path $syncStatePath -Text ($json + "`n") -TempDir $tempDirForState -ReplaceExisting
+}
+
+function ConvertFrom-JsonSafeHashtable {
+    param([string]$JsonText)
+    return ($JsonText | ConvertFrom-Json -AsHashtable -Depth 20)
+}
+
+function Format-UtcIso {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [System.DateTimeOffset]) {
+        return $Value.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    if ($Value -is [System.DateTime]) {
+        return $Value.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    return [string]$Value
+}
+
+function Parse-UtcDateTimeOffset {
+    param([string]$Raw)
+    if ([string]::IsNullOrWhiteSpace($Raw)) { return $null }
+    return [System.DateTimeOffset]::Parse($Raw, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+}
+
+function Test-XpzDaemonActive {
+    param([string]$Root)
+    $lockFile = Join-Path $Root 'Temp\xpz-daemon.lock'
+    if (Test-Path -LiteralPath $lockFile -PathType Leaf) {
+        return $true
+    }
+    return $false
+}
+
+function Get-IndexObjectsByGuid {
+    param([string]$SqlitePath)
+    if (-not (Test-Path -LiteralPath $SqlitePath -PathType Leaf)) {
+        return @{}
+    }
+    $pyCode = @"
+import json, sqlite3, sys
+conn = sqlite3.connect(sys.argv[1])
+rows = conn.execute("SELECT guid, type, name, origin FROM objects WHERE guid IS NOT NULL AND guid != ''").fetchall()
+conn.close()
+print(json.dumps([{"guid": r[0], "type": r[1], "name": r[2], "origin": r[3]} for r in rows]))
+"@
+    $raw = & python -c $pyCode $SqlitePath 2>$null | Out-String
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) {
+        return @{}
+    }
+    $map = @{}
+    foreach ($r in ($raw | ConvertFrom-Json)) {
+        $g = ([string]$r.guid).Trim().Trim('{', '}').ToLowerInvariant()
+        if (-not [string]::IsNullOrWhiteSpace($g)) {
+            if (-not $map.ContainsKey($g)) {
+                $map[$g] = @()
+            }
+            $map[$g] += $r
+        }
+    }
+    return $map
+}
+
+function Get-CandidateConsumersForRename {
+    param(
+        [string]$IndexSqlitePath,
+        [string]$OldType,
+        [string]$OldName,
+        [string]$Root,
+        [string]$OverridePath
+    )
+    $queryScript = Join-Path $scriptDir 'Query-KbIntelligenceIndex.ps1'
+    $args = @{
+        IndexPath      = $IndexSqlitePath
+        Query          = 'who-uses'
+        ObjectType     = $OldType
+        ObjectName     = $OldName
+        Format         = 'json'
+        ParallelKbRoot = $Root
+    }
+    if (-not [string]::IsNullOrWhiteSpace($OverridePath)) {
+        $args.CatalogOverridePath = $OverridePath
+    }
+    $raw = & pwsh -NoProfile -File $queryScript @args 2>&1 | Out-String
+    $exit = $LASTEXITCODE
+    if ($exit -eq 11) {
+        return [ordered]@{ queryable = $false; fullSnapshotRequired = $true; consumers = @(); note = 'QUERY_NOT_SEMANTIC_FOR_TYPE (exit 11)' }
+    }
+    if ($exit -ne 0) {
+        return [ordered]@{ queryable = $false; fullSnapshotRequired = $true; consumers = @(); note = "who-uses falhou (exit $exit)" }
+    }
+    $parsed = $raw | ConvertFrom-Json
+    $consumers = @(
+        @($parsed.results) |
+            ForEach-Object { '{0}:{1}' -f [string]$_.source_type, [string]$_.source_name } |
+            Select-Object -Unique
+    )
+    return [ordered]@{ queryable = $true; fullSnapshotRequired = $false; consumers = @($consumers); note = $null }
+}
+
+function Invoke-ListObjectsCall {
+    param(
+        [string]$OutLog,
+        [string]$TsStart,
+        [string]$TsEnd
+    )
+    $listScript = Join-Path $scriptDir 'Invoke-GeneXusKbListObjects.ps1'
+    $args = @{
+        KbPath           = $resolvedKbPath
+        WorkingDirectory = $resolvedWorkingDir
+        LogPath          = $OutLog
+        ParallelKbRoot   = $resolvedParallelKbRoot
+    }
+    if (-not [string]::IsNullOrWhiteSpace($GeneXusDir)) { $args.GeneXusDir = $GeneXusDir }
+    if (-not [string]::IsNullOrWhiteSpace($MsBuildPath)) { $args.MsBuildPath = $MsBuildPath }
+    if (-not [string]::IsNullOrWhiteSpace($CscPath)) { $args.CscPath = $CscPath }
+    if (-not [string]::IsNullOrWhiteSpace($VersionName)) { $args.VersionName = $VersionName }
+    if (-not [string]::IsNullOrWhiteSpace($EnvironmentName)) { $args.EnvironmentName = $EnvironmentName }
+    if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $args.CatalogOverridePath = $CatalogOverridePath }
+    if (-not [string]::IsNullOrWhiteSpace($TsStart)) { $args.TimestampInicio = $TsStart }
+    if (-not [string]::IsNullOrWhiteSpace($TsEnd)) { $args.TimestampFim = $TsEnd }
+
+    $raw = & pwsh -NoProfile -File $listScript @args | Out-String
+    $exit = $LASTEXITCODE
+    if ($exit -ne 0) {
+        throw "Invoke-GeneXusKbListObjects.ps1 falhou (exit $exit): $raw"
+    }
+    return (Get-Content -LiteralPath $OutLog -Raw -Encoding UTF8 | ConvertFrom-Json)
+}
+
+try {
+    if (-not (Test-Path -LiteralPath $resolvedWorkingDir -PathType Container)) {
+        [void](New-Item -ItemType Directory -Path $resolvedWorkingDir -Force)
+    }
+
+    # 1. Trava propria: recusar se xpz-daemon estiver ativo
+    if (Test-XpzDaemonActive -Root $resolvedParallelKbRoot) {
+        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'daemon-active'
+            blockingReasons = @('xpz-daemon ativo na pasta paralela; recusando sync incremental para evitar corrida na caixa de entrada.')
+        })
+    }
+
+    # 2. Caixa de entrada limpa (sem outro XPZ pendente)
+    if (-not (Test-Path -LiteralPath $inboxPath -PathType Container)) {
+        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'inbox-missing'
+            blockingReasons = @("XpzExportadosParaSincronizacao ausente: $inboxPath")
+        })
+    }
+    $inboxXpz = @(Get-ChildItem -LiteralPath $inboxPath -Filter '*.xpz' -File)
+    if ($inboxXpz.Count -gt 0) {
+        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'inbox-not-empty'
+            blockingReasons = @("Caixa de entrada contem $($inboxXpz.Count) XPZ pendente(s): $(($inboxXpz.Name) -join ', '). Limpar/processar antes do sync incremental.")
+        })
+    }
+
+    # 3. Carregar sync-state.json (recusar ausente/corrompido sem bootstrap explicito)
+    $stateExists = Test-Path -LiteralPath $syncStatePath -PathType Leaf
+    $state = $null
+    if ($stateExists) {
+        try {
+            $stateText = [System.IO.File]::ReadAllText($syncStatePath, [System.Text.Encoding]::UTF8)
+            $state = ConvertFrom-JsonSafeHashtable -JsonText $stateText
+        } catch {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'sync-state-corrupted'
+                blockingReasons = @("sync-state.json ilegivel ou corrompido: $($_.Exception.Message)")
+            })
+        }
+        if ($null -eq $state -or $state['kind'] -ne 'gx-incremental-sync-state' -or [string]::IsNullOrWhiteSpace([string]$state['lastConfirmedTimestampUtc'])) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'sync-state-invalid'
+                blockingReasons = @('sync-state.json invalido ou sem lastConfirmedTimestampUtc.')
+            })
+        }
+    } elseif ([string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc) -and -not $BootstrapExportAll.IsPresent) {
+        Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 45
+            stage = 'sync-state-missing'
+            blockingReasons = @('sync-state.json ausente. O primeiro corte exige bootstrap explicito (-BootstrapFromTimestampUtc ou -BootstrapExportAll).')
+        })
+    }
+
+    # 4. TRAVA GERAL PERSISTENTE DE RENAME (antes de qualquer acao!)
+    if ($null -ne $state -and $state.ContainsKey('pendingRenames') -and @($state['pendingRenames']).Count -gt 0) {
+        $pending = @($state['pendingRenames'])
+        Write-ResultJson -ExitCode 47 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 47
+            stage = 'pending-renames-lock'
+            pendingRenamesCount = $pending.Count
+            pendingRenames = $pending
+            blockingReasons = @(
+                "Trava persistente de rename ativa ($($pending.Count) objeto(s)). Exporte/reconcilie os consumidores de TODOS os objetos listados em pendingRenames[] e remova eventuais orfaos de GUID duplicado antes de retomar o sync incremental."
+            )
+        })
+    }
+
+    # 5. Capturar TimestampFim (UTC agora) ANTES da selecao
+    $windowEndUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    $windowEndDto = Parse-UtcDateTimeOffset -Raw $windowEndUtc
+
+    # 6. Listagem completa viva da KB (identidade, regressao de maxTimestamp e deteccao de rename)
+    $fullListLog = Join-Path $resolvedWorkingDir 'inc-full-list.json'
+    $fullList = Invoke-ListObjectsCall -OutLog $fullListLog -TsStart $null -TsEnd $null
+
+    if ($null -ne $state) {
+        if ($state['kbGuid'] -ne $fullList.kbGuid -or $state['versionGuid'] -ne $fullList.versionGuid) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'kb-identity-mismatch'
+                blockingReasons = @("Identidade da KB/versao divergente do sync-state.json (estado=$($state['kbGuid'])/$($state['versionGuid']) vs viva=$($fullList.kbGuid)/$($fullList.versionGuid)).")
+            })
+        }
+        if ($state['physicalKbId'] -ne $effectivePhysicalKbId) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'physical-kb-changed'
+                blockingReasons = @("physicalKbId alterado (estado=$($state['physicalKbId']) vs atual=$effectivePhysicalKbId). Exige confirmacao/novo bootstrap.")
+            })
+        }
+    }
+
+    # Calcular maxTimestampSeenUtc atual
+    $currentMaxTsDto = $null
+    foreach ($obj in @($fullList.objects)) {
+        $tsStr = Format-UtcIso -Value $obj.timestamp
+        if ([string]::IsNullOrWhiteSpace($tsStr)) { continue }
+        $dto = Parse-UtcDateTimeOffset -Raw $tsStr
+        if ($null -eq $currentMaxTsDto -or $dto -gt $currentMaxTsDto) {
+            $currentMaxTsDto = $dto
+        }
+    }
+    $currentMaxTsUtc = if ($null -ne $currentMaxTsDto) { $currentMaxTsDto.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture) } else { $null }
+
+    if ($null -ne $state -and -not [string]::IsNullOrWhiteSpace([string]$state['maxTimestampSeenUtc']) -and $null -ne $currentMaxTsDto) {
+        $prevMaxDto = Parse-UtcDateTimeOffset -Raw ([string]$state['maxTimestampSeenUtc'])
+        if ($currentMaxTsDto -lt $prevMaxDto) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'timestamp-regression-detected'
+                blockingReasons = @("Regressao de maxTimestampSeenUtc detectada (estado=$($state['maxTimestampSeenUtc']) vs atual=$currentMaxTsUtc). Possivel backup restaurado; exige novo bootstrap.")
+            })
+        }
+    }
+
+    # Detectar TODOS os renames (guid igual, nome diferente ordinal -cne) contra o indice
+    $indexByGuid = Get-IndexObjectsByGuid -SqlitePath $indexPath
+    $detectedRenames = [System.Collections.Generic.List[object]]::new()
+    if ($indexByGuid.Count -gt 0) {
+        foreach ($liveObj in @($fullList.objects)) {
+            $lg = ([string]$liveObj.guid).Trim().Trim('{', '}').ToLowerInvariant()
+            if ([string]::IsNullOrWhiteSpace($lg) -or -not $indexByGuid.ContainsKey($lg)) { continue }
+            $idxMatches = @($indexByGuid[$lg])
+            foreach ($im in $idxMatches) {
+                if ([string]$im.origin -eq 'packaged-module') { continue }
+                if ([string]$im.name -cne [string]$liveObj.name) {
+                    $consumerInfo = Get-CandidateConsumersForRename `
+                        -IndexSqlitePath $indexPath `
+                        -OldType ([string]$im.type) `
+                        -OldName ([string]$im.name) `
+                        -Root $resolvedParallelKbRoot `
+                        -OverridePath $CatalogOverridePath
+
+                    $detectedRenames.Add([ordered]@{
+                        guid                      = $lg
+                        type                      = [string]$im.type
+                        oldName                   = [string]$im.name
+                        newName                   = [string]$liveObj.name
+                        detectedAtUtc             = $windowEndUtc
+                        queryableByKbIntelligence = [bool]$consumerInfo.queryable
+                        fullSnapshotRequired      = [bool]$consumerInfo.fullSnapshotRequired
+                        candidateConsumers        = @($consumerInfo.consumers)
+                        note                      = $consumerInfo.note
+                        status                    = 'pending-consumers-export'
+                    })
+                }
+            }
+        }
+    }
+
+    # SE DETECTOU 1 OU N RENAMES -> GRAVA TRAVA IMEDIATAMENTE E PARA!
+    if ($detectedRenames.Count -gt 0) {
+        $renameList = @($detectedRenames)
+        if ($null -ne $state -and -not $DryRun.IsPresent) {
+            $state['pendingRenames'] = $renameList
+            Save-SyncStateAtomic -State $state
+        }
+        Write-ResultJson -ExitCode 47 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 47
+            stage = 'rename-detected-locked'
+            lockPersisted = ($null -ne $state -and -not $DryRun.IsPresent)
+            pendingRenamesCount = $renameList.Count
+            pendingRenames = $renameList
+            blockingReasons = @(
+                "Rename detectado em $($renameList.Count) objeto(s). Trava geral pendingRenames[] gravada atomicamente em sync-state.json; fluxo interrompido ate exportar/reconciliar os consumidores de todos os objetos renomeados."
+            )
+        })
+    }
+
+    # Se for bootstrap explicito sem estado previo
+    if ($null -eq $state -and -not [string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) {
+        $bootDto = Parse-UtcDateTimeOffset -Raw $BootstrapFromTimestampUtc
+        $state = [ordered]@{
+            schemaVersion = 1
+            kind = 'gx-incremental-sync-state'
+            kbGuid = [string]$fullList.kbGuid
+            versionGuid = [string]$fullList.versionGuid
+            physicalKbId = $effectivePhysicalKbId
+            lastConfirmedTimestampUtc = $bootDto.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+            maxTimestampSeenUtc = $currentMaxTsUtc
+            lastFullReconciliationAtUtc = $null
+            lastPackageName = $null
+            lastPackageSha256 = $null
+            lastObjectCount = 0
+            updatedAtUtc = $windowEndUtc
+            resolutions = @{}
+            pendingRenames = @()
+            pendingAttempt = $null
+        }
+        if (-not $DryRun.IsPresent) {
+            Save-SyncStateAtomic -State $state
+        }
+    }
+
+    # 7. Filtrar janela [lastConfirmedTimestampUtc, windowEndUtc]
+    $windowStartUtc = [string]$state['lastConfirmedTimestampUtc']
+    $windowStartDto = Parse-UtcDateTimeOffset -Raw $windowStartUtc
+    $windowObjects = @(
+        @($fullList.objects) | Where-Object {
+            $tsStr = Format-UtcIso -Value $_.timestamp
+            if ([string]::IsNullOrWhiteSpace($tsStr)) { return $false }
+            $dto = Parse-UtcDateTimeOffset -Raw $tsStr
+            return ($dto -ge $windowStartDto -and $dto -le $windowEndDto)
+        }
+    )
+
+    $resolutions = if ($state.ContainsKey('resolutions') -and $null -ne $state['resolutions']) { $state['resolutions'] } else { @{} }
+    $exportable = [System.Collections.Generic.List[object]]::new()
+    $blockedEligibility = [System.Collections.Generic.List[object]]::new()
+    $nonExportableCount = 0
+
+    foreach ($wo in $windowObjects) {
+        $elig = [string]$wo.exportEligibility
+        $g = ([string]$wo.guid).Trim().Trim('{', '}').ToLowerInvariant()
+        $tsExact = Format-UtcIso -Value $wo.timestamp
+        $resKey = "$g|$tsExact"
+        $hasSkipResolution = ($resolutions -is [System.Collections.IDictionary] -and $resolutions.Contains($resKey) -and $resolutions[$resKey]['decision'] -eq 'skip')
+
+        if ($elig -eq 'non_exportable') {
+            $nonExportableCount++
+        } elseif ($elig -eq 'exportable') {
+            if (-not $hasSkipResolution) {
+                $exportable.Add($wo)
+            }
+        } else {
+            if (-not $hasSkipResolution) {
+                $blockedEligibility.Add([ordered]@{
+                    guid = $g
+                    sdkTypeName = [string]$wo.sdkTypeName
+                    name = [string]$wo.name
+                    timestamp = $tsExact
+                    exportEligibility = $elig
+                    resolutionKey = $resKey
+                })
+            }
+        }
+    }
+
+    if ($blockedEligibility.Count -gt 0) {
+        Write-ResultJson -ExitCode 49 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 49
+            stage = 'unresolved-eligibility'
+            windowStartUtc = $windowStartUtc
+            windowEndUtc = $windowEndUtc
+            unresolvedItems = @($blockedEligibility)
+            blockingReasons = @("$($blockedEligibility.Count) objeto(s) unverified/index_requires_table sem resolucao explicita em resolutions.")
+        })
+    }
+
+    if ($DryRun.IsPresent) {
+        Write-ResultJson -ExitCode 0 -Payload ([ordered]@{
+            status = 'dry-run'
+            exitCode = 0
+            stage = 'dry-run'
+            windowStartUtc = $windowStartUtc
+            windowEndUtc = $windowEndUtc
+            windowObjectCount = $windowObjects.Count
+            exportableCount = $exportable.Count
+            nonExportableCount = $nonExportableCount
+            exportList = @($exportable | ForEach-Object { [string]$_.exportObjectListItem })
+        })
+    }
+
+    # Janela vazia ou somente non_exportable -> re-verificar estabilidade e avancar sem gerar XPZ
+    if ($exportable.Count -eq 0) {
+        $recheckLog = Join-Path $resolvedWorkingDir 'inc-recheck-empty.json'
+        $recheck = Invoke-ListObjectsCall -OutLog $recheckLog -TsStart $windowStartUtc -TsEnd $windowEndUtc
+        $recheckGuids = @($recheck.objects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
+        $origGuids = @($windowObjects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
+        if (($recheckGuids -join ',') -ne ($origGuids -join ',')) {
+            Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 48
+                stage = 'window-unstable-on-recheck'
+                blockingReasons = @('Janela fechada mudou na re-verificacao (visibilidade tardia); corte NAO avancado.')
+            })
+        }
+        $state['lastConfirmedTimestampUtc'] = $windowEndUtc
+        $state['maxTimestampSeenUtc'] = $currentMaxTsUtc
+        $state['pendingAttempt'] = $null
+        Save-SyncStateAtomic -State $state
+        Write-ResultJson -ExitCode 0 -Payload ([ordered]@{
+            status = 'ok-empty-window'
+            exitCode = 0
+            stage = 'advance-empty-window'
+            windowStartUtc = $windowStartUtc
+            windowEndUtc = $windowEndUtc
+            nonExportableCount = $nonExportableCount
+            advancedToUtc = $windowEndUtc
+        })
+    }
+
+    # 8. Export seletivo com -DependencyType None -ReferenceType None e -ExpectedObjectsJsonPath
+    $expectedPath = Join-Path $resolvedWorkingDir 'inc-expected-objects.json'
+    $expPayload = [ordered]@{ objects = @($exportable) }
+    [System.IO.File]::WriteAllText($expectedPath, (($expPayload | ConvertTo-Json -Depth 8) + "`n"), (Get-Utf8NoBomEncoding))
+
+    $stamp = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+    $xpzPath = Join-Path $resolvedWorkingDir "inc-sync-$stamp.xpz"
+    $exportLogPath = Join-Path $resolvedWorkingDir "inc-export-$stamp.json"
+    $objectListSpec = (@($exportable | ForEach-Object { [string]$_.exportObjectListItem })) -join ';'
+
+    # Gravar pendingAttempt antes da publicacao
+    $state['pendingAttempt'] = [ordered]@{
+        startedAtUtc = $windowEndUtc
+        windowStartUtc = $windowStartUtc
+        windowEndUtc = $windowEndUtc
+        xpzPath = $xpzPath
+        guids = @($exportable | ForEach-Object { ([string]$_.guid).ToLowerInvariant() })
+    }
+    Save-SyncStateAtomic -State $state
+
+    $exportScript = Join-Path $scriptDir 'Invoke-GeneXusXpzExport.ps1'
+    $exportArgs = @{
+        KbPath                  = $resolvedKbPath
+        XpzPath                 = $xpzPath
+        WorkingDirectory        = (Join-Path $resolvedWorkingDir "exp-$stamp")
+        LogPath                 = $exportLogPath
+        ObjectList              = $objectListSpec
+        DependencyType          = 'None'
+        ReferenceType           = 'None'
+        ParallelKbRoot          = $resolvedParallelKbRoot
+        ExpectedObjectsJsonPath = $expectedPath
+        PublishForSync          = $true
+    }
+    if (-not [string]::IsNullOrWhiteSpace($GeneXusDir)) { $exportArgs.GeneXusDir = $GeneXusDir }
+    if (-not [string]::IsNullOrWhiteSpace($MsBuildPath)) { $exportArgs.MsBuildPath = $MsBuildPath }
+    if (-not [string]::IsNullOrWhiteSpace($VersionName)) { $exportArgs.VersionName = $VersionName }
+    if (-not [string]::IsNullOrWhiteSpace($EnvironmentName)) { $exportArgs.EnvironmentName = $EnvironmentName }
+    if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $exportArgs.CatalogOverridePath = $CatalogOverridePath }
+
+    $exportRaw = & pwsh -NoProfile -File $exportScript @exportArgs | Out-String
+    $exportExit = $LASTEXITCODE
+    $exportDiag = Get-Content -LiteralPath $exportLogPath -Raw -Encoding UTF8 | ConvertFrom-Json
+
+    if ($exportExit -ne 0 -or $null -eq $exportDiag.syncPublication -or $exportDiag.syncPublication.published -ne $true) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'export-or-publish-failed'
+            exportExitCode = $exportExit
+            syncPublication = $exportDiag.syncPublication
+            blockingReasons = @('Exportacao ou publicacao para sync falhou (syncPublication.published != true); pendingAttempt preservado e corte NAO avancado.')
+        })
+    }
+
+    $publishedXpzPath = [string]$exportDiag.syncPublication.path
+    $publishedSha256 = [string]$exportDiag.syncPublication.sha256
+
+    # 9. Sync com -CaseSensitiveContentCompare (-ceq) e -ExpectedItems canonicos
+    $expectedCanonicalItems = @($exportable | ForEach-Object { '{0}:{1}' -f [string]$_.catalogTypeName, [string]$_.name })
+    $syncReportPath = Join-Path $resolvedWorkingDir "inc-sync-report-$stamp.json"
+    $syncScript = Join-Path $scriptDir 'Sync-GeneXusXpzToXml.ps1'
+    $syncArgs = @{
+        InputPath                   = $publishedXpzPath
+        DestinationRoot             = $acervoPath
+        ReportPath                  = $syncReportPath
+        KeepReport                  = $true
+        ParallelKbRoot              = $resolvedParallelKbRoot
+        ExpectedItems               = $expectedCanonicalItems
+        CaseSensitiveContentCompare = $true
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $syncArgs.CatalogOverridePath = $CatalogOverridePath }
+
+    & pwsh -NoProfile -File $syncScript @syncArgs | Out-Null
+    $syncExit = $LASTEXITCODE
+    $syncReport = Get-Content -LiteralPath $syncReportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+
+    if ($syncExit -ne 0 -or
+        ($null -ne $syncReport.Summary.ExpectedMissingCount -and [int]$syncReport.Summary.ExpectedMissingCount -gt 0) -or
+        [int]$syncReport.Summary.SkippedOlderLastUpdate -gt 0 -or
+        @($syncReport.Summary.CrossFlowCollisions).Count -gt 0) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'sync-receipt-not-clean'
+            syncExitCode = $syncExit
+            syncSummary = $syncReport.Summary
+            blockingReasons = @('Sync nao produziu recibo limpo (ExpectedMissingCount/SkippedOlderLastUpdate/CrossFlowCollisions); pendingAttempt preservado e corte NAO avancado.')
+        })
+    }
+
+    # 10. Re-verificacao de janela estavel antes de gravar novo corte
+    $recheckLog2 = Join-Path $resolvedWorkingDir "inc-recheck-$stamp.json"
+    $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
+    $recheck2Guids = @($recheck2.objects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
+    $orig2Guids = @($windowObjects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
+    if (($recheck2Guids -join ',') -ne ($orig2Guids -join ',')) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'window-unstable-on-recheck'
+            blockingReasons = @('Janela fechada mudou apos sync (visibilidade tardia); pendingAttempt preservado e corte NAO avancado.')
+        })
+    }
+
+    # 11. Avanco atomico do corte com recibo estruturado
+    $state['lastConfirmedTimestampUtc'] = $windowEndUtc
+    $state['maxTimestampSeenUtc'] = $currentMaxTsUtc
+    $state['lastPackageName'] = [System.IO.Path]::GetFileName($publishedXpzPath)
+    $state['lastPackageSha256'] = $publishedSha256
+    $state['lastObjectCount'] = $exportable.Count
+    $state['pendingAttempt'] = $null
+    Save-SyncStateAtomic -State $state
+
+    Write-ResultJson -ExitCode 0 -Payload ([ordered]@{
+        status = 'ok'
+        exitCode = 0
+        stage = 'completed'
+        receipt = [ordered]@{
+            windowStartUtc = $windowStartUtc
+            windowEndUtc = $windowEndUtc
+            packageName = [System.IO.Path]::GetFileName($publishedXpzPath)
+            packageSha256 = $publishedSha256
+            exportedCount = $exportable.Count
+            expectedMissingCount = $syncReport.Summary.ExpectedMissingCount
+            skippedOlderLastUpdate = $syncReport.Summary.SkippedOlderLastUpdate
+            windowStableRechecked = $true
+            advancedToUtc = $windowEndUtc
+        }
+    })
+}
+catch {
+    Write-ResultJson -ExitCode 90 -Payload ([ordered]@{
+        status = 'error'
+        exitCode = 90
+        stage = 'internal-error'
+        blockingReasons = @($_.Exception.Message)
+    })
+}

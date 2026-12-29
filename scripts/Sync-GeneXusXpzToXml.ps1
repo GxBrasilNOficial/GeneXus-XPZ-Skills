@@ -115,7 +115,11 @@ param(
 
     [switch]$BlockCrossFlowDataSource,
 
-    [string]$ApprovedSdtItemGuidChurnPath = ""
+    [string]$ApprovedSdtItemGuidChurnPath = "",
+
+    [switch]$CaseSensitiveContentCompare,
+
+    [string]$ApprovedOlderOverwritePath = ""
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -494,7 +498,9 @@ function Write-ItemToDestination {
     param(
         [object]$Item,
         [string]$Root,
-        [bool]$CrossFlowCollision = $false
+        [bool]$CrossFlowCollision = $false,
+        [switch]$CaseSensitiveCompare,
+        [hashtable]$ApprovedOlderOverwriteKeys = @{}
     )
 
     $folderPath = Join-Path $Root $Item.FolderType
@@ -505,17 +511,31 @@ function Write-ItemToDestination {
     $filePath = Resolve-ItemDestinationPath -Root $Root -FolderType $Item.FolderType -NormalizedName $Item.NormalizedName
     $xmlText = Convert-NodeToXmlString -Node $Item.Node
     $incomingLastUpdate = Get-LastUpdateInfoFromNode -Node $Item.Node
+    $incomingGuid = ''
+    if ($null -ne $Item.Node -and $Item.Node.HasAttribute('guid')) {
+        $incomingGuid = ([string]$Item.Node.GetAttribute('guid')).Trim().Trim('{', '}').ToLowerInvariant()
+    }
     $status = "created"
     $existingLastUpdate = $null
+    $olderOverwriteApproved = $false
 
     if (Test-Path -LiteralPath $filePath) {
         $existing = Get-Content -LiteralPath $filePath -Raw
-        if ($existing -eq $xmlText) {
+        $isSameContent = if ($CaseSensitiveCompare.IsPresent) { ($existing -ceq $xmlText) } else { ($existing -eq $xmlText) }
+        if ($isSameContent) {
             $status = "unchanged"
         } else {
             $existingLastUpdate = Get-LastUpdateInfoFromFile -FilePath $filePath
             if ($incomingLastUpdate.ParsedValue -lt $existingLastUpdate.ParsedValue) {
-                $status = "skipped-older-lastUpdate"
+                $approvalKey = if (-not [string]::IsNullOrWhiteSpace($incomingGuid) -and -not [string]::IsNullOrWhiteSpace($incomingLastUpdate.RawValue)) {
+                    "$incomingGuid|$($incomingLastUpdate.RawValue)"
+                } else { '' }
+                if (-not [string]::IsNullOrWhiteSpace($approvalKey) -and $ApprovedOlderOverwriteKeys.ContainsKey($approvalKey)) {
+                    $status = "updated"
+                    $olderOverwriteApproved = $true
+                } else {
+                    $status = "skipped-older-lastUpdate"
+                }
             } else {
                 $status = "updated"
             }
@@ -535,6 +555,7 @@ function Write-ItemToDestination {
         IncomingLastUpdate = $incomingLastUpdate.RawValue
         ExistingLastUpdate = if ($null -ne $existingLastUpdate) { $existingLastUpdate.RawValue } else { $null }
         CrossFlowCollision = [bool]$CrossFlowCollision
+        OlderOverwriteApproved = $olderOverwriteApproved
     }
 }
 
@@ -1345,11 +1366,41 @@ try {
         [void]$crossFlowKeys.Add("$($c.FolderType)|$($c.NormalizedName)")
     }
 
+    $approvedOlderOverwriteKeys = @{}
+    if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) {
+        if (-not (Test-Path -LiteralPath $ApprovedOlderOverwritePath -PathType Leaf)) {
+            throw "BLOCK: ApprovedOlderOverwritePath nao encontrado: $ApprovedOlderOverwritePath"
+        }
+        $olderApprovalRaw = [System.IO.File]::ReadAllText($ApprovedOlderOverwritePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $olderEntries = if ($olderApprovalRaw -is [System.Array]) {
+            @($olderApprovalRaw)
+        } elseif ($null -ne $olderApprovalRaw.PSObject.Properties['entries']) {
+            @($olderApprovalRaw.entries)
+        } else {
+            throw "BLOCK: ApprovedOlderOverwritePath invalido (esperado array ou objeto com 'entries')."
+        }
+        foreach ($entry in $olderEntries) {
+            $eg = if ($null -ne $entry.PSObject.Properties['guid']) { ([string]$entry.guid).Trim().Trim('{', '}').ToLowerInvariant() } else { '' }
+            $eluRaw = if ($null -ne $entry.PSObject.Properties['lastUpdate']) { $entry.lastUpdate } else { $null }
+            $elu = if ($eluRaw -is [System.DateTimeOffset]) {
+                $eluRaw.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+            } elseif ($eluRaw -is [System.DateTime]) {
+                $eluRaw.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+            } else {
+                [string]$eluRaw
+            }
+            if ([string]::IsNullOrWhiteSpace($eg) -or [string]::IsNullOrWhiteSpace($elu)) {
+                throw "BLOCK: ApprovedOlderOverwritePath contem entrada sem guid ou lastUpdate."
+            }
+            $approvedOlderOverwriteKeys["$eg|$elu"] = $true
+        }
+    }
+
     $writeResults = @()
     if (-not $VerifyOnly -and -not $sdtGuidChurnBlocked) {
         foreach ($item in $items) {
             $itemCrossFlow = $crossFlowKeys.Contains("$($item.FolderType)|$($item.NormalizedName)")
-            $writeResults += Write-ItemToDestination -Item $item -Root $DestinationRoot -CrossFlowCollision $itemCrossFlow
+            $writeResults += Write-ItemToDestination -Item $item -Root $DestinationRoot -CrossFlowCollision $itemCrossFlow -CaseSensitiveCompare:$CaseSensitiveContentCompare -ApprovedOlderOverwriteKeys $approvedOlderOverwriteKeys
         }
     }
 
@@ -1371,6 +1422,8 @@ try {
     $unchangedCount = @($writeResults | Where-Object { $_.Status -eq "unchanged" }).Count
     $skippedOlderLastUpdateCount = @($writeResults | Where-Object { $_.Status -eq "skipped-older-lastUpdate" }).Count
     $normalizedFileNamesCount = @($writeResults | Where-Object { $_.WasNormalized }).Count
+    $updatedOlderApprovedNames = @($writeResults | Where-Object { $_.OlderOverwriteApproved -eq $true } | ForEach-Object { "$($_.FolderType):$($_.LogicalName)" } | Sort-Object)
+    $updatedOlderApprovedCount = $updatedOlderApprovedNames.Count
 
     # Listas nominais (dado de maquina): "Tipo:Nome" por status, ordenadas e estaveis.
     # Construidas como array e expostas como propriedade de pscustomobject: ConvertTo-Json
