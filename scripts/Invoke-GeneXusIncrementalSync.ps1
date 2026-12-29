@@ -706,7 +706,7 @@ try {
         ReportPath                  = $syncReportPath
         KeepReport                  = $true
         ParallelKbRoot              = $resolvedParallelKbRoot
-        ExpectedItems               = $expectedCanonicalItems
+        ExpectedItems               = ($expectedCanonicalItems -join ',')
         CaseSensitiveContentCompare = $true
     }
     if (Test-Path -LiteralPath $kbMetadataPath -PathType Leaf) {

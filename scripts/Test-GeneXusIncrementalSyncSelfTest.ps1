@@ -9,6 +9,7 @@ Self-test sintetico da Rodada 3:
 4. Invoke-GeneXusIncrementalSync.ps1 recusa sync-state.json ausente sem bootstrap explicito (exit 45).
 5. Get-IndexObjectsByGuid retorna file_path e Get-XmlObjectNameByGuid resolve o @name real do XML (ex.: ':' sanitizado para '_' no nome do arquivo), evitando falso-positivo de rename em ThemeClass.
 6. Invoke-GeneXusIncrementalSync.ps1 recusa -BootstrapExportAll sem -BootstrapFromTimestampUtc com exit 45 (bootstrap-export-all-not-implemented), sem crash de referencia nula.
+7. Sync-GeneXusXpzToXml.ps1 via pwsh -NoProfile -File recebe ExpectedItems com 2+ itens unidos por ',' (incluindo ':' no nome) sem erro de parametro duplicado.
 #>
 
 Set-StrictMode -Version Latest
@@ -175,6 +176,48 @@ conn.close()
     }
     if ($realName -ceq 'ImageHandCenter:Hover') {
         throw "Case 5 failed: ordinal comparison must still distinguish case-only rename"
+    }
+
+    # 7. ExpectedItems with 2+ items joined by ',' via pwsh -NoProfile -File splat (no duplicate parameter error)
+    $dest7 = Join-Path $tmpRoot 'acervo7'
+    New-Item -ItemType Directory -Path $dest7 -Force | Out-Null
+    $guid7a = '33333333-3333-4333-8333-333333333333'
+    $guid7b = '44444444-4444-4444-8444-444444444444'
+    $pkg7 = Join-Path $tmpRoot 'pkg7.xml'
+    $xml7 = @"
+<ExportFile>
+  <KMW>
+    <MajorVersion>4</MajorVersion>
+    <MinorVersion>0</MinorVersion>
+    <Build>188745</Build>
+  </KMW>
+  <Objects>
+    <Object guid="$guid7a" name="DomMultiA" type="00972a17-9975-449e-aab1-d26165d51393" lastUpdate="2026-12-29T10:00:00.0000000Z" user="test">
+      <Properties><Property><Name>Description</Name><Value>a</Value></Property></Properties>
+    </Object>
+    <Object guid="$guid7b" name="DomMultiB" type="00972a17-9975-449e-aab1-d26165d51393" lastUpdate="2026-12-29T10:00:00.0000000Z" user="test">
+      <Properties><Property><Name>Description</Name><Value>b</Value></Property></Properties>
+    </Object>
+  </Objects>
+</ExportFile>
+"@
+    [System.IO.File]::WriteAllText($pkg7, $xml7, $utf8NoBom)
+    $rep7 = Join-Path $tmpRoot 'rep7.json'
+    $expected7 = @('Domain:DomMultiA', 'Domain:DomMultiB') -join ','
+    $syncArgs7 = @{
+        InputPath                   = $pkg7
+        DestinationRoot             = $dest7
+        ReportPath                  = $rep7
+        KeepReport                  = $true
+        ExpectedItems               = $expected7
+        CaseSensitiveContentCompare = $true
+    }
+    & pwsh -NoProfile -File $syncScript @syncArgs7 | Out-Null
+    $exit7 = $LASTEXITCODE
+    if ($exit7 -ne 0) { throw "Case 7 failed: Sync-GeneXusXpzToXml.ps1 exit=$exit7" }
+    $r7 = Get-Content -LiteralPath $rep7 -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([int]$r7.Summary.ExpectedItemsCount -ne 2 -or [int]$r7.Summary.ExpectedReturnedCount -ne 2 -or [int]$r7.Summary.ExpectedMissingCount -ne 0) {
+        throw "Case 7 failed: expected 2/2/0, got $($r7.Summary.ExpectedItemsCount)/$($r7.Summary.ExpectedReturnedCount)/$($r7.Summary.ExpectedMissingCount)"
     }
 
     Write-Output 'GENEXUS_INCREMENTAL_SYNC_SELFTEST_OK'
