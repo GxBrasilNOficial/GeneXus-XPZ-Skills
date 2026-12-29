@@ -1506,8 +1506,12 @@ try {
                         }
                         $actual = $invByGuid[$eg]
                         $actualType = if ($null -ne $actual.PSObject.Properties['typeName']) { [string]$actual.typeName } elseif ($null -ne $actual.PSObject.Properties['type']) { [string]$actual.type } else { '' }
+                        $actualName = if ($null -ne $actual.PSObject.Properties['name']) { [string]$actual.name } else { '' }
                         if (-not [string]::IsNullOrWhiteSpace($et) -and -not [string]::IsNullOrWhiteSpace($actualType) -and -not $actualType.Equals($et, [System.StringComparison]::OrdinalIgnoreCase)) {
                             $guidMismatches.Add("tipo divergente para GUID $eg ($en): esperado='$et' encontrado='$actualType'")
+                        }
+                        if (-not [string]::IsNullOrWhiteSpace($en) -and -not [string]::IsNullOrWhiteSpace($actualName) -and $actualName -cne $en) {
+                            $guidMismatches.Add("nome divergente para GUID $eg ($et): esperado='$en' encontrado='$actualName'")
                         }
                     }
                 }

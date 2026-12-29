@@ -51,6 +51,8 @@ param(
 
     [string]$ApprovedOlderOverwritePath,
 
+    [string]$ApprovedSdtItemGuidChurnPath,
+
     [switch]$AllowTimestampRegression,
 
     [switch]$ResumePendingAttempt,
@@ -96,6 +98,7 @@ if (-not [string]::IsNullOrWhiteSpace($PhysicalKbId)) { $forwardArgs.PhysicalKbI
 if (-not [string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) { $forwardArgs.BootstrapFromTimestampUtc = $BootstrapFromTimestampUtc }
 if ($BootstrapExportAll.IsPresent) { $forwardArgs.BootstrapExportAll = $true }
 if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) { $forwardArgs.ApprovedOlderOverwritePath = $ApprovedOlderOverwritePath }
+if (-not [string]::IsNullOrWhiteSpace($ApprovedSdtItemGuidChurnPath)) { $forwardArgs.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath }
 if ($AllowTimestampRegression.IsPresent) { $forwardArgs.AllowTimestampRegression = $true }
 if ($ResumePendingAttempt.IsPresent) { $forwardArgs.ResumePendingAttempt = $true }
 if ($DryRun.IsPresent) { $forwardArgs.DryRun = $true }

@@ -46,6 +46,8 @@ param(
 
     [string]$ApprovedOlderOverwritePath,
 
+    [string]$ApprovedSdtItemGuidChurnPath,
+
     [switch]$AllowTimestampRegression,
 
     [switch]$ResumePendingAttempt,
@@ -480,6 +482,14 @@ try {
                 exitCode = 46
                 stage = 'inbox-not-empty'
                 blockingReasons = @("Retomada exige que o unico .xpz na entrada seja '$expectedFullPath' (encontrado(s): $(($inboxXpz.Name) -join ', ')).")
+            })
+        }
+        if ($state['physicalKbId'] -ne $effectivePhysicalKbId) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'kb-identity-mismatch'
+                blockingReasons = @("physicalKbId divergente na retomada (estado=$($state['physicalKbId']) vs atual=$effectivePhysicalKbId).")
             })
         }
         $resumingPendingAttempt = $true
@@ -929,6 +939,9 @@ try {
     }
     if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) {
         $syncArgs.ApprovedOlderOverwritePath = $ApprovedOlderOverwritePath
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ApprovedSdtItemGuidChurnPath)) {
+        $syncArgs.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
     }
     if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $syncArgs.CatalogOverridePath = $CatalogOverridePath }
 

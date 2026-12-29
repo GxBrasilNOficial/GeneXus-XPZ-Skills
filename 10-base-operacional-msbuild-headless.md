@@ -786,7 +786,7 @@ O contrato base é centralizado em `scripts/GeneXusMsBuildWatcherSupport.ps1`; e
 Parâmetros específicos de exportação:
 
 - `-XpzPath`
-- `-ObjectList` (nome canônico da seleção por nome; sinônimo aceito `-ObjectNames`; tipo `[string[]]`, aceita string única ou array; export seletivo: formato `Tipo:Nome`; exige `-ParallelKbRoot` ou `-IndexPath` — pré-validação `objectListPreflight`, estágio `pre-export-identity`, exit **35** se houver homônimo, índice ausente/inválido ou caminho explícito de catálogo indisponível; ver `10a-gx-export-task-labels.md`)
+- `-ObjectList` (nome canônico da seleção por nome; sinônimo aceito `-ObjectNames`; tipo `[string[]]`, aceita string única ou array; export seletivo: formato `Tipo:Nome`; exige `-ParallelKbRoot` ou `-IndexPath` — pré-validação `objectListPreflight`, estágio `pre-export-identity`, exit **35** se houver homônimo sem exceção de identidade viva via `-ExpectedObjectsJsonPath`, índice ausente/inválido ou caminho explícito de catálogo indisponível; ver `10a-gx-export-task-labels.md`)
 - `-ParallelKbRoot` / `-IndexPath` — um deles é obrigatório com `-ObjectList` preenchido e sem `-ExportAll`/exportação full. `-CatalogOverridePath` é opcional. Com apenas `-IndexPath`, o PowerShell não descobre o override convencional. Para usar catálogo local, informe `-ParallelKbRoot` ou `-CatalogOverridePath`. O inventário pós-exportação seletiva usa o mesmo contexto de catálogo.
 - `-DependencyType` (em export seletivo/cirúrgico que deve conter somente a lista nominal, usar `"None"`)
 - `-ReferenceType` (em export seletivo/cirúrgico que deve conter somente a lista nominal, usar `"None"`)
