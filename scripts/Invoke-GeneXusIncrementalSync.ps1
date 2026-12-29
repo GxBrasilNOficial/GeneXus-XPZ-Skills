@@ -559,9 +559,9 @@ try {
     $rawKbName = if (-not [string]::IsNullOrWhiteSpace([string]$fullList.kbName)) { [string]$fullList.kbName } else { Split-Path -Leaf $resolvedKbPath }
     $safeKbName = ([regex]::Replace($rawKbName, '[^A-Za-z0-9._-]+', '_')).Trim('_')
     if ([string]::IsNullOrWhiteSpace($safeKbName)) { $safeKbName = 'kb' }
-    $startStamp = $windowStartDto.UtcDateTime.ToString('yyyy-MM-dd-HH-mm-ss', [System.Globalization.CultureInfo]::InvariantCulture)
-    $endStamp = $windowEndDto.UtcDateTime.ToString('yyyy-MM-dd-HH-mm-ss', [System.Globalization.CultureInfo]::InvariantCulture)
-    $runBaseName = "${safeKbName}_inc-sync_${startStamp}_a_${endStamp}"
+    $startStamp = $windowStartDto.ToLocalTime().ToString('yyyyMMddTHHmmsszzz', [System.Globalization.CultureInfo]::InvariantCulture).Replace(':', '')
+    $endStamp = $windowEndDto.ToLocalTime().ToString('yyyyMMddTHHmmsszzz', [System.Globalization.CultureInfo]::InvariantCulture).Replace(':', '')
+    $runBaseName = "${safeKbName}_IncSync_${startStamp}_a_${endStamp}"
     $xpzPath = Join-Path $resolvedWorkingDir "$runBaseName.xpz"
     $exportLogPath = Join-Path $resolvedWorkingDir "$runBaseName.export.json"
     $objectListSpec = (@($exportable | ForEach-Object { [string]$_.exportObjectListItem })) -join ';'
