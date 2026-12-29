@@ -2,11 +2,11 @@
 
 > **Natureza:** plano de trabalho (**v4 congelada**, pós 4 rodadas de revisão por pares em 2026-12-28/29), não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** **design congelado em papel por decisão humana em 2026-12-29** após 4 rodadas de revisão por pares (5 famílias: `google`, `openai`, `anthropic`, `opencode-go`, `xai`; na r4, `google` e `opencode-go` emitiram `sem gaps` e os 5 ajustes finais de `anthropic`, `xai` e `openai` foram incorporados abaixo). **`vNextState`:** `resubmissionDeclinedByHuman` (motivo: *"prova transferida para implementação/self-test após 4 rodadas de revisão por pares"*). Não declarar convergência formal de papel — a prova segue para implementação e testes.
+**Estado:** **pausado após implementação da Rodada 2 (2026-12-29, commit `23b66e6a`, sem push)**. O design v4 foi congelado em papel em 2026-12-29 (`vNextState`: `resubmissionDeclinedByHuman`) após 4 rodadas de revisão por pares (5 famílias: `google`, `openai`, `anthropic`, `opencode-go`, `xai`). Os itens headless da Rodada 2 estão implementados e provados na KB autorizada `C:\KBs\wsEducacaoSpTeste`; restam apenas as 2 provas dependentes da IDE e o alinhamento documental antes de iniciar a Rodada 3.
 
 **Objetivo:** permitir que o agente sincronize com o acervo os **objetos criados e alterados na versão principal da KB cujo `Timestamp` avançou** desde o último corte confirmado (mais os consumidores detectados em caso de rename). Exclusões e arquivos órfãos de rename ficam fora do escopo incremental automático (reconciliação/snapshot completo periódico).
 
-**Próximo passo:** (1) implementar e provar a Rodada 2 (fonte C#, cache local, `Invoke-GeneXusKbListObjects.ps1`, `--exact-name` apenas no preflight, conferência de GUID antes de publicar, XPZ real com `;` e `-DependencyType "None" -ReferenceType "None"`, e provas reais para encolher `unverified`); (2) testar `sync`/materialização com `lastUpdate` antigo sobre objeto **já existente** no acervo, alteração de `Index` na IDE e `Timestamp` dos consumidores após rename na IDE; (3) só então implementar a orquestração da Rodada 3 (`Invoke-GeneXusIncrementalSync.ps1` + `sync-state.json`). Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
+**Próximo passo:** (1) executar na IDE em `C:\KBs\wsEducacaoSpTeste` as 2 provas pendentes da Rodada 2 — criar/alterar um `Index` e medir o `Timestamp` da `Table` dona, e renomear um `Domain` (e um tipo `queryableByKbIntelligence = false`) para medir o `Timestamp` dos consumidores; (2) alinhar `10a-gx-export-task-labels.md` (e demais docs da Rodada 2) com as promoções provadas de `WebComponent`, `MasterPage` e `Attribute`; (3) só então iniciar a implementação da Rodada 3 (`Invoke-GeneXusIncrementalSync.ps1`, `sync-state.json`, recibo estruturado, `resolutions`, `-ceq` no caminho incremental e detecção de rename/órfão de GUID duplicado). Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
 
 ## O que já se sabe
 
@@ -92,6 +92,33 @@ Protótipo temporário fora do repositório (`ListChangedObjectsProbe`, herdando
 3. Testar **`sync`/materialização** com `lastUpdate` antigo **sobre um objeto já existente no acervo** (confirmar `skipped-older-lastUpdate` e `ARCHIVE_STATUS`).
 4. Medir o `Timestamp` dos consumidores após rename de `Domain` (e de um tipo `queryableByKbIntelligence = false`) na IDE, e medir criação/alteração de **`Index`** vs `Timestamp` da `Table` dona.
 5. Validar `Type`, `Module` e `Pattern` e executar provas reais para encolher `unverified` (começando por `WebComponent`/`MasterPage` → `WebPanel:Nome` e `Attribute:Nome` **até `syncPublication.published == true` e materialização**, não apenas geração do XPZ).
+
+### Status da implementação e provas (2026-12-29, commit `23b66e6a`)
+
+**Entregas implementadas (sem `.dll` no Git):**
+
+- [`scripts/msbuild-tasks/ListChangedObjects/ListChangedObjectsTask.cs`](../scripts/msbuild-tasks/ListChangedObjects/ListChangedObjectsTask.cs): task MSBuild somente leitura com filtros inclusivos `LastUpdate*`/`Timestamp*` (RFC 3339 com fuso explícito, interseção `AND`, rejeição de janela invertida e `DateTime.Kind` inesperado), `Type`, `Module`, `Pattern`, cabeçalho de identidade da KB (`kbName`, `kbGuid`, `versionGuid`, `activeVersion`, `activeEnvironment`) e escrita atômica UTF-8 sem BOM preservando `.fffffffZ` (`0001-01-01T00:00:00.0000000` sem `Z` para `MinValue`).
+- [`scripts/Invoke-GeneXusKbListObjects.ps1`](../scripts/Invoke-GeneXusKbListObjects.ps1): compilação com `csc.exe` 4.x `/platform:x86` em `%LOCALAPPDATA%\GeneXus-XPZ-Skills\msbuild-tasks\<hash-cs>-<hash-gx-refs>\` com escrita atômica; reúso de `Test-GeneXusMsBuildSetup.ps1` (checagem **informativa** de `csc.exe` 4.x; bloqueante apenas no wrapper novo), `Invoke-GeneXusMsBuildKbConcurrencyCheck` (exit 46), `/nodeReuse:false`, caminhos fora de `Program Files (x86)` e filtro de ruído de `stderr`; `Format-IsoTimestampExact` contra coerção de datas do `ConvertFrom-Json`.
+- [`scripts/Query-KbIntelligenceIndex.py`](../scripts/Query-KbIntelligenceIndex.py) / [`.ps1`](../scripts/Query-KbIntelligenceIndex.ps1) e [`scripts/GeneXusObjectListIdentityPreflight.ps1`](../scripts/GeneXusObjectListIdentityPreflight.ps1): `--exact-name` / `-ExactName` usado apenas no preflight (sem alterar o padrão substring de `search-objects`) e `-LiveKbObjects` para rebaixar homonímia entre tipos distintos no índice defasado para aviso (`ambiguous_live_kb_warning`).
+- [`scripts/Get-GeneXusImportPackageObjectInventory.ps1`](../scripts/Get-GeneXusImportPackageObjectInventory.ps1): conciliação de `Attribute:Nome` pedido explicitamente contra `<Attributes>`, mantendo `attributesTopLevelUnreconciled` para atributos não pedidos.
+- [`scripts/Invoke-GeneXusXpzExport.ps1`](../scripts/Invoke-GeneXusXpzExport.ps1): parâmetro opcional `-ExpectedObjectsJsonPath`, repassando identidades vivas ao preflight e conferindo GUID/tipo contra `package-inventory.json` (`.items`) **antes** de `Publish-XpzForSync`.
+
+**Provas concluídas na pausa:**
+
+- *Setup e sintaxe:* 6 `.ps1` sem erros de parse, `py_compile` OK, `git diff --check` limpo; `Test-GeneXusMsBuildSetup.ps1` retornou `exit=0` com `C# compiler (csc.exe 4.x, informative) = ok`.
+- *Listagem e cache:* `1.622` objetos varridos em `3.921 ms` (`14.846 ms` MSBuild), cache `3eef1c12e2b633a7-a038b7ce72755de8` (`cacheHit=True` nas execuções seguintes).
+- *Bordas de `Timestamp` (`T = 2026-12-29T01:26:36Z`) e filtros:* `ts-eq=1`, `ts-tm1=0`, `ts-tp1=0`, `ts-range=1`, `and-match=1`, `and-miss=0`; `-Type 'Domain' -Pattern 'domainProbe' -Module 'Root Module'` retornou `2` objetos; `ts-eq.json` bruto preservou `2026-12-27T12:00:00.0000000Z` e `2026-12-29T01:26:36.0000000Z`.
+- *`--exact-name` vs substring:* `Escola` retornou `65` itens no modo padrão substring e `2` com `-ExactName` (`Table:Escola, Transaction:Escola`).
+- *Export seletivo com `;` e `None`/`None`:* `Domain:domainProbeTmp4Renamed;Domain:domainProbeOldLu;Procedure:procProbeB120_Opt1B` → `exit=0`, `msBuildExitCode=0`, `totalObjects=3`, `missing=0`, `extras=0`.
+- *Recusa por GUID divergente antes da publicação:* `-PublishForSync` com GUID falso em `-ExpectedObjectsJsonPath` → `published=False`, `guidCheckOk=False` e `0` arquivos extras na caixa de entrada.
+- *Redução de `unverified` (export + GUID + materialização isolada em `Temp\round2-sync-probe`):* `WebComponent:EscolaGeneral` (`WebPanel:EscolaGeneral`, `d8737fa4-88ca-4758-8264-2cabaa572dd4`), `MasterPage:MasterPrompt` (`WebPanel:MasterPrompt`, `a35a2173-b6d6-42e5-8723-c5f4d5aead23`) e `Attribute:ArquivoNomeOriginal` (`36479911-3b69-4688-a119-7bfd162bf7d4`, `attrUnreconciled=False`, `missing=0`, `extras=0`, `AttributesBlockCount=1`), todos com `exit=0`, `Created=1`, `MissingAfterVerification=0`, `MismatchesAfterVerification=0`. Os 3 tipos foram promovidos para `exportable` em `Invoke-GeneXusKbListObjects.ps1` (`unverified` em `wsEducacaoSpTeste`: `231 → 51`; `exportable`: `1.356 → 1.536`, `94,7%`). *(Nota: a materialização foi provada em acervo isolado; se exigido no fechamento, confirmar também `syncPublication.published == true` + sync em pasta paralela de ensaio.)*
+- *`sync` com `lastUpdate` antigo sobre objeto já existente:* `wc-EscolaGeneral.xpz` sobre XML isolado com `lastUpdate="2099-01-01T00:00:00.0000000Z"` → `exit=0`, `SkippedOlderLastUpdate=1`, `SkippedOlderLastUpdateNames=["WebPanel:EscolaGeneral"]` (confirma por que a Rodada 3 não pode confiar apenas em `exit=0` ou `ARCHIVE_STATUS: archived`).
+
+**Pendente para retomar (antes da Rodada 3):**
+
+- **Provas na IDE (`C:\KBs\wsEducacaoSpTeste`):** criar/alterar um `Index` vs `Timestamp` da `Table` dona; renomear um `Domain` e um tipo `queryableByKbIntelligence = false` para medir o `Timestamp` dos consumidores.
+- **Alinhamento documental:** atualizar `10a-gx-export-task-labels.md` (e docs relacionados no fechamento) com as promoções provadas.
+- **Artefatos efêmeros desta pausa:** `Temp\round2-list-probe\` e `Temp\round2-sync-probe\` permanecem locais e fora do Git.
 
 ## Rodada 3 — Retomar do último corte confirmado
 
