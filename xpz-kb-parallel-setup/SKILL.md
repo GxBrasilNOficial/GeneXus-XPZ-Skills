@@ -10,6 +10,7 @@ Define e valida a estrutura inicial da pasta paralela da KB usada ao redor de um
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
 > - **Invariantes críticas:** nunca gravar na pasta nativa da KB nem manualmente em `ObjetosDaKbEmXml`; nunca assumir o tipo de um diretório em `ObjetosDaKbEmXml` sem verificar GUID no XML; nunca manter lote ativo na raiz de `ObjetosGeradosParaImportacaoNaKbNoGenexus` (usar `NomeCurto_GUID_YYYYMMDD`); nunca triar, copiar ou apagar arquivos ao migrar `XpzExportadosPelaIDE` (renomear a pasta inteira); nunca propor essa migração sem informar a premissa de que tudo nela já foi sincronizado (sem triagem por nome); nunca declarar `tudo certo` / `wrappers_atualizados` sem concluir verificações de naming e aderência.
 > - **Mapa de seções críticas (após 46 KB):** `## RESPONSABILIDADES`, `## WRAPPERS LOCAIS ESPERADOS`, `## CAPACIDADE DE IMPORTAÇÃO HEADLESS`, `## ESTADOS DE CONCLUSAO DO SETUP`, `## WORKFLOW`, `## CONSTRAINTS`; e, com `areas-xpz/estrutura` diferente de `OK`, `### Migração das áreas de XPZ`, que deve ser lida antes de montar o plano.
+> - **Sincronização incremental automática (KB viva → pasta paralela):** para perguntas ou execução de sync da KB viva, carregar também `xpz-sync` (`scripts/Invoke-GeneXusIncrementalSync.ps1`, `sync-state.json`, trava `pendingRenames[]` `exit 47`, pacote `<KbName>_IncSync_<inicio>_a_<fim>.xpz`) e `xpz-msbuild-import-export` (`scripts/Invoke-GeneXusKbListObjects.ps1`). Moldes opcionais de wrappers locais: `examples/List-KbObjects.example.ps1` e `examples/Sync-KbIncremental.example.ps1`.
 
 ---
 
@@ -599,6 +600,13 @@ Referencia rápida para decidir o peso operacional da ausencia de cada wrapper. 
 - Piloto: antes da decisão de adoção, o molde pode ser executado direto de `examples/`, com `-SharedSkillsRoot` explícito, sem cópia para `scripts\`.
 - Manutenção: parâmetro público novo no motor precisa entrar no molde na mesma mudança; `scripts/Test-XpzWrapperEngineParamMoldesSelfTest.ps1` reprova a diferença.
 - Efeito na assinatura: a presença do molde em `examples\` muda a assinatura do contrato de setup. Depois de copiar ou atualizar o molde, executar a auditoria de setup e gravar o timestamp pelo procedimento desta skill; não é "até copiar o wrapper".
+
+### Wrappers de sincronização incremental (`List-<NomeKb>KbObjects.ps1` e `Sync-<NomeKb>KbIncremental.ps1`, opcionais)
+
+- Moldes: `examples/List-KbObjects.example.ps1` (repassa para `Invoke-GeneXusKbListObjects.ps1`) e `examples/Sync-KbIncremental.example.ps1` (repassa para `Invoke-GeneXusIncrementalSync.ps1`), ambos sempre com `-ParallelKbRoot` e saídas padrão sob `<ParallelKbRoot>\Temp\`.
+- Adoção: copiar para `scripts\List-<NomeKb>KbObjects.ps1` e `scripts\Sync-<NomeKb>KbIncremental.ps1` quando a KB adotar o fluxo incremental automático (`sync-state.json` versionado na raiz), ajustar `-SharedSkillsRoot` ao caminho local de `GeneXus-XPZ-Skills` e registrar no `AGENTS.md` local.
+- Opcionais: a ausência dos wrappers não é pendência do inventário enquanto a KB usar apenas sync manual (`Update-<NomeKb>KbFromXpz.ps1`).
+- Validações e códigos de saída continuam sendo os dos motores (`0/17/46/90` na listagem; `0/45/46/47/48/49/90` no sync incremental, incluindo a trava persistente `pendingRenames[]` em `exit 47`). Pacotes gerados seguem `<KbName>_IncSync_<YYYYMMDDTHHmmss±HHmm>_a_<YYYYMMDDTHHmmss±HHmm>.xpz`.
 
 ### Remediações de máquina (fora de wrapper)
 
