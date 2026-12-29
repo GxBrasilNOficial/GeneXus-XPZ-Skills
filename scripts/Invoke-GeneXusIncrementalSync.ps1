@@ -377,6 +377,25 @@ try {
             stage = 'sync-state-missing'
             blockingReasons = @('sync-state.json ausente. O primeiro corte exige bootstrap explicito (-BootstrapFromTimestampUtc <ISO-8601-UTC>).')
         })
+    } else {
+        # Exigir fuso explicito (Z ou +-HH:mm) e recusar data futura no bootstrap
+        if ($BootstrapFromTimestampUtc.Trim() -notmatch '(?i)(Z|[+-]\d{2}:\d{2})$') {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'bootstrap-timestamp-missing-offset'
+                blockingReasons = @("BootstrapFromTimestampUtc exige fuso explicito ('Z' ou '±HH:mm'): '$BootstrapFromTimestampUtc'.")
+            })
+        }
+        $bootCheckDto = Parse-UtcDateTimeOffset -Raw $BootstrapFromTimestampUtc
+        if ($bootCheckDto -gt [System.DateTimeOffset]::UtcNow) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'bootstrap-timestamp-in-future'
+                blockingReasons = @("BootstrapFromTimestampUtc no futuro nao permitido: '$BootstrapFromTimestampUtc'.")
+            })
+        }
     }
 
     # 4. TRAVA GERAL PERSISTENTE DE RENAME (antes de qualquer acao!)
@@ -449,6 +468,17 @@ try {
         $currentMaxTsUtc = if ($pa.Contains('maxTimestampSeenUtc') -and $null -ne $pa['maxTimestampSeenUtc']) { Format-UtcIso -Value $pa['maxTimestampSeenUtc'] } else { Format-UtcIso -Value $state['maxTimestampSeenUtc'] }
         $runBaseName = [System.IO.Path]::GetFileNameWithoutExtension($paPubPath)
         $exportedCountForReceipt = $expectedCanonicalItems.Count
+
+        if ($DryRun.IsPresent) {
+            Write-ResultJson -ExitCode 0 -Payload ([ordered]@{
+                status = 'ok'
+                exitCode = 0
+                stage = 'dry-run-resume'
+                publishedXpzPath = $publishedXpzPath
+                sha256 = $publishedSha256
+                expectedCanonicalItems = $expectedCanonicalItems
+            })
+        }
     }
 
     if (-not $resumingPendingAttempt) {
@@ -776,9 +806,28 @@ try {
     if (-not [string]::IsNullOrWhiteSpace($EnvironmentName)) { $exportArgs.EnvironmentName = $EnvironmentName }
     if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $exportArgs.CatalogOverridePath = $CatalogOverridePath }
 
-    $exportRaw = & pwsh -NoProfile -File $exportScript @exportArgs | Out-String
-    $exportExit = $LASTEXITCODE
-    $exportDiag = Get-Content -LiteralPath $exportLogPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $exportRaw = $null
+    $exportExit = 0
+    $exportDiag = $null
+    try {
+        $exportRaw = & pwsh -NoProfile -File $exportScript @exportArgs | Out-String
+        $exportExit = $LASTEXITCODE
+        if (-not (Test-Path -LiteralPath $exportLogPath -PathType Leaf)) {
+            throw "Log de exportacao nao foi criado: $exportLogPath"
+        }
+        $exportDiag = Get-Content -LiteralPath $exportLogPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        # Nada foi publicado na entrada se o export falhou antes de confirmar syncPublication.
+        $state['pendingAttempt'] = $null
+        Save-SyncStateAtomic -State $state
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'export-exception-before-publish'
+            exportExitCode = $exportExit
+            blockingReasons = @("Excecao antes de confirmar publicacao do export: $($_.Exception.Message). pendingAttempt limpo e corte NAO avancado.")
+        })
+    }
 
     $syncPub = if ($null -ne $exportDiag.PSObject.Properties['syncPublication']) { $exportDiag.syncPublication } else { $null }
     if ($exportExit -ne 0 -or $null -eq $syncPub -or $syncPub.published -ne $true) {
@@ -950,7 +999,20 @@ try {
         })
     }
 
-    # 9c. Arquivar XPZ consumido em XpzJaSincronizados (com verificacao de SHA-256)
+    # 9c. Re-verificar estabilidade da janela ANTES de arquivar o XPZ (assim uma falha mantem o pacote retomavel na entrada)
+    $recheckLog2 = Join-Path $resolvedWorkingDir "$runBaseName.recheck.json"
+    $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
+    $recheck2Keys = Get-WindowIdentityKeys -Objects @($recheck2.objects)
+    if (($recheck2Keys -join ',') -ne ($origWindowKeys -join ',')) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'window-unstable-on-recheck'
+            blockingReasons = @('Janela fechada mudou apos sync (visibilidade tardia); XPZ preservado na entrada, pendingAttempt aberto e corte NAO avancado.')
+        })
+    }
+
+    # 10. Arquivar XPZ consumido em XpzJaSincronizados (com verificacao de SHA-256)
     $archiveDir = Join-Path $resolvedParallelKbRoot 'XpzJaSincronizados'
     $packageFileName = [System.IO.Path]::GetFileName($publishedXpzPath)
     $archivedPath = Join-Path $archiveDir $packageFileName
@@ -987,19 +1049,6 @@ try {
             exitCode = 48
             stage = 'archive-post-move-sha256-mismatch'
             blockingReasons = @("SHA-256 pos-movimentacao divergiu em $archivedPath; pendingAttempt preservado e corte NAO avancado.")
-        })
-    }
-
-    # 10. Re-verificacao de janela estavel antes de gravar novo corte
-    $recheckLog2 = Join-Path $resolvedWorkingDir "$runBaseName.recheck.json"
-    $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
-    $recheck2Keys = Get-WindowIdentityKeys -Objects @($recheck2.objects)
-    if (($recheck2Keys -join ',') -ne ($origWindowKeys -join ',')) {
-        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
-            status = 'blocked'
-            exitCode = 48
-            stage = 'window-unstable-on-recheck'
-            blockingReasons = @('Janela fechada mudou apos sync (visibilidade tardia); pendingAttempt preservado e corte NAO avancado.')
         })
     }
 

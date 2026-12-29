@@ -535,3 +535,15 @@ metadata não é gravada. A leitura é encoding-aware
 - NUNCA misturar no mesmo commit da frente atual mudanças paralelas sem decisão explícita só porque aparecem no mesmo workspace
 - NUNCA omitir a estrutura de três partes (`objetos-foco que voltaram`, `objetos-foco que não voltaram`, `retorno oficial adicional da KB`) no handoff quando o contexto da conversa identificar uma frente ativa com objetos-foco conhecidos — isso é obrigatório independentemente de `-ExpectedItems` estar disponível no wrapper
 - No fluxo incremental automático (`scripts/Invoke-GeneXusIncrementalSync.ps1`), manter `sync-state.json` (versionado na raiz da pasta paralela) e nunca contornar a trava persistente `pendingRenames[]` (`exit 47`, aceita `N` objetos renomeados simultâneos). O pacote gerado segue `<KbName>_IncSync_<inicio>_a_<fim>.xpz` (ISO 8601 básico com fuso local da máquina, ex.: `20261229T105201-0300`). `Sync-GeneXusXpzToXml.ps1` recebe `-CaseSensitiveContentCompare` (`-ceq`) e, quando houver autorização explícita para sobrescrita mais antiga, `-ApprovedOlderOverwritePath` (restrito ao par exato `(guid, lastUpdate)`).
+
+### Recuperação de bloqueios do sync incremental (`sync-state.json`)
+
+| Exit / Estágio | Causa | Recuperação prevista |
+| --- | --- | --- |
+| `45` / `sync-state-missing` | Primeiro corte sem `sync-state.json` | Informar `-BootstrapFromTimestampUtc` com fuso explícito (`Z` ou `±HH:mm`) e data não futura. |
+| `45` / `timestamp-regression-detected` | `maxTimestampSeenUtc` caiu (objeto mais recente excluído ou backup restaurado) | Confirmar que não é restauração indevida de backup e reexecutar com `-AllowTimestampRegression`. |
+| `46` / `pending-attempt-exists` | Tentativa anterior publicou `.xpz` na entrada e parou no sync/índice/recheck | Corrigir a causa (ex.: fornecer `-ApprovedOlderOverwritePath`) e reexecutar com `-ResumePendingAttempt`. Com `-DryRun`, apenas valida pacote e SHA-256 (`dry-run-resume`). |
+| `47` / `rename-detected-locked` ou `pending-renames-lock` | 1 ou `N` objetos renomeados (consumidores não avançam `Timestamp` na KB) | Exportar e materializar os consumidores de **todos** os itens listados em `pendingRenames[]` (ou `-FullSnapshot`), conferir ausência de órfão do mesmo GUID no acervo e, só então com decisão humana, limpar manualmente `pendingRenames: []` em `sync-state.json`. |
+| `48` / `export-or-publish-failed` ou `export-exception-before-publish` | Falha antes de publicar na entrada | `pendingAttempt` já é limpo automaticamente; corrigir a causa e repetir. |
+| `48` / `sync-receipt-not-clean` | `SkippedOlderLastUpdate`, `ExpectedMissingCount` ou `CrossFlowCollisions` | Conferir o relatório; para sobrescrita mais antiga aprovada, gerar JSON `{ "entries": [{ "guid": "...", "lastUpdate": "..." }] }` e retomar com `-ResumePendingAttempt -ApprovedOlderOverwritePath <arquivo>`. |
+| `49` / `unresolved-eligibility` | Objeto na janela com elegibilidade não resolvida (ex.: `Index` → `index_requires_table`) | Registrar entrada em `resolutions` no `sync-state.json` com chave `<guid>|<timestampUtc>` e valor `{ "decision": "skip" }` após reconciliar manualmente a `Table`/objeto correspondente. |
