@@ -556,9 +556,14 @@ try {
     $expPayload = [ordered]@{ objects = @($exportable) }
     [System.IO.File]::WriteAllText($expectedPath, (($expPayload | ConvertTo-Json -Depth 8) + "`n"), (Get-Utf8NoBomEncoding))
 
-    $stamp = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
-    $xpzPath = Join-Path $resolvedWorkingDir "inc-sync-$stamp.xpz"
-    $exportLogPath = Join-Path $resolvedWorkingDir "inc-export-$stamp.json"
+    $rawKbName = if (-not [string]::IsNullOrWhiteSpace([string]$fullList.kbName)) { [string]$fullList.kbName } else { Split-Path -Leaf $resolvedKbPath }
+    $safeKbName = ([regex]::Replace($rawKbName, '[^A-Za-z0-9._-]+', '_')).Trim('_')
+    if ([string]::IsNullOrWhiteSpace($safeKbName)) { $safeKbName = 'kb' }
+    $startStamp = $windowStartDto.UtcDateTime.ToString('yyyy-MM-dd-HH-mm-ss', [System.Globalization.CultureInfo]::InvariantCulture)
+    $endStamp = $windowEndDto.UtcDateTime.ToString('yyyy-MM-dd-HH-mm-ss', [System.Globalization.CultureInfo]::InvariantCulture)
+    $runBaseName = "${safeKbName}_inc-sync_${startStamp}_a_${endStamp}"
+    $xpzPath = Join-Path $resolvedWorkingDir "$runBaseName.xpz"
+    $exportLogPath = Join-Path $resolvedWorkingDir "$runBaseName.export.json"
     $objectListSpec = (@($exportable | ForEach-Object { [string]$_.exportObjectListItem })) -join ';'
 
     # Gravar pendingAttempt antes da publicacao
@@ -575,7 +580,7 @@ try {
     $exportArgs = @{
         KbPath                  = $resolvedKbPath
         XpzPath                 = $xpzPath
-        WorkingDirectory        = (Join-Path $resolvedWorkingDir "exp-$stamp")
+        WorkingDirectory        = (Join-Path $resolvedWorkingDir "exp-$runBaseName")
         LogPath                 = $exportLogPath
         ObjectList              = $objectListSpec
         DependencyType          = 'None'
@@ -612,7 +617,7 @@ try {
 
     # 9. Sync com -CaseSensitiveContentCompare (-ceq) e -ExpectedItems canonicos
     $expectedCanonicalItems = @($exportable | ForEach-Object { '{0}:{1}' -f [string]$_.catalogTypeName, [string]$_.name })
-    $syncReportPath = Join-Path $resolvedWorkingDir "inc-sync-report-$stamp.json"
+    $syncReportPath = Join-Path $resolvedWorkingDir "$runBaseName.sync-report.json"
     $syncScript = Join-Path $scriptDir 'Sync-GeneXusXpzToXml.ps1'
     $syncArgs = @{
         InputPath                   = $publishedXpzPath
@@ -644,7 +649,7 @@ try {
     }
 
     # 10. Re-verificacao de janela estavel antes de gravar novo corte
-    $recheckLog2 = Join-Path $resolvedWorkingDir "inc-recheck-$stamp.json"
+    $recheckLog2 = Join-Path $resolvedWorkingDir "$runBaseName.recheck.json"
     $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
     $recheck2Guids = @($recheck2.objects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
     $orig2Guids = @($windowObjects | ForEach-Object { ([string]$_.guid).ToLowerInvariant() } | Sort-Object)
