@@ -49,6 +49,10 @@ param(
 
     [switch]$BootstrapExportAll,
 
+    [string]$ApprovedOlderOverwritePath,
+
+    [switch]$AllowTimestampRegression,
+
     [switch]$DryRun
 )
 
@@ -89,6 +93,8 @@ if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $forwardArgs.Cata
 if (-not [string]::IsNullOrWhiteSpace($PhysicalKbId)) { $forwardArgs.PhysicalKbId = $PhysicalKbId }
 if (-not [string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) { $forwardArgs.BootstrapFromTimestampUtc = $BootstrapFromTimestampUtc }
 if ($BootstrapExportAll.IsPresent) { $forwardArgs.BootstrapExportAll = $true }
+if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) { $forwardArgs.ApprovedOlderOverwritePath = $ApprovedOlderOverwritePath }
+if ($AllowTimestampRegression.IsPresent) { $forwardArgs.AllowTimestampRegression = $true }
 if ($DryRun.IsPresent) { $forwardArgs.DryRun = $true }
 
 & pwsh -NoProfile -File $enginePath @forwardArgs

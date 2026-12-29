@@ -778,8 +778,23 @@ try {
     }
     if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $syncArgs.CatalogOverridePath = $CatalogOverridePath }
 
-    & pwsh -NoProfile -File $syncScript @syncArgs | Out-Null
+    $syncOutput = & pwsh -NoProfile -File $syncScript @syncArgs 2>&1 | Out-String
     $syncExit = $LASTEXITCODE
+    if (-not (Test-Path -LiteralPath $syncReportPath -PathType Leaf)) {
+        $trimmedOut = $syncOutput.Trim()
+        $reason = if (-not [string]::IsNullOrWhiteSpace($trimmedOut)) {
+            "Sync falhou ou bloqueou antes de gravar o relatorio (exit $syncExit): $trimmedOut"
+        } else {
+            "Sync falhou ou bloqueou antes de gravar o relatorio (exit $syncExit)."
+        }
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'sync-failed-without-report'
+            syncExitCode = $syncExit
+            blockingReasons = @($reason, 'pendingAttempt preservado e corte NAO avancado.')
+        })
+    }
     $syncReport = Get-Content -LiteralPath $syncReportPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
     if ($syncExit -ne 0 -or
