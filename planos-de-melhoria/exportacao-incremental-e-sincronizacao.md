@@ -176,10 +176,10 @@ Script orquestrador dedicado (ex.: `Invoke-GeneXusIncrementalSync.ps1`), com **t
 
 - **`xpz-msbuild-import-export`** (Rodada 2): `Invoke-GeneXusKbListObjects.ps1`, `exportEligibility` (lista positiva), `LastUpdate` vs `Timestamp`, `-DependencyType "None" -ReferenceType "None"`, conferência de GUID antes de publicar, `syncPublication.published == true` e `--exact-name` apenas no preflight.
 - **`xpz-sync`** (Rodada 3): `sync-state.json` (incluído no commit do acervo), `pendingAttempt`, `-ExpectedItems` canônico, avanço estrito (sem `-PendingDecision archive` falso-positivo), resolução explícita por item, rename/consumidores pelo nome antigo, janela vazia/só `non_exportable`, empate (`>=`) e não avanço por sync manual.
-- **`xpz-kb-parallel-setup`:** inclui `sync-state.json` (versionado na raiz) no contrato/auditoria da pasta paralela e mantém `XpzJaSincronizados` no `.gitignore`.
+- **`xpz-kb-parallel-setup`:** `sync-state.json` (versionado na raiz) documentado no contrato da pasta paralela, mantendo `XpzJaSincronizados` no `.gitignore`. *(Ao atualizar a skill, pastas paralelas auditadas reportam `AUDIT_REQUIRED` até a próxima auditoria.)*
 - **`xpz-skills-setup`:** apenas aviso informativo opcional sobre `csc.exe` 4.x.
 - **`Test-GeneXusMsBuildSetup.ps1`:** checagem **informativa** de `csc.exe` 4.x (bloqueante só em `Invoke-GeneXusKbListObjects.ps1`).
-- **Base compartilhada:** atualizar a conclusão normativa do filtro de data em `10-base-operacional-msbuild-headless.md`, `02-regras-operacionais-e-runtime.md`, `09-inventario-e-rastreabilidade-publica.md`, `08-guia-para-agente-gpt.md`, `CHANGELOG.md` e `README.md` (trilíngue).
+- **Base compartilhada:** `10-base-operacional-msbuild-headless.md`, `10a-gx-export-task-labels.md`, `02-regras-operacionais-e-runtime.md`, `09-inventario-e-rastreabilidade-publica.md`, `08-guia-para-agente-gpt.md`, `CHANGELOG.md` e `README.md` (trilíngue) alinhados.
 
 ## Pastas de entrada e destino de XPZ consumidos
 

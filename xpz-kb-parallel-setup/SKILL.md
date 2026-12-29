@@ -294,6 +294,7 @@ Do NOT use this skill for:
 - Preview ou importação bem-sucedida na IDE não atualizam, por si sós, `ObjetosDaKbEmXml`
 - `ObjetosDaKbEmXml` só é atualizado depois que a KB devolve `XPZ` oficial e o `xpz-sync` materializa esse retorno
 - Tratar `XpzExportadosParaSincronizacao` como a entrada dos `.xpz` novos, da IDE ou do MSBuild, e `XpzJaSincronizados` como o arquivo dos já consumidos
+- Quando a pasta paralela adotar o fluxo incremental (`scripts/Invoke-GeneXusIncrementalSync.ps1`), `sync-state.json` fica na **raiz da pasta paralela** e deve ser **versionado no Git** junto com o acervo (armazena `lastConfirmedTimestampUtc`, `maxTimestampSeenUtc`, `physicalKbId`, `resolutions`, `pendingAttempt` e a trava persistente `pendingRenames[]` para `N` objetos renomeados); `XpzJaSincronizados` permanece no `.gitignore`
 - As duas áreas de XPZ são obrigatórias: se faltar uma, `Test-*KbSetupFreshness.ps1` devolve `AUDIT_REQUIRED`, e sync, export, preview e import param
 - Tratar `Temp` como destino preferencial para artefatos efemeros, temporarios de execução, relatórios descartaveis e copias temporarias de SQLite
 - Tratar `KbIntelligence` como pasta do índice SQLite derivado e regeneravel, normalmente `KbIntelligence\kb-intelligence.sqlite`, mais relatórios de validação quando o repositório local adotar esse fluxo
