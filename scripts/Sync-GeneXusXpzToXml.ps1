@@ -494,6 +494,34 @@ function Resolve-ItemDestinationPath {
     return Join-Path (Join-Path $Root $FolderType) ($NormalizedName + ".xml")
 }
 
+function Get-NormalizedOlderApprovalKey {
+    param(
+        [AllowNull()][string]$Guid,
+        [AllowNull()]$LastUpdate
+    )
+    $normGuid = if ($null -ne $Guid) { $Guid.Trim().Trim('{', '}').ToLowerInvariant() } else { '' }
+    if ([string]::IsNullOrWhiteSpace($normGuid) -or $null -eq $LastUpdate) { return '' }
+
+    $normLu = ''
+    if ($LastUpdate -is [System.DateTimeOffset]) {
+        $normLu = $LastUpdate.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    } elseif ($LastUpdate -is [System.DateTime]) {
+        $normLu = $LastUpdate.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    } else {
+        $rawText = ([string]$LastUpdate).Trim()
+        if (-not [string]::IsNullOrWhiteSpace($rawText)) {
+            $parsedDto = [System.DateTimeOffset]::MinValue
+            if ([System.DateTimeOffset]::TryParse($rawText, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsedDto)) {
+                $normLu = $parsedDto.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+            } else {
+                $normLu = $rawText
+            }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($normLu)) { return '' }
+    return "$normGuid|$normLu"
+}
+
 function Write-ItemToDestination {
     param(
         [object]$Item,
@@ -527,9 +555,7 @@ function Write-ItemToDestination {
         } else {
             $existingLastUpdate = Get-LastUpdateInfoFromFile -FilePath $filePath
             if ($incomingLastUpdate.ParsedValue -lt $existingLastUpdate.ParsedValue) {
-                $approvalKey = if (-not [string]::IsNullOrWhiteSpace($incomingGuid) -and -not [string]::IsNullOrWhiteSpace($incomingLastUpdate.RawValue)) {
-                    "$incomingGuid|$($incomingLastUpdate.RawValue)"
-                } else { '' }
+                $approvalKey = Get-NormalizedOlderApprovalKey -Guid $incomingGuid -LastUpdate $incomingLastUpdate.ParsedValue
                 if (-not [string]::IsNullOrWhiteSpace($approvalKey) -and $ApprovedOlderOverwriteKeys.ContainsKey($approvalKey)) {
                     $status = "updated"
                     $olderOverwriteApproved = $true
@@ -762,13 +788,8 @@ function Test-ItemSkippedByOlderLastUpdate {
         $existing = Get-LastUpdateInfoFromFile -FilePath $filePath
         if (-not ($incoming.ParsedValue -lt $existing.ParsedValue)) { return $false }
         if ($ApprovedOlderOverwriteKeys.Count -gt 0 -and $null -ne $Item.Guid) {
-            $normGuid = ([string]$Item.Guid).Trim().Trim('{', '}').ToLowerInvariant()
-            $normLu = if ($incoming.ParsedValue -is [System.DateTimeOffset]) {
-                $incoming.ParsedValue.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
-            } else {
-                [string]$incoming.RawValue
-            }
-            if (-not [string]::IsNullOrWhiteSpace($normGuid) -and -not [string]::IsNullOrWhiteSpace($normLu) -and $ApprovedOlderOverwriteKeys.ContainsKey("$normGuid|$normLu")) {
+            $approvalKey = Get-NormalizedOlderApprovalKey -Guid ([string]$Item.Guid) -LastUpdate $incoming.ParsedValue
+            if (-not [string]::IsNullOrWhiteSpace($approvalKey) -and $ApprovedOlderOverwriteKeys.ContainsKey($approvalKey)) {
                 return $false
             }
         }
@@ -1352,19 +1373,13 @@ try {
                 throw "BLOCK: ApprovedOlderOverwritePath invalido (esperado array ou objeto com 'entries')."
             }
             foreach ($entry in $olderEntries) {
-                $eg = if ($null -ne $entry.PSObject.Properties['guid']) { ([string]$entry.guid).Trim().Trim('{', '}').ToLowerInvariant() } else { '' }
+                $eg = if ($null -ne $entry.PSObject.Properties['guid']) { [string]$entry.guid } else { '' }
                 $eluRaw = if ($null -ne $entry.PSObject.Properties['lastUpdate']) { $entry.lastUpdate } else { $null }
-                $elu = if ($eluRaw -is [System.DateTimeOffset]) {
-                    $eluRaw.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
-                } elseif ($eluRaw -is [System.DateTime]) {
-                    $eluRaw.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
-                } else {
-                    [string]$eluRaw
-                }
-                if ([string]::IsNullOrWhiteSpace($eg) -or [string]::IsNullOrWhiteSpace($elu)) {
+                $approvalKey = Get-NormalizedOlderApprovalKey -Guid $eg -LastUpdate $eluRaw
+                if ([string]::IsNullOrWhiteSpace($approvalKey)) {
                     throw "BLOCK: ApprovedOlderOverwritePath contem entrada sem guid ou lastUpdate."
                 }
-                $approvedOlderOverwriteKeys["$eg|$elu"] = $true
+                $approvedOlderOverwriteKeys[$approvalKey] = $true
             }
         }
 

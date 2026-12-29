@@ -53,6 +53,8 @@ param(
 
     [switch]$AllowTimestampRegression,
 
+    [switch]$ResumePendingAttempt,
+
     [switch]$DryRun
 )
 
@@ -95,6 +97,7 @@ if (-not [string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) { $forwardArg
 if ($BootstrapExportAll.IsPresent) { $forwardArgs.BootstrapExportAll = $true }
 if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) { $forwardArgs.ApprovedOlderOverwritePath = $ApprovedOlderOverwritePath }
 if ($AllowTimestampRegression.IsPresent) { $forwardArgs.AllowTimestampRegression = $true }
+if ($ResumePendingAttempt.IsPresent) { $forwardArgs.ResumePendingAttempt = $true }
 if ($DryRun.IsPresent) { $forwardArgs.DryRun = $true }
 
 & pwsh -NoProfile -File $enginePath @forwardArgs

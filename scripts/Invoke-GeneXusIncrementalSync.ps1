@@ -48,6 +48,8 @@ param(
 
     [switch]$AllowTimestampRegression,
 
+    [switch]$ResumePendingAttempt,
+
     [switch]$DryRun
 )
 
@@ -329,7 +331,7 @@ try {
         })
     }
     $inboxXpz = @(Get-ChildItem -LiteralPath $inboxPath -Filter '*.xpz' -File)
-    if ($inboxXpz.Count -gt 0) {
+    if ($inboxXpz.Count -gt 0 -and -not $ResumePendingAttempt.IsPresent) {
         Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 46
@@ -392,17 +394,64 @@ try {
         })
     }
 
-    # 4b. Recusar sobrescrever pendingAttempt anterior ainda aberto
+    # 4b. Tratar pendingAttempt anterior ainda aberto (recusa por padrao; permite retomada explicita via -ResumePendingAttempt)
+    $resumingPendingAttempt = $false
+    $windowStartUtc = $null
+    $windowEndUtc = $null
+    $runBaseName = $null
+    $publishedXpzPath = $null
+    $publishedSha256 = $null
+    $expectedCanonicalItems = @()
+    $origWindowKeys = @()
+    $currentMaxTsUtc = $null
+    $kbMetadataPath = Join-Path $resolvedParallelKbRoot 'kb-source-metadata.md'
+    $exportedCountForReceipt = 0
+
     if ($null -ne $state -and $state.Contains('pendingAttempt') -and $null -ne $state['pendingAttempt']) {
-        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
-            status = 'blocked'
-            exitCode = 46
-            stage = 'pending-attempt-exists'
-            pendingAttempt = $state['pendingAttempt']
-            blockingReasons = @('Existe pendingAttempt aberto em sync-state.json. Reconcilie/recupere a tentativa anterior antes de iniciar outra.')
-        })
+        $pa = $state['pendingAttempt']
+        if (-not $ResumePendingAttempt.IsPresent) {
+            Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 46
+                stage = 'pending-attempt-exists'
+                pendingAttempt = $pa
+                blockingReasons = @('Existe pendingAttempt aberto em sync-state.json. Para retomar o pacote ja publicado (com -ApprovedOlderOverwritePath se aplicavel), reexecute com -ResumePendingAttempt.')
+            })
+        }
+        $paPubPath = if ($pa.Contains('publishedXpzPath')) { [string]$pa['publishedXpzPath'] } else { '' }
+        $paSha = if ($pa.Contains('sha256')) { ([string]$pa['sha256']).Trim().ToLowerInvariant() } else { '' }
+        $paItems = if ($pa.Contains('expectedCanonicalItems') -and $null -ne $pa['expectedCanonicalItems']) { @($pa['expectedCanonicalItems'] | ForEach-Object { [string]$_ }) } else { @() }
+        if ([string]::IsNullOrWhiteSpace($paPubPath) -or -not (Test-Path -LiteralPath $paPubPath -PathType Leaf) -or [string]::IsNullOrWhiteSpace($paSha) -or $paItems.Count -eq 0) {
+            Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 46
+                stage = 'pending-attempt-not-resumable'
+                pendingAttempt = $pa
+                blockingReasons = @('pendingAttempt nao possui publishedXpzPath existente, sha256 e expectedCanonicalItems validos para retomada automatica.')
+            })
+        }
+        $actualResumeHash = (Get-FileHash -LiteralPath $paPubPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualResumeHash -ne $paSha) {
+            Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 46
+                stage = 'pending-attempt-sha256-mismatch'
+                blockingReasons = @("SHA-256 do pacote pendente divergiu (esperado=$paSha atual=$actualResumeHash); retomada recusada.")
+            })
+        }
+        $resumingPendingAttempt = $true
+        $windowStartUtc = Format-UtcIso -Value $pa['windowStartUtc']
+        $windowEndUtc = Format-UtcIso -Value $pa['windowEndUtc']
+        $publishedXpzPath = $paPubPath
+        $publishedSha256 = $paSha
+        $expectedCanonicalItems = $paItems
+        $origWindowKeys = if ($pa.Contains('windowIdentityKeys') -and $null -ne $pa['windowIdentityKeys']) { @($pa['windowIdentityKeys'] | ForEach-Object { [string]$_ }) } else { @() }
+        $currentMaxTsUtc = if ($pa.Contains('maxTimestampSeenUtc') -and $null -ne $pa['maxTimestampSeenUtc']) { Format-UtcIso -Value $pa['maxTimestampSeenUtc'] } else { Format-UtcIso -Value $state['maxTimestampSeenUtc'] }
+        $runBaseName = [System.IO.Path]::GetFileNameWithoutExtension($paPubPath)
+        $exportedCountForReceipt = $expectedCanonicalItems.Count
     }
 
+    if (-not $resumingPendingAttempt) {
     # 5. Capturar TimestampFim (UTC agora) ANTES da selecao
     $windowEndUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $windowEndDto = Parse-UtcDateTimeOffset -Raw $windowEndUtc
@@ -748,16 +797,40 @@ try {
     }
 
     $publishedXpzPath = [string]$syncPub.path
-    $publishedSha256 = [string]$syncPub.sha256
+    $publishedSha256 = ([string]$syncPub.sha256).Trim().ToLowerInvariant()
+    $expectedCanonicalItems = @($exportable | ForEach-Object { '{0}:{1}' -f [string]$_.catalogTypeName, [string]$_.name })
+    $origWindowKeys = Get-WindowIdentityKeys -Objects @($windowObjects)
+    $exportedCountForReceipt = $exportable.Count
 
-    # Persistir SHA-256 do pacote publicado na tentativa pendente
+    # Persistir SHA-256 e metadados de retomada do pacote publicado na tentativa pendente
     $state['pendingAttempt']['sha256'] = $publishedSha256
     $state['pendingAttempt']['publishedXpzPath'] = $publishedXpzPath
+    $state['pendingAttempt']['expectedCanonicalItems'] = $expectedCanonicalItems
+    $state['pendingAttempt']['windowIdentityKeys'] = $origWindowKeys
+    $state['pendingAttempt']['maxTimestampSeenUtc'] = $currentMaxTsUtc
     Save-SyncStateAtomic -State $state
+    } # fim if (-not $resumingPendingAttempt)
+
+    # 8b. Verificar SHA-256 do XPZ na entrada ANTES de materializar XMLs/metadata/indice
+    if ([string]::IsNullOrWhiteSpace($publishedXpzPath) -or -not (Test-Path -LiteralPath $publishedXpzPath -PathType Leaf)) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'pre-sync-xpz-missing'
+            blockingReasons = @("XPZ publicado ausente antes do sync: $publishedXpzPath; pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+    $preSyncHash = (Get-FileHash -LiteralPath $publishedXpzPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if (-not [string]::IsNullOrWhiteSpace($publishedSha256) -and $preSyncHash -ne $publishedSha256) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'pre-sync-sha256-mismatch'
+            blockingReasons = @("SHA-256 do XPZ divergiu antes da materializacao (esperado=$publishedSha256 atual=$preSyncHash); nenhum XML foi alterado, pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
 
     # 9. Sync com -CaseSensitiveContentCompare (-ceq), -ExpectedItems canonicos e -KbMetadataPath
-    $kbMetadataPath = Join-Path $resolvedParallelKbRoot 'kb-source-metadata.md'
-    $expectedCanonicalItems = @($exportable | ForEach-Object { '{0}:{1}' -f [string]$_.catalogTypeName, [string]$_.name })
     $syncReportPath = Join-Path $resolvedWorkingDir "$runBaseName.sync-report.json"
     $syncScript = Join-Path $scriptDir 'Sync-GeneXusXpzToXml.ps1'
     $syncArgs = @{
@@ -921,8 +994,7 @@ try {
     $recheckLog2 = Join-Path $resolvedWorkingDir "$runBaseName.recheck.json"
     $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
     $recheck2Keys = Get-WindowIdentityKeys -Objects @($recheck2.objects)
-    $orig2Keys = Get-WindowIdentityKeys -Objects @($windowObjects)
-    if (($recheck2Keys -join ',') -ne ($orig2Keys -join ',')) {
+    if (($recheck2Keys -join ',') -ne ($origWindowKeys -join ',')) {
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48
@@ -936,7 +1008,7 @@ try {
     $state['maxTimestampSeenUtc'] = $currentMaxTsUtc
     $state['lastPackageName'] = $packageFileName
     $state['lastPackageSha256'] = $publishedSha256
-    $state['lastObjectCount'] = $exportable.Count
+    $state['lastObjectCount'] = $exportedCountForReceipt
     $state['pendingAttempt'] = $null
     Save-SyncStateAtomic -State $state
 
@@ -949,7 +1021,7 @@ try {
             windowEndUtc = $windowEndUtc
             packageName = $packageFileName
             packageSha256 = $publishedSha256
-            exportedCount = $exportable.Count
+            exportedCount = $exportedCountForReceipt
             expectedMissingCount = $syncReport.Summary.ExpectedMissingCount
             skippedOlderLastUpdate = $syncReport.Summary.SkippedOlderLastUpdate
             kbMetadataUpdated = (Test-Path -LiteralPath $kbMetadataPath -PathType Leaf)
