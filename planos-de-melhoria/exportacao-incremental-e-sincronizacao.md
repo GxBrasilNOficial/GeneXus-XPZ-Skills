@@ -68,6 +68,25 @@ Primeiro, comparar a seleção do protótipo com a seleção da IDE para a mesma
 
 A prova desta rodada é uma lista temporal verificável que produz um XPZ real com os itens esperados. Consulta SQL direta a banco `GX_KB_*` exige pedido ou aprovação explícita do usuário na conversa, com banco, finalidade e escopo informados antes, e é somente de leitura; alterar esses bancos por SQL é proibido. O protótipo temporário descrito acima foi compilado e executado fora do repositório; nenhuma DLL definitiva foi incorporada às skills ainda.
 
+### Medição das 4 propriedades `DateTime` de `KBObject` (2026-12-28)
+
+Reflexão em `Artech.Architecture.Common.Objects.KBObject` revelou exatamente `4` propriedades `DateTime` (não existe propriedade `ImportDate` em `KBObject`): `LastUpdate`, `Timestamp`, `LastCommitedDate` e `VersionDate`.
+
+Coleta com a DLL provisória v0.4 na KB `wsEducacaoSpTeste` (`1.621` objetos, `7,38 s` no MSBuild, `865 ms` de varredura):
+
+- **Contagem de valores reais (`> 0001-01-01`):** `LastUpdate = 1.614`, `Timestamp = 1.621` (100%, todos `Utc`), `LastCommitedDate = 0`, `VersionDate = 0`.
+- **Comparação nos `4` objetos da captura da IDE:**
+  - `domainTest1`: `LastUpdate = 2026-12-28T12:34:48Z`, `Timestamp = 2026-12-28T12:34:48Z` (IDE: `Modified 28/12 09:34`, `Import` vazio).
+  - `domainTest3`: `LastUpdate = 2026-12-28T12:35:13Z`, `Timestamp = 2026-12-28T12:35:13Z` (IDE: `Modified 28/12 09:35`, `Import` vazio).
+  - `domainProbeTmp4Renamed`: `LastUpdate = 2026-12-29T00:42:07Z`, `Timestamp = 2026-12-29T00:42:07Z` (IDE: `Modified 28/12 21:42`, `Import 28/12 21:32`).
+  - `procProbeB120_Opt1B`: `LastUpdate = 2026-12-25T23:26:17Z`, `Timestamp = 2026-12-25T23:27:09Z` (IDE: `Modified 25/12 20:26`, `Import 25/12 20:27`).
+- **Leitura consolidada (a revalidar com testes adicionais):**
+  - `LastUpdate` é a data lógica/de autoria (`Modified Date` da IDE): no save da IDE recebe `UtcNow`; no `Import`, preserva o valor do pacote.
+  - `Timestamp` registra o instante da última gravação local na KB (save *ou* import) — não é um `Import Date` isolado, pois avançou junto com o save da IDE em `domainProbeTmp4Renamed`, mas capturou o horário do import em `procProbeB120_Opt1B`.
+  - `LastCommitedDate` e `VersionDate` vieram zerados em toda a KB (uso provável apenas com GXserver / versionamento).
+- **Implicação para o contrato da DLL e Rodada 3:** um filtro só por `LastUpdate >= corte` perderia objetos importados hoje com `lastUpdate` antigo. A direção candidata é devolver **ambos** (`lastUpdate` e `timestamp`) no JSON e suportar filtros opcionais para ambos (`LastUpdateInicio`/`LastUpdateFim` e `TimestampInicio`/`TimestampFim`), usando `Timestamp` como forte candidato para a Rodada 3.
+- **Pendente de medição antes de fechar a decisão:** (1) comparar `Timestamp` vs `LastUpdate` em todos os `1.621` objetos da KB (`==`, `>`, `<`, pois o GeneXus aceita import com `lastUpdate` no futuro); (2) testar um `Import` com `lastUpdate` antigo (ex.: 1 dia atrás) e conferir o `Timestamp` gravado.
+
 ## Rodada 3 — Retomar do último corte confirmado
 
 A proposta é registrar o corte de uma janela sincronizada com sucesso. A primeira execução precisa de um ponto inicial conhecido. As seguintes partem do último corte confirmado e fixam um limite superior antes da seleção. Depois de selecionar, exportar, conferir o inventário, atualizar o acervo e reconstruir o índice, o fluxo pode gravar o novo corte. Se uma etapa falhar, mantém-se o corte anterior para que a próxima tentativa cubra o mesmo intervalo.
