@@ -80,6 +80,29 @@ $indexPath = Join-Path $resolvedParallelKbRoot 'KbIntelligence\kb-intelligence.s
 $inboxPath = Join-Path $resolvedParallelKbRoot 'XpzExportadosParaSincronizacao'
 $tempDirForState = Join-Path $resolvedParallelKbRoot 'Temp'
 
+# Guarda contra gravacao sob Program Files (x86) antes de criar qualquer diretorio ou arquivo
+$pf86Prefix = ${env:ProgramFiles(x86)}
+if (-not [string]::IsNullOrWhiteSpace($pf86Prefix)) {
+    $normPf86 = [System.IO.Path]::GetFullPath($pf86Prefix).TrimEnd('\') + '\'
+    foreach ($checkItem in @(
+        @{ Name = 'ParallelKbRoot'; Path = $resolvedParallelKbRoot },
+        @{ Name = 'WorkingDirectory'; Path = $resolvedWorkingDir },
+        @{ Name = 'LogPath'; Path = $resolvedLogPath }
+    )) {
+        $normTarget = [System.IO.Path]::GetFullPath($checkItem.Path)
+        if ($normTarget.StartsWith($normPf86, [System.StringComparison]::OrdinalIgnoreCase) -or $normTarget.Equals($normPf86.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
+            $errJson = ([ordered]@{
+                status = 'blocked'
+                exitCode = 46
+                stage = 'protected-path-blocked'
+                blockingReasons = @("$($checkItem.Name) sob Program Files (x86) nao permitido: $($checkItem.Path)")
+            } | ConvertTo-Json -Depth 6)
+            Write-Output $errJson
+            exit 46
+        }
+    }
+}
+
 $effectivePhysicalKbId = if (-not [string]::IsNullOrWhiteSpace($PhysicalKbId)) {
     $PhysicalKbId
 } else {
@@ -331,14 +354,6 @@ try {
         })
     }
     $inboxXpz = @(Get-ChildItem -LiteralPath $inboxPath -Filter '*.xpz' -File)
-    if ($inboxXpz.Count -gt 0 -and -not $ResumePendingAttempt.IsPresent) {
-        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
-            status = 'blocked'
-            exitCode = 46
-            stage = 'inbox-not-empty'
-            blockingReasons = @("Caixa de entrada contem $($inboxXpz.Count) XPZ pendente(s): $(($inboxXpz.Name) -join ', '). Limpar/processar antes do sync incremental.")
-        })
-    }
 
     # 3. Carregar sync-state.json (recusar ausente/corrompido sem bootstrap explicito)
     $stateExists = Test-Path -LiteralPath $syncStatePath -PathType Leaf
@@ -458,6 +473,15 @@ try {
                 blockingReasons = @("SHA-256 do pacote pendente divergiu (esperado=$paSha atual=$actualResumeHash); retomada recusada.")
             })
         }
+        $expectedFullPath = [System.IO.Path]::GetFullPath($paPubPath)
+        if ($inboxXpz.Count -ne 1 -or -not [System.IO.Path]::GetFullPath($inboxXpz[0].FullName).Equals($expectedFullPath, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 46
+                stage = 'inbox-not-empty'
+                blockingReasons = @("Retomada exige que o unico .xpz na entrada seja '$expectedFullPath' (encontrado(s): $(($inboxXpz.Name) -join ', ')).")
+            })
+        }
         $resumingPendingAttempt = $true
         $windowStartUtc = Format-UtcIso -Value $pa['windowStartUtc']
         $windowEndUtc = Format-UtcIso -Value $pa['windowEndUtc']
@@ -482,6 +506,14 @@ try {
     }
 
     if (-not $resumingPendingAttempt) {
+    if ($inboxXpz.Count -gt 0) {
+        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'inbox-not-empty'
+            blockingReasons = @("Caixa de entrada contem $($inboxXpz.Count) XPZ pendente(s): $(($inboxXpz.Name) -join ', '). Limpar/processar antes do sync incremental.")
+        })
+    }
     # 5. Capturar TimestampFim (UTC agora) ANTES da selecao
     $windowEndUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $windowEndDto = Parse-UtcDateTimeOffset -Raw $windowEndUtc

@@ -1305,6 +1305,29 @@ try {
     $shouldWriteKbMetadata = (-not [bool]$VerifyOnly) -and [bool]$KbMetadataPath
 
     $approvedOlderOverwriteKeys = @{}
+    if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) {
+        if (-not (Test-Path -LiteralPath $ApprovedOlderOverwritePath -PathType Leaf)) {
+            throw "BLOCK: ApprovedOlderOverwritePath nao encontrado: $ApprovedOlderOverwritePath"
+        }
+        $olderApprovalRaw = [System.IO.File]::ReadAllText($ApprovedOlderOverwritePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -NoEnumerate
+        $olderEntries = if ($olderApprovalRaw -is [System.Array]) {
+            @($olderApprovalRaw)
+        } elseif ($null -ne $olderApprovalRaw.PSObject.Properties['entries']) {
+            @($olderApprovalRaw.entries)
+        } else {
+            throw "BLOCK: ApprovedOlderOverwritePath invalido (esperado array ou objeto com 'entries')."
+        }
+        foreach ($entry in $olderEntries) {
+            $eg = if ($null -ne $entry.PSObject.Properties['guid']) { [string]$entry.guid } else { '' }
+            $eluRaw = if ($null -ne $entry.PSObject.Properties['lastUpdate']) { $entry.lastUpdate } else { $null }
+            $approvalKey = Get-NormalizedOlderApprovalKey -Guid $eg -LastUpdate $eluRaw
+            if ([string]::IsNullOrWhiteSpace($approvalKey)) {
+                throw "BLOCK: ApprovedOlderOverwritePath contem entrada sem guid ou lastUpdate."
+            }
+            $approvedOlderOverwriteKeys[$approvalKey] = $true
+        }
+    }
+
     if (Test-GeneXusLegacyExportFilePackage -XmlDocument $packageXml) {
         # ===== RAMO LEGADO (export GeneXus 9) =====
         # Ordem (v2.8.5 secao 4.1): resolver catalogo -> construir/validar itens (fail-closed
@@ -1319,7 +1342,7 @@ try {
         # Deteccao cross-fluxo: pos-$items, ANTES da metadata e do rename (snapshot pre-rename).
         $crossFlowCollisions = Invoke-GeneXusCrossFlowDetection -Items $items -Root $DestinationRoot -Warnings $warnings -Block:$BlockCrossFlowDataSource
 
-        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied -LegacyFormatDetected $LegacyFormatDetected
+        $sdtGuidChurnResult = Invoke-GeneXusSdtItemGuidChurnDetection -Items $items -DestinationRoot $DestinationRoot -ApprovedPath $ApprovedSdtItemGuidChurnPath -ApprovalPathSupplied $sdtGuidChurnApprovalSupplied -LegacyFormatDetected $LegacyFormatDetected -ApprovedOlderOverwriteKeys $approvedOlderOverwriteKeys
         $sdtGuidChurnBlocked = [bool]$sdtGuidChurnResult.Blocked
 
         if ($shouldWriteKbMetadata -and -not $sdtGuidChurnBlocked) {
@@ -1358,30 +1381,6 @@ try {
         }
 
         $items = Convert-PackageToItems -XmlDocument $packageXml -CatalogGuidToFolderMap $catalogGuidMap
-
-        $approvedOlderOverwriteKeys = @{}
-        if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) {
-            if (-not (Test-Path -LiteralPath $ApprovedOlderOverwritePath -PathType Leaf)) {
-                throw "BLOCK: ApprovedOlderOverwritePath nao encontrado: $ApprovedOlderOverwritePath"
-            }
-            $olderApprovalRaw = [System.IO.File]::ReadAllText($ApprovedOlderOverwritePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -NoEnumerate
-            $olderEntries = if ($olderApprovalRaw -is [System.Array]) {
-                @($olderApprovalRaw)
-            } elseif ($null -ne $olderApprovalRaw.PSObject.Properties['entries']) {
-                @($olderApprovalRaw.entries)
-            } else {
-                throw "BLOCK: ApprovedOlderOverwritePath invalido (esperado array ou objeto com 'entries')."
-            }
-            foreach ($entry in $olderEntries) {
-                $eg = if ($null -ne $entry.PSObject.Properties['guid']) { [string]$entry.guid } else { '' }
-                $eluRaw = if ($null -ne $entry.PSObject.Properties['lastUpdate']) { $entry.lastUpdate } else { $null }
-                $approvalKey = Get-NormalizedOlderApprovalKey -Guid $eg -LastUpdate $eluRaw
-                if ([string]::IsNullOrWhiteSpace($approvalKey)) {
-                    throw "BLOCK: ApprovedOlderOverwritePath contem entrada sem guid ou lastUpdate."
-                }
-                $approvedOlderOverwriteKeys[$approvalKey] = $true
-            }
-        }
 
         # Deteccao cross-fluxo: pos-$items, ANTES da metadata e do rename (snapshot pre-rename).
         $crossFlowCollisions = Invoke-GeneXusCrossFlowDetection -Items $items -Root $DestinationRoot -Warnings $warnings -Block:$BlockCrossFlowDataSource
