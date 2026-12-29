@@ -101,9 +101,15 @@ KBs com índice KbIntelligence na campanha: FabricaBrasil18 (`C:\GxModels\Fabric
 
 Motores de manutenção da base (não são runtime público das skills em pastas paralelas): `scripts-maintenance/Build-ExportTaskLabelCoverageMap.ps1`, `scripts-maintenance/Run-ExportTaskLabelMatrix.ps1`, `scripts-maintenance/Invoke-ExportTaskLabelCampaign.ps1` (opção `-ParseOnly` reaproveita `export.json` já gerados), `scripts-maintenance/Merge-ExportTaskLabelCampaignResults.ps1`.
 
+## Provas adicionais da Rodada 2 (2026-12-29, KB `wsEducacaoSpTeste`)
+
+- **`WebComponent` e `MasterPage` via `WebPanel:Nome`:** export seletivo com `-DependencyType "None" -ReferenceType "None"` e materialização isolada confirmados para `WebComponent:EscolaGeneral` (`d8737fa4-88ca-4758-8264-2cabaa572dd4`) e `MasterPage:MasterPrompt` (`a35a2173-b6d6-42e5-8723-c5f4d5aead23`) — ambos `exit=0`, `invalidTypesRejected=[]`, `missing=0`, `extras=0`, `Created=1`.
+- **`Attribute` top-level via `Attribute:Nome`:** export seletivo, conciliação explícita no inventário (`attrUnreconciled=False`, `missing=0`, `extras=0`, `AttributesBlockCount=1`) e materialização isolada confirmados para `Attribute:ArquivoNomeOriginal` (`36479911-3b69-4688-a119-7bfd162bf7d4`).
+- **Efeito em `Invoke-GeneXusKbListObjects.ps1`:** os três tipos foram promovidos para `exportable`, reduzindo `unverified` em `wsEducacaoSpTeste` de `231` para `51` (`exportable`: `1356 → 1536`, `94,7%`).
+
 ## Pré-validação no índice (export/import seletivo, P1 / P1 v2)
 
-Antes do MSBuild, `Invoke-GeneXusXpzExport.ps1` (`-ObjectList`) e `Invoke-GeneXusXpzImport.ps1` / `Test-GeneXusXpzImportPreview.ps1` (`-IncludeItems`) com `-ParallelKbRoot` ou `-IndexPath` consultam KbIntelligence (`objectListPreflight` no `export.json` / `import.json`; `gateContext` = `export` ou `import`). Homônimo, índice inválido/ausente ou caminho explícito de catálogo indisponível → **exit 35**. Objeto ausente no índice (`not_in_index`) → aviso e MSBuild segue (pode existir só na KB nativa). Não substitui inventário pós-pacote nem `exportTaskLabel`. Equivalências pós-import no log (`Panel`↔`SDPanel`) permanecem em `Read-MsBuildImportSignals.ps1`, distintas de `exportTaskLabel`.
+Antes do MSBuild, `Invoke-GeneXusXpzExport.ps1` (`-ObjectList`) e `Invoke-GeneXusXpzImport.ps1` / `Test-GeneXusXpzImportPreview.ps1` (`-IncludeItems`) com `-ParallelKbRoot` ou `-IndexPath` consultam KbIntelligence (`objectListPreflight` no `export.json` / `import.json`; `gateContext` = `export` ou `import`). O preflight usa `search-objects -ExactName` (sem alterar o padrão substring global de `search-objects`); quando `-LiveKbObjects` (ou `-ExpectedObjectsJsonPath` no export) fornece `(tipo, nome, guid)` da KB viva, homonímia entre tipos distintos no índice defasado vira aviso (`ambiguous_live_kb_warning`), não exit 35. Nos demais casos, homônimo, índice inválido/ausente ou caminho explícito de catálogo indisponível → **exit 35**. Objeto ausente no índice (`not_in_index`) → aviso e MSBuild segue (pode existir só na KB nativa). Não substitui inventário pós-pacote nem `exportTaskLabel`. Equivalências pós-import no log (`Panel`↔`SDPanel`) permanecem em `Read-MsBuildImportSignals.ps1`, distintas de `exportTaskLabel`.
 
 ## Critério de aceite (smoke)
 

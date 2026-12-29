@@ -1159,7 +1159,8 @@ Lance o script por `pwsh -NoProfile -File <script>` ou pela chamada `& <script>`
 1. Reler [10-base-operacional-msbuild-headless](../10-base-operacional-msbuild-headless.md)
    como referência de infraestrutura antes de qualquer operação
 2. Confirmar que o ambiente já passou por probe (`Test-GeneXusMsBuildSetup.ps1`) ou
-   realizar o probe agora — esta skill não substitui a validação de ambiente
+   realizar o probe agora — esta skill não substitui a validação de ambiente.
+   A checagem de `csc.exe` 4.x no probe é apenas informativa (`ok`/`warn`) e não bloqueia build/specify/generate.
 3. Confirmar que `C:\Program Files (x86)` será tratada como somente leitura
 4. Identificar o objetivo:
    - verificação pós-import cirúrgico → `Invoke-GeneXusKbSpecifyGenerate.ps1`
