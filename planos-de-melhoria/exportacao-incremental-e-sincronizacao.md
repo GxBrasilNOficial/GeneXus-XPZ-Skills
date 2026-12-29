@@ -84,8 +84,14 @@ Coleta com a DLL provisória v0.4 na KB `wsEducacaoSpTeste` (`1.621` objetos, `7
   - `LastUpdate` é a data lógica/de autoria (`Modified Date` da IDE): no save da IDE recebe `UtcNow`; no `Import`, preserva o valor do pacote.
   - `Timestamp` registra o instante da última gravação local na KB (save *ou* import) — não é um `Import Date` isolado, pois avançou junto com o save da IDE em `domainProbeTmp4Renamed`, mas capturou o horário do import em `procProbeB120_Opt1B`.
   - `LastCommitedDate` e `VersionDate` vieram zerados em toda a KB (uso provável apenas com GXserver / versionamento).
-- **Implicação para o contrato da DLL e Rodada 3:** um filtro só por `LastUpdate >= corte` perderia objetos importados hoje com `lastUpdate` antigo. A direção candidata é devolver **ambos** (`lastUpdate` e `timestamp`) no JSON e suportar filtros opcionais para ambos (`LastUpdateInicio`/`LastUpdateFim` e `TimestampInicio`/`TimestampFim`), usando `Timestamp` como forte candidato para a Rodada 3.
-- **Pendente de medição antes de fechar a decisão:** (1) comparar `Timestamp` vs `LastUpdate` em todos os `1.621` objetos da KB (`==`, `>`, `<`, pois o GeneXus aceita import com `lastUpdate` no futuro); (2) testar um `Import` com `lastUpdate` antigo (ex.: 1 dia atrás) e conferir o `Timestamp` gravado.
+- **Comparação `Timestamp` vs `LastUpdate` em toda a KB (v0.5, 2026-12-28, `1.621` objetos antes de `domainProbeOldLu`):**
+  - `Timestamp == LastUpdate`: `606` objetos.
+  - `Timestamp > LastUpdate`: `993` objetos (`61,5%` dos com data real — diferenças de anos em objetos importados/K2BTools/ExternalObjects, ex.: `selectRow` `2011` vs `2023`; `K2BToolsTable_Invisible` `2014` vs `2025`; `Server` `2015` vs `2026`).
+  - `Timestamp < LastUpdate`: `15` objetos (diferenças pequenas de `-5 s` a `-42 s`; `14` `Gx00*` e `ProdutoApi`).
+  - `LastUpdate == 0001-01-01`: `7` objetos (todos com `Timestamp` real em `Utc`).
+  - `Timestamp.Kind != Utc`: `0` (100% `Utc`).
+- **Prova de `Import` com `lastUpdate` antigo (`domainProbeOldLu`, GUID `ab09d18f-e55a-458e-9c09-579c9b6cc2e5`):** pacote com `lastUpdate="2026-12-27T12:00:00Z"`, importado às `2026-12-29T01:26:35Z` (`22:26:35 -03:00`). Na KB ficou `lastUpdate = 2026-12-27T12:00:00.0000000Z` e `timestamp = 2026-12-29T01:26:36.0000000Z` (`+134.796 s`). Prova direta de que filtrar apenas por `LastUpdate` perde objetos importados com carimbo antigo, enquanto `Timestamp` os captura no segundo exato da gravação local.
+- **Implicação para o contrato da DLL e Rodada 3:** devolver **ambos** (`lastUpdate` e `timestamp`) no JSON e suportar filtros opcionais para ambos (`LastUpdateInicio`/`LastUpdateFim` para espelhar `Modified Date` da IDE; `TimestampInicio`/`TimestampFim` como forte candidato a critério principal da Rodada 3).
 
 ## Rodada 3 — Retomar do último corte confirmado
 
