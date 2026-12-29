@@ -615,7 +615,8 @@ try {
     $publishedXpzPath = [string]$syncPub.path
     $publishedSha256 = [string]$syncPub.sha256
 
-    # 9. Sync com -CaseSensitiveContentCompare (-ceq) e -ExpectedItems canonicos
+    # 9. Sync com -CaseSensitiveContentCompare (-ceq), -ExpectedItems canonicos e -KbMetadataPath
+    $kbMetadataPath = Join-Path $resolvedParallelKbRoot 'kb-source-metadata.md'
     $expectedCanonicalItems = @($exportable | ForEach-Object { '{0}:{1}' -f [string]$_.catalogTypeName, [string]$_.name })
     $syncReportPath = Join-Path $resolvedWorkingDir "$runBaseName.sync-report.json"
     $syncScript = Join-Path $scriptDir 'Sync-GeneXusXpzToXml.ps1'
@@ -627,6 +628,9 @@ try {
         ParallelKbRoot              = $resolvedParallelKbRoot
         ExpectedItems               = $expectedCanonicalItems
         CaseSensitiveContentCompare = $true
+    }
+    if (Test-Path -LiteralPath $kbMetadataPath -PathType Leaf) {
+        $syncArgs.KbMetadataPath = $kbMetadataPath
     }
     if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $syncArgs.CatalogOverridePath = $CatalogOverridePath }
 
@@ -648,6 +652,103 @@ try {
         })
     }
 
+    # 9b. Rebuild obrigatorio do indice KbIntelligence (exige exit 0 e source_mask_degraded == false)
+    $buildIndexScript = Join-Path $scriptDir 'Build-KbIntelligenceIndex.ps1'
+    $buildIndexArgs = @{
+        SourceRoot              = $acervoPath
+        OutputPath              = $indexPath
+        ParallelKbRoot          = $resolvedParallelKbRoot
+        FailOnValidationFailure = $true
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $buildIndexArgs.CatalogOverridePath = $CatalogOverridePath }
+
+    $buildIndexOut = & pwsh -NoProfile -File $buildIndexScript @buildIndexArgs 2>&1 | Out-String
+    $buildIndexExit = $LASTEXITCODE
+    if ($buildIndexExit -ne 0) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'index-rebuild-failed'
+            indexBuildExitCode = $buildIndexExit
+            indexBuildOutput = if ($buildIndexOut.Length -gt 2000) { $buildIndexOut.Substring($buildIndexOut.Length - 2000) } else { $buildIndexOut }
+            blockingReasons = @("Rebuild do indice KbIntelligence falhou (exit $buildIndexExit); XPZ permanece na entrada, pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+
+    $queryIndexScript = Join-Path $scriptDir 'Query-KbIntelligenceIndex.ps1'
+    $metaQueryArgs = @{
+        IndexPath      = $indexPath
+        Query          = 'index-metadata'
+        Format         = 'json'
+        ParallelKbRoot = $resolvedParallelKbRoot
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $metaQueryArgs.CatalogOverridePath = $CatalogOverridePath }
+    $metaRaw = & pwsh -NoProfile -File $queryIndexScript @metaQueryArgs 2>&1 | Out-String
+    $metaExit = $LASTEXITCODE
+    if ($metaExit -ne 0) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'index-metadata-check-failed'
+            blockingReasons = @("Consulta index-metadata apos rebuild falhou (exit $metaExit); pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+    $metaObj = $metaRaw | ConvertFrom-Json
+    $sourceMaskDegraded = $false
+    if ($null -ne $metaObj.PSObject.Properties['metadata'] -and $null -ne $metaObj.metadata.PSObject.Properties['source_mask_degraded']) {
+        $sourceMaskDegraded = ([string]$metaObj.metadata.source_mask_degraded).Equals('true', [System.StringComparison]::OrdinalIgnoreCase)
+    } elseif ($null -ne $metaObj.PSObject.Properties['source_mask_degraded']) {
+        $sourceMaskDegraded = ([string]$metaObj.source_mask_degraded).Equals('true', [System.StringComparison]::OrdinalIgnoreCase)
+    }
+    if ($sourceMaskDegraded) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'index-source-mask-degraded'
+            blockingReasons = @('Indice reconstruido com source_mask_degraded=true; pendingAttempt preservado e corte NAO avancado.')
+        })
+    }
+
+    # 9c. Arquivar XPZ consumido em XpzJaSincronizados (com verificacao de SHA-256)
+    $archiveDir = Join-Path $resolvedParallelKbRoot 'XpzJaSincronizados'
+    $packageFileName = [System.IO.Path]::GetFileName($publishedXpzPath)
+    $archivedPath = Join-Path $archiveDir $packageFileName
+    if (-not (Test-Path -LiteralPath $archiveDir -PathType Container)) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'archive-dir-missing'
+            blockingReasons = @("XpzJaSincronizados ausente: $archiveDir; pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+    if (Test-Path -LiteralPath $archivedPath) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'archive-target-exists'
+            blockingReasons = @("Destino ja existe em XpzJaSincronizados: $archivedPath; nao sobrescrito, pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+    $preArchiveHash = (Get-FileHash -LiteralPath $publishedXpzPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if (-not [string]::IsNullOrWhiteSpace($publishedSha256) -and $preArchiveHash -ne $publishedSha256.ToLowerInvariant()) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'archive-sha256-mismatch'
+            blockingReasons = @("SHA-256 do XPZ na entrada divergiu antes do arquivamento (esperado=$publishedSha256 atual=$preArchiveHash); pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+    Move-Item -LiteralPath $publishedXpzPath -Destination $archivedPath
+    $postArchiveHash = (Get-FileHash -LiteralPath $archivedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($postArchiveHash -ne $preArchiveHash) {
+        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 48
+            stage = 'archive-post-move-sha256-mismatch'
+            blockingReasons = @("SHA-256 pos-movimentacao divergiu em $archivedPath; pendingAttempt preservado e corte NAO avancado.")
+        })
+    }
+
     # 10. Re-verificacao de janela estavel antes de gravar novo corte
     $recheckLog2 = Join-Path $resolvedWorkingDir "$runBaseName.recheck.json"
     $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
@@ -665,7 +766,7 @@ try {
     # 11. Avanco atomico do corte com recibo estruturado
     $state['lastConfirmedTimestampUtc'] = $windowEndUtc
     $state['maxTimestampSeenUtc'] = $currentMaxTsUtc
-    $state['lastPackageName'] = [System.IO.Path]::GetFileName($publishedXpzPath)
+    $state['lastPackageName'] = $packageFileName
     $state['lastPackageSha256'] = $publishedSha256
     $state['lastObjectCount'] = $exportable.Count
     $state['pendingAttempt'] = $null
@@ -678,11 +779,16 @@ try {
         receipt = [ordered]@{
             windowStartUtc = $windowStartUtc
             windowEndUtc = $windowEndUtc
-            packageName = [System.IO.Path]::GetFileName($publishedXpzPath)
+            packageName = $packageFileName
             packageSha256 = $publishedSha256
             exportedCount = $exportable.Count
             expectedMissingCount = $syncReport.Summary.ExpectedMissingCount
             skippedOlderLastUpdate = $syncReport.Summary.SkippedOlderLastUpdate
+            kbMetadataUpdated = (Test-Path -LiteralPath $kbMetadataPath -PathType Leaf)
+            indexRebuilt = $true
+            sourceMaskDegraded = $false
+            archivedPath = $archivedPath
+            archivedSha256Verified = $true
             windowStableRechecked = $true
             advancedToUtc = $windowEndUtc
         }
