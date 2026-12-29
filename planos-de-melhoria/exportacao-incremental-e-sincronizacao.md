@@ -113,6 +113,15 @@ A proposta é registrar o corte de uma janela sincronizada com sucesso. A primei
 4. **Exportações/sincronizações manuais:** **não avançam** o corte automático. Apenas o fluxo incremental completo (que fixa `TimestampFim`, seleciona toda a janela aberta, exporta, confere inventário, materializa XMLs e reconstrói o índice sem erro) atualiza `lastConfirmedTimestampUtc`.
 5. **Falha parcial e alterações concorrentes:** em caso de falha em qualquer etapa, mantém-se o corte anterior; como `TimestampFim` é fixado antes da seleção, alterações feitas durante a execução entram na rodada seguinte.
 
+### Skills responsáveis e alinhamento documental
+
+Não é necessário criar uma skill nova; cada capacidade entra na skill que já é dona do estágio correspondente:
+
+- **`xpz-msbuild-import-export`** (Rodada 2 — seleção e exportação): orienta o uso de `Invoke-GeneXusKbListObjects.ps1` (filtros de `LastUpdate`/`Timestamp`, `Type`, `Module`, `Pattern`, diferença entre `LastUpdate` e `Timestamp`) e o encadeamento de `exportObjectListItem` no `-ObjectList` de `Invoke-GeneXusXpzExport.ps1`.
+- **`xpz-sync`** (Rodada 3 — retomada incremental e `sync-state.json`): orienta o ciclo completo (ler `lastConfirmedTimestampUtc`, fixar `TimestampFim`, selecionar → exportar → conferir inventário → materializar XMLs → reconstruir índice → só então atualizar `sync-state.json`), incluindo as regras de janela vazia, empate (`>=`), falha parcial e não avanço por sync manual.
+- **`xpz-skills-setup`** (pré-requisito): verifica `csc.exe` e pode pré-compilar a DLL no cache local quando `GeneXusDir` for informado.
+- **Base compartilhada:** alinhar ponteiros em `10-base-operacional-msbuild-headless.md`, `09-inventario-e-rastreabilidade-publica.md`, `08-guia-para-agente-gpt.md` e `README.md` (trilíngue).
+
 ## Pastas de entrada e destino de XPZ consumidos
 
 Decidido e implementado em 2026-12-27: `XpzExportadosParaSincronizacao` é a entrada única, para IDE e MSBuild, e `XpzJaSincronizados` guarda os XPZ já consumidos. O sync arquiva o pacote depois da materialização e do índice. O contrato está na [xpz-sync](../xpz-sync/SKILL.md) (Ciclo do XPZ), a migração na [xpz-kb-parallel-setup](../xpz-kb-parallel-setup/SKILL.md) e a publicação do MSBuild na [xpz-msbuild-import-export](../xpz-msbuild-import-export/SKILL.md).
