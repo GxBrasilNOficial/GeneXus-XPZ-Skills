@@ -2,11 +2,11 @@
 
 > **Natureza:** plano de trabalho (**v4 congelada**, pós 4 rodadas de revisão por pares em 2026-12-28/29), não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** **Rodada 2 concluída e provada em KB real (`2026-12-29`, commits `23b66e6a` e `04d894a6`, sem push)**; pronta para iniciar a Rodada 3. O design v4 foi congelado em papel em 2026-12-29 (`vNextState`: `resubmissionDeclinedByHuman`) após 4 rodadas de revisão por pares (5 famílias: `google`, `openai`, `anthropic`, `opencode-go`, `xai`). As 2 provas dependentes da IDE (`Index` vs `Table` e rename de `Domain` vs consumidores) foram medidas em `C:\KBs\wsEducacaoSpTeste`, e o usuário aprovou uma **trava geral persistente para `N` objetos renomeados** (`pendingRenames[]`) na Rodada 3.
+**Estado:** **Rodadas 2 e 3 implementadas e provadas em KB real (`2026-12-29`, commits `23b66e6a`, `04d894a6`, `5ca9899b`, sem push)**. O design v4 foi congelado em papel em 2026-12-29 (`vNextState`: `resubmissionDeclinedByHuman`) após 4 rodadas de revisão por pares (5 famílias: `google`, `openai`, `anthropic`, `opencode-go`, `xai`). As provas da IDE (`Index` vs `Table`, rename de `Domain` vs consumidores, `Build All` e `Rebuild All`) e a prova ponta a ponta de `Invoke-GeneXusIncrementalSync.ps1` foram concluídas com sucesso em `C:\KBs\wsEducacaoSpTeste`.
 
 **Objetivo:** permitir que o agente sincronize com o acervo os **objetos criados e alterados na versão principal da KB cujo `Timestamp` avançou** desde o último corte confirmado (mais os consumidores detectados em caso de rename). Exclusões e arquivos órfãos de rename ficam fora do escopo incremental automático (reconciliação/snapshot completo periódico).
 
-**Próximo passo:** implementar a **Rodada 3** (`Invoke-GeneXusIncrementalSync.ps1`, `sync-state.json` com **trava geral persistente `pendingRenames[]` aceitando `N` objetos**, recibo estruturado, `resolutions`, `-ceq` no caminho incremental e reconciliação de rename/órfão de GUID duplicado). Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
+**Próximo passo:** (1) executar limpeza opcional dos resíduos de ensaio em `C:\KBs\wsEducacaoSpTeste` (`domainProbeTmp4Renamed`, `domainProbeOldLu`, índice de teste em `Table:Teste` e pastas `Probe*`) quando autorizado; (2) rodar revisão pré-push final antes de decidir sobre arquivamento do plano e eventual push. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
 
 ## O que já se sabe
 
@@ -162,6 +162,15 @@ Script orquestrador dedicado (ex.: `Invoke-GeneXusIncrementalSync.ps1`), com **t
    - cada item só sai de `pendingRenames[]` após confirmação verificada (consumidores exportados/sincronizados **ou** reconciliação completa, e zero órfãos de GUID duplicado no acervo).
    - Para exclusões e reconciliação geral, manter **`lastFullReconciliationAtUtc`** no `sync-state.json` com gatilho declarado de reconciliação completa periódica.
 8. **Falha parcial / alterações concorrentes:** falha em qualquer etapa mantém o corte anterior e preserva `pendingAttempt` para diagnóstico/retomada; alterações feitas após `TimestampFim` entram na rodada seguinte.
+
+### Status da implementação da Rodada 3 (`2026-12-29`, commit `5ca9899b`)
+
+- **Implementado:** `scripts/Invoke-GeneXusIncrementalSync.ps1`, extensões opt-in `-CaseSensitiveContentCompare` (`-ceq`) e `-ApprovedOlderOverwritePath` em `scripts/Sync-GeneXusXpzToXml.ps1` (BOM UTF-8 removido), e self-test `scripts/Test-GeneXusIncrementalSyncSelfTest.ps1` (`GENEXUS_INCREMENTAL_SYNC_SELFTEST_OK`).
+- **Prova ponta a ponta em pasta paralela isolada (`Temp\round3-e2e-probe`, KB `wsEducacaoSpTeste`, índice copiado):**
+  - *E2E 1 (`-DryRun`, `2026-12-29T12:00:00Z`):* `exit=49`, `stage=unresolved-eligibility`, `unresolved=2` (`Index:ITestePK`, `Index:UTesteDesc`).
+  - *E2E 2 (bootstrap real `2026-12-29T12:31:48Z`, `Domain:EducacaoSP_codigoBarra`):* `exit=0`, `status=ok`, `stage=completed`, `exported=1`, `missing=0`, `skippedOlder=0`, `stable=True`, `Created=1`, `ExpectedReturnedCount=1`, `ExpectedMissingCount=0`, `AdditionalOfficialCount=0`, `CrossFlowCollisions={}`, `sync-state.json` atualizado atomicamente.
+  - *E2E 3 (reexecução com XPZ ainda na caixa de entrada):* `exit=46`, `stage=inbox-not-empty`.
+- **Correções capturadas pela prova E2E:** `.Contains()` em `OrderedDictionary` (no lugar de `.ContainsKey()`), `Parse-UtcDateTimeOffset`/`Format-UtcIso` contra coerção de data do `ConvertFrom-Json` em `sync-state.json`, `[void]` em `Write-XpzTextFileAtomic`, e leitura segura de `syncPublication` quando o export bloqueia antes de publicar.
 
 ## Skills responsáveis e alinhamento documental
 

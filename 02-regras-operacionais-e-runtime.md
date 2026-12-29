@@ -2638,6 +2638,16 @@ Funcionar como resumo decisório sem esconder os limites da evidência.
 - Regra operacional: `xpz-codex-apply-patch-alternative/SKILL.md` e `scripts/Apply-ApprovedPatch.ps1` são backup auditável quando a rota nativa estiver indisponível, falhar antes de qualquer escrita local com árvore/índice sem modificação, ou houver instrução humana expressa. Quando a skill estiver disponível por registro global, symlink, junction ou caminho publicado equivalente, o backup pode operar sobre outro repositório alvo por `-RepositoryRoot`; não presumir que o script exista localmente em `scripts/` no repositório alvo. Na rota de backup, `pwsh -File` recebe argv literal, mesmo quando o chamador o monta com ProcessStartInfo.ArgumentList, e não associa `-AllowedPath` repetido ao parâmetro array. Essa falha ocorre antes do motor: não há JSON no stdout e o diagnóstico do binder vem no stderr. Aplicar um patch e um -AllowedPath por ciclo; escrever o Base64 contíguo no stdin com StandardInput.Write(...), encerrá-lo com StandardInput.Close() e não usar WriteLine, pipe ou whitespace. Para vários arquivos, repetir ciclos independentes de stage -> apply, sem atomicidade entre os já aplicados. A escrita exige o identificador e hash retornados.
 - Regra operacional: o backup limita paths, exige que `-RepositoryRoot` aponte para a raiz de uma work tree Git não-bare na branch `main`, rejeita patch binário/rename/copy/modo não textual e não executa commit, push, checkout, reset ou rollback automático.
 
+## Seleção temporal e sincronização incremental (`LastUpdate` vs `Timestamp`)
+
+Regras medidas em KB real GeneXus 18 (`wsEducacaoSpTeste`, 2026-12-28/29):
+
+- `LastUpdate` é a data lógica/de autoria (`Modified Date`), preservada no `Import` de XPZ. `Timestamp` é a última gravação local na KB (save na IDE ou import). O corte incremental automático usa **`Timestamp`** (UTC, inclusivo `>=`/`<=`).
+- `Build All` e `Rebuild All` na IDE **não** avançam `Timestamp` nem `LastUpdate` de objetos não editados e **não** avançam os consumidores de um `Domain` renomeado.
+- Salvar alteração de `Index` na IDE avança tanto o `Index` quanto a `Table` dona para o mesmo instante exato.
+- Ao renomear um `Domain` na IDE, apenas o próprio `Domain` avança `Timestamp`/`LastUpdate`; seus consumidores permanecem congelados. Por isso, `scripts/Invoke-GeneXusIncrementalSync.ps1` mantém a trava geral persistente **`pendingRenames[]`** no `sync-state.json` (aceitando `N` objetos simultâneos, `exit 47`), bloqueando imediatamente toda nova tentativa até que os consumidores de todos os objetos renomeados sejam exportados/reconciliados (ou `-FullSnapshot` quando `queryableByKbIntelligence = false`).
+- `scripts/Sync-GeneXusXpzToXml.ps1` expõe `-CaseSensitiveContentCompare` (`-ceq`) para que mudança só de caixa em literal de `Source` não vire `unchanged` no caminho incremental, e `-ApprovedOlderOverwritePath` para sobrescrita restrita ao par exato `(guid, lastUpdate)`.
+
 ## Mapeamento fisico de numericos GeneXus (PostgreSQL vs MSSQL)
 
 - `Evidência direta` (KB real de produção, GX18, 2026-12-22 — `INFORMATION_SCHEMA.COLUMNS` em 11 bancos PostgreSQL + 3 bancos SQL Server + script de reorganização gerado pela IDE do GeneXus para um domínio de quantidade `Domain:<Qtde>`):

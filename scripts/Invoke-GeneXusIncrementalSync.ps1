@@ -102,7 +102,7 @@ function Save-SyncStateAtomic {
     }
     $State['updatedAtUtc'] = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $json = $State | ConvertTo-Json -Depth 12
-    Write-XpzTextFileAtomic -Path $syncStatePath -Text ($json + "`n") -TempDir $tempDirForState -ReplaceExisting
+    [void](Write-XpzTextFileAtomic -Path $syncStatePath -Text ($json + "`n") -TempDir $tempDirForState -ReplaceExisting)
 }
 
 function ConvertFrom-JsonSafeHashtable {
@@ -123,9 +123,15 @@ function Format-UtcIso {
 }
 
 function Parse-UtcDateTimeOffset {
-    param([string]$Raw)
-    if ([string]::IsNullOrWhiteSpace($Raw)) { return $null }
-    return [System.DateTimeOffset]::Parse($Raw, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+    param($Raw)
+    if ($null -eq $Raw) { return $null }
+    if ($Raw -is [System.DateTimeOffset]) { return $Raw }
+    if ($Raw -is [System.DateTime]) {
+        return [System.DateTimeOffset]::new($Raw.ToUniversalTime(), [System.TimeSpan]::Zero)
+    }
+    $str = [string]$Raw
+    if ([string]::IsNullOrWhiteSpace($str)) { return $null }
+    return [System.DateTimeOffset]::Parse($str, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
 }
 
 function Test-XpzDaemonActive {
@@ -282,7 +288,7 @@ try {
                 blockingReasons = @("sync-state.json ilegivel ou corrompido: $($_.Exception.Message)")
             })
         }
-        if ($null -eq $state -or $state['kind'] -ne 'gx-incremental-sync-state' -or [string]::IsNullOrWhiteSpace([string]$state['lastConfirmedTimestampUtc'])) {
+        if ($null -eq $state -or $state['kind'] -ne 'gx-incremental-sync-state' -or [string]::IsNullOrWhiteSpace((Format-UtcIso -Value $state['lastConfirmedTimestampUtc']))) {
             Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
                 status = 'blocked'
                 exitCode = 45
@@ -300,7 +306,7 @@ try {
     }
 
     # 4. TRAVA GERAL PERSISTENTE DE RENAME (antes de qualquer acao!)
-    if ($null -ne $state -and $state.ContainsKey('pendingRenames') -and @($state['pendingRenames']).Count -gt 0) {
+    if ($null -ne $state -and $state.Contains('pendingRenames') -and @($state['pendingRenames']).Count -gt 0) {
         $pending = @($state['pendingRenames'])
         Write-ResultJson -ExitCode 47 -Payload ([ordered]@{
             status = 'blocked'
@@ -353,14 +359,15 @@ try {
     }
     $currentMaxTsUtc = if ($null -ne $currentMaxTsDto) { $currentMaxTsDto.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture) } else { $null }
 
-    if ($null -ne $state -and -not [string]::IsNullOrWhiteSpace([string]$state['maxTimestampSeenUtc']) -and $null -ne $currentMaxTsDto) {
-        $prevMaxDto = Parse-UtcDateTimeOffset -Raw ([string]$state['maxTimestampSeenUtc'])
+    $prevMaxRaw = if ($null -ne $state) { Format-UtcIso -Value $state['maxTimestampSeenUtc'] } else { $null }
+    if ($null -ne $state -and -not [string]::IsNullOrWhiteSpace($prevMaxRaw) -and $null -ne $currentMaxTsDto) {
+        $prevMaxDto = Parse-UtcDateTimeOffset -Raw $prevMaxRaw
         if ($currentMaxTsDto -lt $prevMaxDto) {
             Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
                 status = 'blocked'
                 exitCode = 45
                 stage = 'timestamp-regression-detected'
-                blockingReasons = @("Regressao de maxTimestampSeenUtc detectada (estado=$($state['maxTimestampSeenUtc']) vs atual=$currentMaxTsUtc). Possivel backup restaurado; exige novo bootstrap.")
+                blockingReasons = @("Regressao de maxTimestampSeenUtc detectada (estado=$prevMaxRaw vs atual=$currentMaxTsUtc). Possivel backup restaurado; exige novo bootstrap.")
             })
         }
     }
@@ -446,7 +453,7 @@ try {
     }
 
     # 7. Filtrar janela [lastConfirmedTimestampUtc, windowEndUtc]
-    $windowStartUtc = [string]$state['lastConfirmedTimestampUtc']
+    $windowStartUtc = Format-UtcIso -Value $state['lastConfirmedTimestampUtc']
     $windowStartDto = Parse-UtcDateTimeOffset -Raw $windowStartUtc
     $windowObjects = @(
         @($fullList.objects) | Where-Object {
@@ -457,7 +464,7 @@ try {
         }
     )
 
-    $resolutions = if ($state.ContainsKey('resolutions') -and $null -ne $state['resolutions']) { $state['resolutions'] } else { @{} }
+    $resolutions = if ($state.Contains('resolutions') -and $null -ne $state['resolutions']) { $state['resolutions'] } else { @{} }
     $exportable = [System.Collections.Generic.List[object]]::new()
     $blockedEligibility = [System.Collections.Generic.List[object]]::new()
     $nonExportableCount = 0
@@ -587,19 +594,21 @@ try {
     $exportExit = $LASTEXITCODE
     $exportDiag = Get-Content -LiteralPath $exportLogPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-    if ($exportExit -ne 0 -or $null -eq $exportDiag.syncPublication -or $exportDiag.syncPublication.published -ne $true) {
+    $syncPub = if ($null -ne $exportDiag.PSObject.Properties['syncPublication']) { $exportDiag.syncPublication } else { $null }
+    if ($exportExit -ne 0 -or $null -eq $syncPub -or $syncPub.published -ne $true) {
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48
             stage = 'export-or-publish-failed'
             exportExitCode = $exportExit
-            syncPublication = $exportDiag.syncPublication
+            syncPublication = $syncPub
+            exportBlockingReasons = if ($null -ne $exportDiag.PSObject.Properties['blockingReasons']) { @($exportDiag.blockingReasons) } else { @() }
             blockingReasons = @('Exportacao ou publicacao para sync falhou (syncPublication.published != true); pendingAttempt preservado e corte NAO avancado.')
         })
     }
 
-    $publishedXpzPath = [string]$exportDiag.syncPublication.path
-    $publishedSha256 = [string]$exportDiag.syncPublication.sha256
+    $publishedXpzPath = [string]$syncPub.path
+    $publishedSha256 = [string]$syncPub.sha256
 
     # 9. Sync com -CaseSensitiveContentCompare (-ceq) e -ExpectedItems canonicos
     $expectedCanonicalItems = @($exportable | ForEach-Object { '{0}:{1}' -f [string]$_.catalogTypeName, [string]$_.name })
