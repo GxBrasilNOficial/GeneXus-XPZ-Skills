@@ -2,11 +2,11 @@
 
 > **Natureza:** plano inicial de trabalho, não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** contrato definitivo da DLL (Rodada 2) **aprovado pelo usuário em 2026-12-28** após bateria de ensaios provisórios (`1` a `4.6` + medição das 4 datas + `Timestamp` vs `LastUpdate` + import antigo). Última revisão em 2026-12-28. Próxima etapa: implementar a versão definitiva (fonte C# + cache local + wrapper somente leitura) ou detalhar a Rodada 3.
+**Estado:** planejamento das Rodadas 2 e 3 **fechado pelo usuário em 2026-12-28**. Última revisão em 2026-12-28. Pronto para iniciar a implementação da Rodada 2 em sessão dedicada (ou nesta mesma, mediante confirmação).
 
 **Objetivo:** permitir que o agente sincronize as alterações salvas na KB desde a última sincronização confirmada. A etapa intermediária é uma exportação incremental com data e hora informadas pelo usuário.
 
-**Próximo passo:** implementar a entrega da Rodada 2 (fonte C# da task MSBuild, cache local por `(hash do .cs + versão/caminho do GeneXusDir)`, wrapper `Invoke-GeneXusKbListObjects.ps1` com resolução pelo catálogo e documentação/testes) ou avançar antes nas decisões da Rodada 3, conforme preferência do usuário. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
+**Próximo passo:** implementar a entrega da Rodada 2 (fonte C# da task MSBuild, cache local por `(hash do .cs + versão/caminho do GeneXusDir)`, wrapper `Invoke-GeneXusKbListObjects.ps1` com resolução pelo catálogo, pré-requisito `csc.exe` em `xpz-skills-setup`, testes e documentação) e, na sequência, a orquestração da Rodada 3 com `sync-state.json`. Aplicam-se as regras de autorização do [AGENTS.md desta pasta](AGENTS.md).
 
 ## O que já se sabe
 
@@ -105,7 +105,13 @@ Coleta com a DLL provisória v0.4 na KB `wsEducacaoSpTeste` (`1.621` objetos, `7
 
 A proposta é registrar o corte de uma janela sincronizada com sucesso. A primeira execução precisa de um ponto inicial conhecido. As seguintes partem do último corte confirmado e fixam um limite superior antes da seleção. Depois de selecionar, exportar, conferir o inventário, atualizar o acervo e reconstruir o índice, o fluxo pode gravar o novo corte. Se uma etapa falhar, mantém-se o corte anterior para que a próxima tentativa cubra o mesmo intervalo.
 
-Ainda estão em aberto o local e a chave do registro por KB e versão, o tratamento de janela vazia e de timestamps iguais, salvamentos concorrentes, reexecução após materialização parcial e o efeito de exportações manuais sobre o corte automático. Retomar esses pontos com o usuário depois que a rodada 2 confirmar o comportamento temporal. A data do arquivo XPZ, sozinha, não demonstra a janela de alterações coberta nem o sucesso do índice.
+### Decisões aprovadas da Rodada 3 (2026-12-28)
+
+1. **Critério temporal do corte automático:** **`Timestamp`** (`TimestampInicio` / `TimestampFim`, `Utc`), pois captura tanto salvamentos na IDE quanto importações com `lastUpdate` antigo.
+2. **Local e formato do registro:** arquivo **`sync-state.json` na raiz da pasta paralela**, **sem histórico** (apenas `1` registro atual por `(kbGuid, versionGuid)`, sobrescrito atomicamente a cada fluxo incremental concluído com sucesso; ex.: `lastConfirmedTimestampUtc`, `lastPackageName`, `lastPackageSha256`, `lastObjectCount`, `updatedAtUtc`). O histórico permanece no Git e em `XpzJaSincronizados`.
+3. **Empates no mesmo segundo e janela vazia:** repetir exatamente o segundo do corte anterior (`>=`) na execução seguinte (evita perder objetos salvos no mesmo segundo; re-sync de objeto igual é `unchanged` no `xpz-sync`). Em janela vazia (`0` objetos alterados), avançar o corte para `TimestampFim` sem gerar XPZ (com registro explícito no log).
+4. **Exportações/sincronizações manuais:** **não avançam** o corte automático. Apenas o fluxo incremental completo (que fixa `TimestampFim`, seleciona toda a janela aberta, exporta, confere inventário, materializa XMLs e reconstrói o índice sem erro) atualiza `lastConfirmedTimestampUtc`.
+5. **Falha parcial e alterações concorrentes:** em caso de falha em qualquer etapa, mantém-se o corte anterior; como `TimestampFim` é fixado antes da seleção, alterações feitas durante a execução entram na rodada seguinte.
 
 ## Pastas de entrada e destino de XPZ consumidos
 
