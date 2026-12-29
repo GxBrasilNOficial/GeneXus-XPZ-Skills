@@ -353,12 +353,19 @@ try {
                 blockingReasons = @('sync-state.json invalido ou sem lastConfirmedTimestampUtc.')
             })
         }
-    } elseif ([string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc) -and -not $BootstrapExportAll.IsPresent) {
+    } elseif ($BootstrapExportAll.IsPresent -and [string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) {
+        Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 45
+            stage = 'bootstrap-export-all-not-implemented'
+            blockingReasons = @('-BootstrapExportAll esta reservado e ainda nao implementa export full neste motor. Informe -BootstrapFromTimestampUtc <ISO-8601-UTC> para o primeiro corte.')
+        })
+    } elseif ([string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) {
         Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 45
             stage = 'sync-state-missing'
-            blockingReasons = @('sync-state.json ausente. O primeiro corte exige bootstrap explicito (-BootstrapFromTimestampUtc ou -BootstrapExportAll).')
+            blockingReasons = @('sync-state.json ausente. O primeiro corte exige bootstrap explicito (-BootstrapFromTimestampUtc <ISO-8601-UTC>).')
         })
     }
 

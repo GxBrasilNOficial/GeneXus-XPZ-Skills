@@ -8,6 +8,7 @@ Self-test sintetico da Rodada 3:
 3. Invoke-GeneXusIncrementalSync.ps1 respeita a trava persistente pendingRenames[] com N>=2 objetos (exit 47).
 4. Invoke-GeneXusIncrementalSync.ps1 recusa sync-state.json ausente sem bootstrap explicito (exit 45).
 5. Get-IndexObjectsByGuid retorna file_path e Get-XmlObjectNameByGuid resolve o @name real do XML (ex.: ':' sanitizado para '_' no nome do arquivo), evitando falso-positivo de rename em ThemeClass.
+6. Invoke-GeneXusIncrementalSync.ps1 recusa -BootstrapExportAll sem -BootstrapFromTimestampUtc com exit 45 (bootstrap-export-all-not-implemented), sem crash de referencia nula.
 #>
 
 Set-StrictMode -Version Latest
@@ -91,6 +92,15 @@ try {
     & pwsh -NoProfile -File $incScript -KbPath $fakeKb -ParallelKbRoot $kbRoot -WorkingDirectory (Join-Path $tmpRoot 'wd3') -LogPath $log3 | Out-Null
     $exit3 = $LASTEXITCODE
     if ($exit3 -ne 45) { throw "Case 3 expected exit 45 for missing sync-state.json, got $exit3" }
+
+    # 3b. -BootstrapExportAll without -BootstrapFromTimestampUtc -> exit 45 (not implemented)
+    $log3b = Join-Path $tmpRoot 'log3b.json'
+    & pwsh -NoProfile -File $incScript -KbPath $fakeKb -ParallelKbRoot $kbRoot -WorkingDirectory (Join-Path $tmpRoot 'wd3b') -LogPath $log3b -BootstrapExportAll | Out-Null
+    $exit3b = $LASTEXITCODE
+    $r3b = Get-Content -LiteralPath $log3b -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($exit3b -ne 45 -or $r3b.stage -ne 'bootstrap-export-all-not-implemented') {
+        throw "Case 3b expected exit=45 stage=bootstrap-export-all-not-implemented, got exit=$exit3b stage=$($r3b.stage)"
+    }
 
     # 4. Persistent pendingRenames[] lock with N=2 objects -> immediate exit 47
     $stateObj = [ordered]@{
