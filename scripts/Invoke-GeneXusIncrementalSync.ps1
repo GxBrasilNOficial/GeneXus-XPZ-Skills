@@ -44,6 +44,10 @@ param(
 
     [switch]$BootstrapExportAll,
 
+    [string]$ApprovedOlderOverwritePath,
+
+    [switch]$AllowTimestampRegression,
+
     [switch]$DryRun
 )
 
@@ -132,15 +136,6 @@ function Parse-UtcDateTimeOffset {
     $str = [string]$Raw
     if ([string]::IsNullOrWhiteSpace($str)) { return $null }
     return [System.DateTimeOffset]::Parse($str, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
-}
-
-function Test-XpzDaemonActive {
-    param([string]$Root)
-    $lockFile = Join-Path $Root 'Temp\xpz-daemon.lock'
-    if (Test-Path -LiteralPath $lockFile -PathType Leaf) {
-        return $true
-    }
-    return $false
 }
 
 function Get-WindowIdentityKeys {
@@ -448,14 +443,14 @@ try {
     $currentMaxTsUtc = if ($null -ne $currentMaxTsDto) { $currentMaxTsDto.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture) } else { $null }
 
     $prevMaxRaw = if ($null -ne $state) { Format-UtcIso -Value $state['maxTimestampSeenUtc'] } else { $null }
-    if ($null -ne $state -and -not [string]::IsNullOrWhiteSpace($prevMaxRaw) -and $null -ne $currentMaxTsDto) {
+    if ($null -ne $state -and -not $AllowTimestampRegression.IsPresent -and -not [string]::IsNullOrWhiteSpace($prevMaxRaw) -and $null -ne $currentMaxTsDto) {
         $prevMaxDto = Parse-UtcDateTimeOffset -Raw $prevMaxRaw
         if ($currentMaxTsDto -lt $prevMaxDto) {
             Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
                 status = 'blocked'
                 exitCode = 45
                 stage = 'timestamp-regression-detected'
-                blockingReasons = @("Regressao de maxTimestampSeenUtc detectada (estado=$prevMaxRaw vs atual=$currentMaxTsUtc). Possivel backup restaurado; exige novo bootstrap.")
+                blockingReasons = @("Regressao de maxTimestampSeenUtc detectada (estado=$prevMaxRaw vs atual=$currentMaxTsUtc). Pode ser objeto mais recente excluido ou backup restaurado. Se confirmar que nao e restauracao indevida, reexecute com -AllowTimestampRegression.")
             })
         }
     }
@@ -523,20 +518,44 @@ try {
     # SE DETECTOU 1 OU N RENAMES -> GRAVA TRAVA IMEDIATAMENTE E PARA!
     if ($detectedRenames.Count -gt 0) {
         $renameList = @($detectedRenames)
-        if ($null -ne $state -and -not $DryRun.IsPresent) {
+        if ($null -eq $state -and -not $DryRun.IsPresent -and -not [string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) {
+            $bootDtoForLock = Parse-UtcDateTimeOffset -Raw $BootstrapFromTimestampUtc
+            $state = [ordered]@{
+                schemaVersion = 1
+                kind = 'gx-incremental-sync-state'
+                kbGuid = [string]$fullList.kbGuid
+                versionGuid = [string]$fullList.versionGuid
+                physicalKbId = $effectivePhysicalKbId
+                lastConfirmedTimestampUtc = $bootDtoForLock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+                maxTimestampSeenUtc = $currentMaxTsUtc
+                lastFullReconciliationAtUtc = $null
+                lastPackageName = $null
+                lastPackageSha256 = $null
+                lastObjectCount = 0
+                updatedAtUtc = $windowEndUtc
+                resolutions = @{}
+                pendingRenames = $renameList
+                pendingAttempt = $null
+            }
+            Save-SyncStateAtomic -State $state
+        } elseif ($null -ne $state -and -not $DryRun.IsPresent) {
             $state['pendingRenames'] = $renameList
             Save-SyncStateAtomic -State $state
+        }
+        $lockPersisted = ($null -ne $state -and -not $DryRun.IsPresent)
+        $lockMsg = if ($lockPersisted) {
+            "Rename detectado em $($renameList.Count) objeto(s). Trava geral pendingRenames[] gravada atomicamente em sync-state.json; fluxo interrompido ate exportar/reconciliar os consumidores de todos os objetos renomeados."
+        } else {
+            "Rename detectado em $($renameList.Count) objeto(s). Trava NAO gravada em sync-state.json (DryRun ou sem estado previo/bootstrap); fluxo interrompido ate exportar/reconciliar os consumidores de todos os objetos renomeados."
         }
         Write-ResultJson -ExitCode 47 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 47
             stage = 'rename-detected-locked'
-            lockPersisted = ($null -ne $state -and -not $DryRun.IsPresent)
+            lockPersisted = $lockPersisted
             pendingRenamesCount = $renameList.Count
             pendingRenames = $renameList
-            blockingReasons = @(
-                "Rename detectado em $($renameList.Count) objeto(s). Trava geral pendingRenames[] gravada atomicamente em sync-state.json; fluxo interrompido ate exportar/reconciliar os consumidores de todos os objetos renomeados."
-            )
+            blockingReasons = @($lockMsg)
         })
     }
 
@@ -714,6 +733,9 @@ try {
 
     $syncPub = if ($null -ne $exportDiag.PSObject.Properties['syncPublication']) { $exportDiag.syncPublication } else { $null }
     if ($exportExit -ne 0 -or $null -eq $syncPub -or $syncPub.published -ne $true) {
+        # Nada foi publicado na entrada: limpar pendingAttempt para nao travar a proxima tentativa por erro transitorio.
+        $state['pendingAttempt'] = $null
+        Save-SyncStateAtomic -State $state
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48
@@ -721,7 +743,7 @@ try {
             exportExitCode = $exportExit
             syncPublication = $syncPub
             exportBlockingReasons = if ($null -ne $exportDiag.PSObject.Properties['blockingReasons']) { @($exportDiag.blockingReasons) } else { @() }
-            blockingReasons = @('Exportacao ou publicacao para sync falhou (syncPublication.published != true); pendingAttempt preservado e corte NAO avancado.')
+            blockingReasons = @('Exportacao ou publicacao para sync falhou (syncPublication.published != true); nada foi publicado na entrada, pendingAttempt limpo e corte NAO avancado.')
         })
     }
 
@@ -750,6 +772,9 @@ try {
     }
     if (Test-Path -LiteralPath $kbMetadataPath -PathType Leaf) {
         $syncArgs.KbMetadataPath = $kbMetadataPath
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) {
+        $syncArgs.ApprovedOlderOverwritePath = $ApprovedOlderOverwritePath
     }
     if (-not [string]::IsNullOrWhiteSpace($CatalogOverridePath)) { $syncArgs.CatalogOverridePath = $CatalogOverridePath }
 
