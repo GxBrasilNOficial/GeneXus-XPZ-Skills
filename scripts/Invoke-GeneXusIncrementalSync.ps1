@@ -1044,9 +1044,17 @@ try {
         })
     }
 
-    # 9c. Re-verificar estabilidade da janela ANTES de arquivar o XPZ (assim uma falha mantem o pacote retomavel na entrada)
+    # 9c. Re-verificar identidade e estabilidade da janela ANTES de arquivar o XPZ (assim uma falha mantem o pacote retomavel na entrada)
     $recheckLog2 = Join-Path $resolvedWorkingDir "$runBaseName.recheck.json"
     $recheck2 = Invoke-ListObjectsCall -OutLog $recheckLog2 -TsStart $windowStartUtc -TsEnd $windowEndUtc
+    if ($recheck2.kbGuid -ne $state['kbGuid'] -or $recheck2.versionGuid -ne $state['versionGuid']) {
+        Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 45
+            stage = 'kb-identity-mismatch'
+            blockingReasons = @("Identidade da KB/versao divergente na re-verificacao pos-sync (estado=$($state['kbGuid'])/$($state['versionGuid']) vs viva=$($recheck2.kbGuid)/$($recheck2.versionGuid)); XPZ preservado na entrada, pendingAttempt aberto e corte NAO avancado.")
+        })
+    }
     $recheck2Keys = Get-WindowIdentityKeys -Objects @($recheck2.objects)
     if (($recheck2Keys -join ',') -ne ($origWindowKeys -join ',')) {
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{

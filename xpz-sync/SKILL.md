@@ -238,6 +238,7 @@ Os wrappers seguem esta convenção de parâmetros:
 - `-ReportPath` *(opcional)* — salva relatório JSON
 - `-KeepReport` *(switch)* — mantém relatório mesmo sem erro
 - `-ApprovedSdtItemGuidChurnPath` *(opcional)* — mesma autorização exata por troca descrita no wrapper diário, repassada ao wrapper diário. Sem o parâmetro, uma troca detectada bloqueia também em `-VerifyOnly`
+- `-ApprovedOlderOverwritePath` *(opcional)* — mesma autorização exata `(guid, lastUpdate)` descrita no wrapper diário; o motor `Sync-GeneXusXpzToXml.ps1` a aplica também sob `-FullSnapshot` (wrappers locais gerados de moldes anteriores podem ainda não repassar o parâmetro — tratar como oportunidade de alinhamento local via `xpz-kb-parallel-setup`)
 
 ---
 

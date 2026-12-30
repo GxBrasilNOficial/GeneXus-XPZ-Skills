@@ -103,7 +103,7 @@ Caminho opcional de JSON (array ou objeto com propriedade objects[]) emitido por
 Invoke-GeneXusKbListObjects.ps1. Quando informado: (1) fornece identidades vivas
 da KB (tipo, nome, GUID) ao preflight de identidade, transformando homonímia de
 outros tipos no índice defasado em aviso; (2) quando combinado com -PublishForSync,
-confere GUID e tipo dos itens esperados no inventário do XPZ ANTES de chamar
+confere GUID, tipo e nome dos itens esperados no inventário do XPZ ANTES de chamar
 Publish-XpzForSync (bloqueia publicação se houver divergência ou ausência).
 
 .PARAMETER WatcherIntervalSeconds
@@ -1523,7 +1523,7 @@ try {
                     mismatches = @($guidMismatches)
                 }
                 if (-not $guidCheckOk) {
-                    $syncPublication.reason = 'conferência de GUID/tipo antes da publicação falhou: ' + ($guidMismatches -join '; ')
+                    $syncPublication.reason = 'conferência de GUID/tipo/nome antes da publicação falhou: ' + ($guidMismatches -join '; ')
                 }
             }
             if ($guidCheckOk) {

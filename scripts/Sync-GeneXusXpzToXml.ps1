@@ -1309,15 +1309,36 @@ try {
         if (-not (Test-Path -LiteralPath $ApprovedOlderOverwritePath -PathType Leaf)) {
             throw "BLOCK: ApprovedOlderOverwritePath nao encontrado: $ApprovedOlderOverwritePath"
         }
-        $olderApprovalRaw = [System.IO.File]::ReadAllText($ApprovedOlderOverwritePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -NoEnumerate
-        $olderEntries = if ($olderApprovalRaw -is [System.Array]) {
-            @($olderApprovalRaw)
-        } elseif ($null -ne $olderApprovalRaw.PSObject.Properties['entries']) {
-            @($olderApprovalRaw.entries)
+        $strictUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
+        try {
+            $olderApprovalBytes = [System.IO.File]::ReadAllBytes($ApprovedOlderOverwritePath)
+            if ($olderApprovalBytes.Length -ge 3 -and $olderApprovalBytes[0] -eq 0xEF -and $olderApprovalBytes[1] -eq 0xBB -and $olderApprovalBytes[2] -eq 0xBF) {
+                throw "BOM UTF-8 detectado."
+            }
+            $olderApprovalText = $strictUtf8.GetString($olderApprovalBytes)
+        } catch {
+            throw "BLOCK: ApprovedOlderOverwritePath invalido (UTF-8 estrito sem BOM exigido): $($_.Exception.Message)"
+        }
+        $olderApprovalRaw = $olderApprovalText | ConvertFrom-Json -NoEnumerate
+        if ($null -eq $olderApprovalRaw) {
+            throw "BLOCK: ApprovedOlderOverwritePath invalido (JSON nulo; esperado array ou objeto com 'entries')."
+        }
+        $olderEntries = $null
+        if ($olderApprovalRaw -is [System.Array]) {
+            $olderEntries = $olderApprovalRaw
+        } elseif ($olderApprovalRaw -is [System.Management.Automation.PSCustomObject] -and $null -ne $olderApprovalRaw.PSObject.Properties['entries']) {
+            if ($null -eq $olderApprovalRaw.entries -or -not ($olderApprovalRaw.entries -is [System.Array])) {
+                throw "BLOCK: ApprovedOlderOverwritePath invalido (propriedade 'entries' deve ser um array)."
+            }
+            $olderEntries = $olderApprovalRaw.entries
         } else {
             throw "BLOCK: ApprovedOlderOverwritePath invalido (esperado array ou objeto com 'entries')."
         }
-        foreach ($entry in $olderEntries) {
+        for ($olderIdx = 0; $olderIdx -lt $olderEntries.Count; $olderIdx++) {
+            $entry = $olderEntries[$olderIdx]
+            if ($null -eq $entry -or -not ($entry -is [System.Management.Automation.PSCustomObject])) {
+                throw "BLOCK: ApprovedOlderOverwritePath contem entrada invalida no indice $olderIdx (esperado objeto com 'guid' e 'lastUpdate')."
+            }
             $eg = if ($null -ne $entry.PSObject.Properties['guid']) { [string]$entry.guid } else { '' }
             $eluRaw = if ($null -ne $entry.PSObject.Properties['lastUpdate']) { $entry.lastUpdate } else { $null }
             $approvalKey = Get-NormalizedOlderApprovalKey -Guid $eg -LastUpdate $eluRaw
