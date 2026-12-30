@@ -197,7 +197,7 @@ Falta provar em KB real: a retomada após falha e o [monitor de XPZ](../xpz-daem
 
 Já implementado em 2026-12-30:
 
-- **Listagem de rotina filtrada por janela (`10f2c312`):** a varredura completa da KB ficou obrigatória apenas no bootstrap inicial (sem `sync-state.json`) ou sob `-FullScan` explícito. Em medição real (~17,7 mil objetos, 2 alterados), isso trocou `inc-full-list.json` (`13,4 MB`) por `inc-window-list.json` (`3,3 KB`) e derrubou listagem + seleção de `~56s` para `~20s` (`-64%`).
+- **Listagem de rotina filtrada por janela (`10f2c312`):** a varredura completa da KB ficou obrigatória apenas no bootstrap inicial (sem `sync-state.json`) ou sob `-FullScan` explícito. **Escopo atual de `-FullScan`:** cobre detecção global de rename e regressão de `maxTimestampSeenUtc`/exclusão; ainda **não** executa a reconciliação completa por `LastUpdate`/GUID ausente no acervo (por isso não atualiza `lastFullReconciliationAtUtc`, evitando falsos bloqueios por objetos antigos fora do acervo como `ThemeClass`). Em medição real (~17,7 mil objetos, 2 alterados), isso trocou `inc-full-list.json` (`13,4 MB`) por `inc-window-list.json` (`3,3 KB`) e derrubou listagem + seleção de `~56s` para `~20s` (`-64%`).
 - **`GetKeys(fromTimestamp)` + `Get(key)` (`c4107aa5`):** `ListChangedObjectsTask.cs` passou a usar a API nativa filtrada de `IKBModelObjects` quando `TimestampInicio` está informado (benchmark e contrato em [10b-sdk-genexus-achados-empiricos.md](../10b-sdk-genexus-achados-empiricos.md)).
 
 Ideias adiadas para outro dia (hoje o sync incremental abre o MSBuild `3` vezes em janela com objetos — listagem, export, recheck — ou `2` vezes em janela vazia):

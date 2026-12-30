@@ -43,7 +43,9 @@ param(
 
     [switch]$NoGitSummary,
 
-    [string]$ApprovedSdtItemGuidChurnPath
+    [string]$ApprovedSdtItemGuidChurnPath,
+
+    [string]$ApprovedOlderOverwritePath
 )
 
 Set-StrictMode -Version Latest
@@ -77,6 +79,9 @@ if ($ExpectedItems.Count -gt 0) {
 # Repassar também quando vier vazio de forma explícita: o motor recusa caminho vazio.
 if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
     $params.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
+}
+if ($PSBoundParameters.ContainsKey('ApprovedOlderOverwritePath')) {
+    $params.ApprovedOlderOverwritePath = $ApprovedOlderOverwritePath
 }
 
 if ($NoGitSummary) {

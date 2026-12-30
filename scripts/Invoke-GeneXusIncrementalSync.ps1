@@ -84,6 +84,17 @@ $indexPath = Join-Path $resolvedParallelKbRoot 'KbIntelligence\kb-intelligence.s
 $inboxPath = Join-Path $resolvedParallelKbRoot 'XpzExportadosParaSincronizacao'
 $tempDirForState = Join-Path $resolvedParallelKbRoot 'Temp'
 
+if ($resolvedLogPath.Equals([System.IO.Path]::GetFullPath($syncStatePath), [System.StringComparison]::OrdinalIgnoreCase)) {
+    $errJson = ([ordered]@{
+        status = 'blocked'
+        exitCode = 46
+        stage = 'log-path-collides-sync-state'
+        blockingReasons = @("-LogPath nao pode apontar para o mesmo arquivo de sync-state.json: $resolvedLogPath")
+    } | ConvertTo-Json -Depth 6)
+    Write-Output $errJson
+    exit 46
+}
+
 # Guarda contra gravacao sob Program Files (x86) antes de criar qualquer diretorio ou arquivo
 $pf86Prefix = ${env:ProgramFiles(x86)}
 if (-not [string]::IsNullOrWhiteSpace($pf86Prefix)) {
@@ -172,8 +183,14 @@ function Get-WindowIdentityKeys {
     return @(
         @($Objects) | ForEach-Object {
             $g = ([string]$_.guid).Trim().Trim('{', '}').ToLowerInvariant()
+            $t = if ($null -ne $_.PSObject.Properties['catalogTypeName'] -and -not [string]::IsNullOrWhiteSpace([string]$_.catalogTypeName)) {
+                [string]$_.catalogTypeName
+            } elseif ($null -ne $_.PSObject.Properties['sdkTypeName']) {
+                [string]$_.sdkTypeName
+            } else { '' }
+            $n = [string]$_.name
             $ts = Format-UtcIso -Value $_.timestamp
-            "$g|$ts"
+            "$g|$t|$n|$ts"
         } | Sort-Object
     )
 }
@@ -459,16 +476,36 @@ try {
         $paPubPath = if ($pa.Contains('publishedXpzPath')) { [string]$pa['publishedXpzPath'] } else { '' }
         $paSha = if ($pa.Contains('sha256')) { ([string]$pa['sha256']).Trim().ToLowerInvariant() } else { '' }
         $paItems = if ($pa.Contains('expectedCanonicalItems') -and $null -ne $pa['expectedCanonicalItems']) { @($pa['expectedCanonicalItems'] | ForEach-Object { [string]$_ }) } else { @() }
-        if ([string]::IsNullOrWhiteSpace($paPubPath) -or -not (Test-Path -LiteralPath $paPubPath -PathType Leaf) -or [string]::IsNullOrWhiteSpace($paSha) -or $paItems.Count -eq 0) {
+        if ([string]::IsNullOrWhiteSpace($paPubPath) -or [string]::IsNullOrWhiteSpace($paSha) -or $paItems.Count -eq 0) {
             Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
                 status = 'blocked'
                 exitCode = 46
                 stage = 'pending-attempt-not-resumable'
                 pendingAttempt = $pa
-                blockingReasons = @('pendingAttempt nao possui publishedXpzPath existente, sha256 e expectedCanonicalItems validos para retomada automatica.')
+                blockingReasons = @('pendingAttempt nao possui publishedXpzPath, sha256 e expectedCanonicalItems validos para retomada automatica.')
             })
         }
-        $actualResumeHash = (Get-FileHash -LiteralPath $paPubPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $resumeArchiveDir = Join-Path $resolvedParallelKbRoot 'XpzJaSincronizados'
+        $resumeFileName = [System.IO.Path]::GetFileName($paPubPath)
+        $resumeArchivedPath = Join-Path $resumeArchiveDir $resumeFileName
+        $resumeSourcePath = $paPubPath
+        $resumeAlreadyArchived = $false
+        if (-not (Test-Path -LiteralPath $paPubPath -PathType Leaf)) {
+            if ((Test-Path -LiteralPath $resumeArchivedPath -PathType Leaf) -and
+                ((Get-FileHash -LiteralPath $resumeArchivedPath -Algorithm SHA256).Hash.ToLowerInvariant() -eq $paSha)) {
+                $resumeSourcePath = $resumeArchivedPath
+                $resumeAlreadyArchived = $true
+            } else {
+                Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+                    status = 'blocked'
+                    exitCode = 46
+                    stage = 'pending-attempt-not-resumable'
+                    pendingAttempt = $pa
+                    blockingReasons = @("pendingAttempt aponta para '$paPubPath' ausente na entrada e sem copia valida com mesmo SHA-256 em XpzJaSincronizados.")
+                })
+            }
+        }
+        $actualResumeHash = (Get-FileHash -LiteralPath $resumeSourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actualResumeHash -ne $paSha) {
             Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
                 status = 'blocked'
@@ -477,14 +514,25 @@ try {
                 blockingReasons = @("SHA-256 do pacote pendente divergiu (esperado=$paSha atual=$actualResumeHash); retomada recusada.")
             })
         }
-        $expectedFullPath = [System.IO.Path]::GetFullPath($paPubPath)
-        if ($inboxXpz.Count -ne 1 -or -not [System.IO.Path]::GetFullPath($inboxXpz[0].FullName).Equals($expectedFullPath, [System.StringComparison]::OrdinalIgnoreCase)) {
-            Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
-                status = 'blocked'
-                exitCode = 46
-                stage = 'inbox-not-empty'
-                blockingReasons = @("Retomada exige que o unico .xpz na entrada seja '$expectedFullPath' (encontrado(s): $(($inboxXpz.Name) -join ', ')).")
-            })
+        if ($resumeAlreadyArchived) {
+            if ($inboxXpz.Count -gt 0) {
+                Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+                    status = 'blocked'
+                    exitCode = 46
+                    stage = 'inbox-not-empty'
+                    blockingReasons = @("Pacote pendente ja arquivado em '$resumeArchivedPath', mas ha outro(s) .xpz na entrada: $(($inboxXpz.Name) -join ', ').")
+                })
+            }
+        } else {
+            $expectedFullPath = [System.IO.Path]::GetFullPath($paPubPath)
+            if ($inboxXpz.Count -ne 1 -or -not [System.IO.Path]::GetFullPath($inboxXpz[0].FullName).Equals($expectedFullPath, [System.StringComparison]::OrdinalIgnoreCase)) {
+                Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+                    status = 'blocked'
+                    exitCode = 46
+                    stage = 'inbox-not-empty'
+                    blockingReasons = @("Retomada exige que o unico .xpz na entrada seja '$expectedFullPath' (encontrado(s): $(($inboxXpz.Name) -join ', ')).")
+                })
+            }
         }
         if ($state['physicalKbId'] -ne $effectivePhysicalKbId) {
             Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
@@ -497,13 +545,25 @@ try {
         $resumingPendingAttempt = $true
         $windowStartUtc = Format-UtcIso -Value $pa['windowStartUtc']
         $windowEndUtc = Format-UtcIso -Value $pa['windowEndUtc']
-        $publishedXpzPath = $paPubPath
+        $publishedXpzPath = $resumeSourcePath
         $publishedSha256 = $paSha
         $expectedCanonicalItems = $paItems
         $origWindowKeys = if ($pa.Contains('windowIdentityKeys') -and $null -ne $pa['windowIdentityKeys']) { @($pa['windowIdentityKeys'] | ForEach-Object { [string]$_ }) } else { @() }
         $currentMaxTsUtc = if ($pa.Contains('maxTimestampSeenUtc') -and $null -ne $pa['maxTimestampSeenUtc']) { Format-UtcIso -Value $pa['maxTimestampSeenUtc'] } else { Format-UtcIso -Value $state['maxTimestampSeenUtc'] }
-        $runBaseName = [System.IO.Path]::GetFileNameWithoutExtension($paPubPath)
+        $runBaseName = [System.IO.Path]::GetFileNameWithoutExtension($resumeSourcePath)
         $exportedCountForReceipt = $expectedCanonicalItems.Count
+
+        # Confirmar identidade viva (kbGuid/versionGuid) ANTES de materializar na retomada
+        $resumeIdCheckLog = Join-Path $resolvedWorkingDir "$runBaseName.resume-idcheck.json"
+        $resumeIdCheck = Invoke-ListObjectsCall -OutLog $resumeIdCheckLog -TsStart $windowStartUtc -TsEnd $windowEndUtc
+        if ($resumeIdCheck.kbGuid -ne $state['kbGuid'] -or $resumeIdCheck.versionGuid -ne $state['versionGuid']) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'kb-identity-mismatch'
+                blockingReasons = @("Identidade da KB/versao divergente na retomada (estado=$($state['kbGuid'])/$($state['versionGuid']) vs viva=$($resumeIdCheck.kbGuid)/$($resumeIdCheck.versionGuid)); nenhum XML foi alterado.")
+            })
+        }
 
         if ($DryRun.IsPresent) {
             Write-ResultJson -ExitCode 0 -Payload ([ordered]@{
@@ -511,6 +571,7 @@ try {
                 exitCode = 0
                 stage = 'dry-run-resume'
                 publishedXpzPath = $publishedXpzPath
+                alreadyArchived = $resumeAlreadyArchived
                 sha256 = $publishedSha256
                 expectedCanonicalItems = $expectedCanonicalItems
             })
@@ -798,6 +859,14 @@ try {
     if ($exportable.Count -eq 0) {
         $recheckLog = Join-Path $resolvedWorkingDir 'inc-recheck-empty.json'
         $recheck = Invoke-ListObjectsCall -OutLog $recheckLog -TsStart $windowStartUtc -TsEnd $windowEndUtc
+        if ($recheck.kbGuid -ne $state['kbGuid'] -or $recheck.versionGuid -ne $state['versionGuid']) {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'kb-identity-mismatch'
+                blockingReasons = @("Identidade da KB/versao divergente na re-verificacao de janela vazia (estado=$($state['kbGuid'])/$($state['versionGuid']) vs viva=$($recheck.kbGuid)/$($recheck.versionGuid)); corte NAO avancado.")
+            })
+        }
         $recheckKeys = Get-WindowIdentityKeys -Objects @($recheck.objects)
         $origKeys = Get-WindowIdentityKeys -Objects @($windowObjects)
         if (($recheckKeys -join ',') -ne ($origKeys -join ',')) {
@@ -1084,44 +1153,58 @@ try {
         })
     }
 
-    # 10. Arquivar XPZ consumido em XpzJaSincronizados (com verificacao de SHA-256)
+    # 10. Arquivar XPZ consumido em XpzJaSincronizados (ou confirmar ja arquivado na retomada pos-move)
     $archiveDir = Join-Path $resolvedParallelKbRoot 'XpzJaSincronizados'
     $packageFileName = [System.IO.Path]::GetFileName($publishedXpzPath)
     $archivedPath = Join-Path $archiveDir $packageFileName
-    if (-not (Test-Path -LiteralPath $archiveDir -PathType Container)) {
-        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
-            status = 'blocked'
-            exitCode = 48
-            stage = 'archive-dir-missing'
-            blockingReasons = @("XpzJaSincronizados ausente: $archiveDir; pendingAttempt preservado e corte NAO avancado.")
-        })
-    }
-    if (Test-Path -LiteralPath $archivedPath) {
-        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
-            status = 'blocked'
-            exitCode = 48
-            stage = 'archive-target-exists'
-            blockingReasons = @("Destino ja existe em XpzJaSincronizados: $archivedPath; nao sobrescrito, pendingAttempt preservado e corte NAO avancado.")
-        })
-    }
-    $preArchiveHash = (Get-FileHash -LiteralPath $publishedXpzPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if (-not [string]::IsNullOrWhiteSpace($publishedSha256) -and $preArchiveHash -ne $publishedSha256.ToLowerInvariant()) {
-        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
-            status = 'blocked'
-            exitCode = 48
-            stage = 'archive-sha256-mismatch'
-            blockingReasons = @("SHA-256 do XPZ na entrada divergiu antes do arquivamento (esperado=$publishedSha256 atual=$preArchiveHash); pendingAttempt preservado e corte NAO avancado.")
-        })
-    }
-    Move-Item -LiteralPath $publishedXpzPath -Destination $archivedPath
-    $postArchiveHash = (Get-FileHash -LiteralPath $archivedPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($postArchiveHash -ne $preArchiveHash) {
-        Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
-            status = 'blocked'
-            exitCode = 48
-            stage = 'archive-post-move-sha256-mismatch'
-            blockingReasons = @("SHA-256 pos-movimentacao divergiu em $archivedPath; pendingAttempt preservado e corte NAO avancado.")
-        })
+    $srcFull = [System.IO.Path]::GetFullPath($publishedXpzPath)
+    $dstFull = [System.IO.Path]::GetFullPath($archivedPath)
+    if ($srcFull.Equals($dstFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $postArchiveHash = (Get-FileHash -LiteralPath $archivedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (-not [string]::IsNullOrWhiteSpace($publishedSha256) -and $postArchiveHash -ne $publishedSha256.ToLowerInvariant()) {
+            Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 48
+                stage = 'archive-sha256-mismatch'
+                blockingReasons = @("SHA-256 do XPZ ja arquivado divergiu em $archivedPath; pendingAttempt preservado e corte NAO avancado.")
+            })
+        }
+    } else {
+        if (-not (Test-Path -LiteralPath $archiveDir -PathType Container)) {
+            Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 48
+                stage = 'archive-dir-missing'
+                blockingReasons = @("XpzJaSincronizados ausente: $archiveDir; pendingAttempt preservado e corte NAO avancado.")
+            })
+        }
+        if (Test-Path -LiteralPath $archivedPath) {
+            Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 48
+                stage = 'archive-target-exists'
+                blockingReasons = @("Destino ja existe em XpzJaSincronizados: $archivedPath; nao sobrescrito, pendingAttempt preservado e corte NAO avancado.")
+            })
+        }
+        $preArchiveHash = (Get-FileHash -LiteralPath $publishedXpzPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (-not [string]::IsNullOrWhiteSpace($publishedSha256) -and $preArchiveHash -ne $publishedSha256.ToLowerInvariant()) {
+            Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 48
+                stage = 'archive-sha256-mismatch'
+                blockingReasons = @("SHA-256 do XPZ na entrada divergiu antes do arquivamento (esperado=$publishedSha256 atual=$preArchiveHash); pendingAttempt preservado e corte NAO avancado.")
+            })
+        }
+        Move-Item -LiteralPath $publishedXpzPath -Destination $archivedPath
+        $postArchiveHash = (Get-FileHash -LiteralPath $archivedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($postArchiveHash -ne $preArchiveHash) {
+            Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 48
+                stage = 'archive-post-move-sha256-mismatch'
+                blockingReasons = @("SHA-256 pos-movimentacao divergiu em $archivedPath; pendingAttempt preservado e corte NAO avancado.")
+            })
+        }
     }
 
     # 11. Avanco atomico do corte com recibo estruturado

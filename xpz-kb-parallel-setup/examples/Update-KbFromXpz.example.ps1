@@ -130,6 +130,8 @@ param(
 
     [string]$ApprovedSdtItemGuidChurnPath,
 
+    [string]$ApprovedOlderOverwritePath,
+
     [switch]$Automatic,
 
     [ValidateSet('archive', 'resync')]
@@ -490,6 +492,9 @@ try {
     # Repassar também quando vier vazio de forma explícita: o motor recusa caminho vazio.
     if ($PSBoundParameters.ContainsKey('ApprovedSdtItemGuidChurnPath')) {
         $params.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath
+    }
+    if ($PSBoundParameters.ContainsKey('ApprovedOlderOverwritePath')) {
+        $params.ApprovedOlderOverwritePath = $ApprovedOlderOverwritePath
     }
 
     # O motor emite no stdout uma unica linha JSON (-Compress). Invocado in-process via &,

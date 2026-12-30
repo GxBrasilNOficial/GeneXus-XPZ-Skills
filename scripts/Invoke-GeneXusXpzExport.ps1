@@ -1500,6 +1500,10 @@ try {
                             $guidMismatches.Add("item esperado sem GUID: $et`:$en")
                             continue
                         }
+                        if ([string]::IsNullOrWhiteSpace($et) -or [string]::IsNullOrWhiteSpace($en)) {
+                            $guidMismatches.Add("item esperado sem tipo ou nome: '$et':'$en' ($eg)")
+                            continue
+                        }
                         if (-not $invByGuid.ContainsKey($eg)) {
                             $guidMismatches.Add("GUID esperado ausente no XPZ: $et`:$en ($eg)")
                             continue
@@ -1507,11 +1511,31 @@ try {
                         $actual = $invByGuid[$eg]
                         $actualType = if ($null -ne $actual.PSObject.Properties['typeName']) { [string]$actual.typeName } elseif ($null -ne $actual.PSObject.Properties['type']) { [string]$actual.type } else { '' }
                         $actualName = if ($null -ne $actual.PSObject.Properties['name']) { [string]$actual.name } else { '' }
-                        if (-not [string]::IsNullOrWhiteSpace($et) -and -not [string]::IsNullOrWhiteSpace($actualType) -and -not $actualType.Equals($et, [System.StringComparison]::OrdinalIgnoreCase)) {
+                        if ([string]::IsNullOrWhiteSpace($actualType) -or [string]::IsNullOrWhiteSpace($actualName)) {
+                            $guidMismatches.Add("item encontrado no XPZ sem tipo ou nome para GUID $eg ($et`:$en)")
+                            continue
+                        }
+                        if (-not $actualType.Equals($et, [System.StringComparison]::OrdinalIgnoreCase)) {
                             $guidMismatches.Add("tipo divergente para GUID $eg ($en): esperado='$et' encontrado='$actualType'")
                         }
-                        if (-not [string]::IsNullOrWhiteSpace($en) -and -not [string]::IsNullOrWhiteSpace($actualName) -and $actualName -cne $en) {
+                        if ($actualName -cne $en) {
                             $guidMismatches.Add("nome divergente para GUID $eg ($et): esperado='$en' encontrado='$actualName'")
+                        }
+                    }
+                    if (-not [string]::IsNullOrWhiteSpace($objectListSpec)) {
+                        $expectedByName = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                        foreach ($exp in $expectedLiveKbObjects) {
+                            $en2 = if ($null -ne $exp.PSObject.Properties['name']) { [string]$exp.name } else { '' }
+                            if (-not [string]::IsNullOrWhiteSpace($en2)) { [void]$expectedByName.Add($en2) }
+                        }
+                        foreach ($reqToken in ($objectListSpec -split ';')) {
+                            $reqTrim = $reqToken.Trim()
+                            if ([string]::IsNullOrWhiteSpace($reqTrim)) { continue }
+                            $sep = $reqTrim.IndexOf(':')
+                            $reqName = if ($sep -ge 0 -and $sep -lt ($reqTrim.Length - 1)) { $reqTrim.Substring($sep + 1).Trim() } else { $reqTrim }
+                            if (-not $expectedByName.Contains($reqName)) {
+                                $guidMismatches.Add("item pedido em -ObjectList sem entrada correspondente em -ExpectedObjectsJsonPath: $reqTrim")
+                            }
                         }
                     }
                 }
