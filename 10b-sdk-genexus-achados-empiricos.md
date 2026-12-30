@@ -69,4 +69,4 @@ Comportamento confirmado:
 - `GetKeys(DateTime fromTimestamp, Int32 count)` — paginação por quantidade.
 - `GetKeysDescending(DateTime fromTimestamp)` e sobrecarga com `count` — ordem decrescente.
 - `GetVersion(EntityKey key, DateTime timestamp, Boolean evenIfDeleted)` — candidato futuro para inspecionar objetos excluídos ou histórico.
-- Migração de `scripts/msbuild-tasks/ListChangedObjects/ListChangedObjectsTask.cs` de `GetAll()` para `GetKeys(fromTimestamp)` quando `TimestampInicio` estiver preenchido — **implementada** (mantém `GetAll()` sem `TimestampInicio`); pendente apenas medição final em KB maior.
+- Migração de `scripts/msbuild-tasks/ListChangedObjects/ListChangedObjectsTask.cs` de `GetAll()` para `GetKeys(fromTimestamp)` quando `TimestampInicio` estiver preenchido — **implementada e medida em KB maior** (`~17,7 mil` objetos, mantendo `GetAll()` sem filtro): na re-checagem de janela com `1` objeto alterado, o scan caiu de `4.786 ms` (`17.672` objetos lidos) para `36 ms` (`1` objeto lido, `~133x` mais rápido), e a etapa inteira caiu de `~18s` para `~12s` (`11,3s` apenas para abrir e fechar a KB no MSBuild).
