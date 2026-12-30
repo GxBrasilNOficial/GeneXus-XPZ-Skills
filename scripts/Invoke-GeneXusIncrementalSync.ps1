@@ -461,12 +461,25 @@ try {
                 blockingReasons = @("sync-state.json ilegivel ou corrompido: $($_.Exception.Message)")
             })
         }
-        if ($null -eq $state -or $state['kind'] -ne 'gx-incremental-sync-state' -or [string]::IsNullOrWhiteSpace((Format-UtcIso -Value $state['lastConfirmedTimestampUtc']))) {
+        if ($null -eq $state -or $state['kind'] -ne 'gx-incremental-sync-state' -or [string]::IsNullOrWhiteSpace([string]$state['lastConfirmedTimestampUtc'])) {
             Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
                 status = 'blocked'
                 exitCode = 45
                 stage = 'sync-state-invalid'
                 blockingReasons = @('sync-state.json invalido ou sem lastConfirmedTimestampUtc.')
+            })
+        }
+        try {
+            $null = Parse-UtcDateTimeOffset -Raw $state['lastConfirmedTimestampUtc']
+            if ($state.Contains('maxTimestampSeenUtc') -and -not [string]::IsNullOrWhiteSpace([string]$state['maxTimestampSeenUtc'])) {
+                $null = Parse-UtcDateTimeOffset -Raw $state['maxTimestampSeenUtc']
+            }
+        } catch {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'sync-state-invalid'
+                blockingReasons = @("sync-state.json contem timestamp invalido: $($_.Exception.Message)")
             })
         }
     } elseif ($BootstrapExportAll.IsPresent -and [string]::IsNullOrWhiteSpace($BootstrapFromTimestampUtc)) {
@@ -493,7 +506,16 @@ try {
                 blockingReasons = @("BootstrapFromTimestampUtc exige fuso explicito ('Z' ou '±HH:mm'): '$BootstrapFromTimestampUtc'.")
             })
         }
-        $bootCheckDto = Parse-UtcDateTimeOffset -Raw $BootstrapFromTimestampUtc
+        try {
+            $bootCheckDto = Parse-UtcDateTimeOffset -Raw $BootstrapFromTimestampUtc
+        } catch {
+            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                status = 'blocked'
+                exitCode = 45
+                stage = 'bootstrap-timestamp-invalid'
+                blockingReasons = @("BootstrapFromTimestampUtc invalido: '$BootstrapFromTimestampUtc' ($($_.Exception.Message)).")
+            })
+        }
         if ($bootCheckDto -gt [System.DateTimeOffset]::UtcNow) {
             Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
                 status = 'blocked'
