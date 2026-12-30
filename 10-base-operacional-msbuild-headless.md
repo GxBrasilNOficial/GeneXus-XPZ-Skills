@@ -22,7 +22,7 @@ Também já existem utilitários compactos de leitura de pacote/objeto (`scripts
 
 Esta base não substitui o fluxo oficial atual da trilha paralela da KB, não altera o comportamento das demais skills `xpz-*` e não trata sucesso operacional como evidência suficiente de sucesso funcional.
 
-Este documento é par de `02-regras-operacionais-e-runtime.md`, não downstream dele. Achados empíricos de scripts MSBuild — incompatibilidades de tasks, comportamento verificado de API, evidências de execução em KB real — pertencem aqui. Regras transversais sobre estrutura XPZ/XML e runtime GeneXus pertencem a `02-regras`.
+Este documento é par de `02-regras-operacionais-e-runtime.md`, não downstream dele. Achados empíricos de scripts MSBuild — incompatibilidades de tasks, comportamento verificado de API, evidências de execução em KB real — pertencem aqui; descobertas detalhadas de reflexão e benchmark na SDK (`Artech.*`) ficam em [10b-sdk-genexus-achados-empiricos.md](10b-sdk-genexus-achados-empiricos.md). Regras transversais sobre estrutura XPZ/XML e runtime GeneXus pertencem a `02-regras`.
 
 ## Objetivo
 

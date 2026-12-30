@@ -84,6 +84,7 @@ Organizar conhecimento operacional e empírico sobre XMLs extraídos de `XPZ` Ge
 - `15-revisao-por-pares.md`
 - `10-base-operacional-msbuild-headless.md`
 - `10a-gx-export-task-labels.md`
+- `10b-sdk-genexus-achados-empiricos.md`
 
 ## Ordem recomendada de leitura
 
@@ -102,6 +103,8 @@ Organizar conhecimento operacional e empírico sobre XMLs extraídos de `XPZ` Ge
 `10-base-operacional-msbuild-headless.md`: leitura obrigatória quando a frente envolver importação, exportação, build, geração ou validação por `MSBuild` headless.
 
 `10a-gx-export-task-labels.md`: leitura obrigatória quando a frente montar `-ObjectList` a partir de KbIntelligence ou de `gx-object-type-catalog.json` (rótulo da task Export vs nome do tipo no catálogo; campo `exportTaskLabel`).
+
+`10b-sdk-genexus-achados-empiricos.md`: achados empíricos e contratos verificados na SDK do GeneXus (`Artech.*`), incluindo compilação de tasks C# e benchmarks de `IKBModelObjects.GetKeys(DateTime)` vs `GetAll()`.
 
 `06-padroes-de-objeto-e-nomenclatura.md`: leitura suplementar — indicado quando a duvida envolver nomenclatura de objetos, prefixos de tipo ou comportamento de `Folder` vs `Module` no `fullyQualifiedName`.
 
