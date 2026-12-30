@@ -1523,18 +1523,31 @@ try {
                         }
                     }
                     if (-not [string]::IsNullOrWhiteSpace($objectListSpec)) {
-                        $expectedByName = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                        $expectedKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
                         foreach ($exp in $expectedLiveKbObjects) {
-                            $en2 = if ($null -ne $exp.PSObject.Properties['name']) { [string]$exp.name } else { '' }
-                            if (-not [string]::IsNullOrWhiteSpace($en2)) { [void]$expectedByName.Add($en2) }
+                            $en2 = if ($null -ne $exp.PSObject.Properties['name']) { ([string]$exp.name).Trim() } else { '' }
+                            if ([string]::IsNullOrWhiteSpace($en2)) { continue }
+                            foreach ($tProp in @('catalogTypeName', 'exportTaskLabel', 'type', 'sdkTypeName')) {
+                                if ($null -ne $exp.PSObject.Properties[$tProp]) {
+                                    $tv = ([string]$exp.$tProp).Trim()
+                                    if (-not [string]::IsNullOrWhiteSpace($tv)) {
+                                        [void]$expectedKeys.Add("$tv`:$en2")
+                                    }
+                                }
+                            }
                         }
                         foreach ($reqToken in ($objectListSpec -split ';')) {
                             $reqTrim = $reqToken.Trim()
                             if ([string]::IsNullOrWhiteSpace($reqTrim)) { continue }
                             $sep = $reqTrim.IndexOf(':')
-                            $reqName = if ($sep -ge 0 -and $sep -lt ($reqTrim.Length - 1)) { $reqTrim.Substring($sep + 1).Trim() } else { $reqTrim }
-                            if (-not $expectedByName.Contains($reqName)) {
-                                $guidMismatches.Add("item pedido em -ObjectList sem entrada correspondente em -ExpectedObjectsJsonPath: $reqTrim")
+                            if ($sep -lt 1 -or $sep -ge ($reqTrim.Length - 1)) {
+                                $guidMismatches.Add("item pedido em -ObjectList sem formato Tipo:Nome para conferência contra -ExpectedObjectsJsonPath: $reqTrim")
+                                continue
+                            }
+                            $reqType = $reqTrim.Substring(0, $sep).Trim()
+                            $reqName = $reqTrim.Substring($sep + 1).Trim()
+                            if (-not $expectedKeys.Contains("$reqType`:$reqName")) {
+                                $guidMismatches.Add("item pedido em -ObjectList sem entrada correspondente (Tipo:Nome) em -ExpectedObjectsJsonPath: $reqTrim")
                             }
                         }
                     }
