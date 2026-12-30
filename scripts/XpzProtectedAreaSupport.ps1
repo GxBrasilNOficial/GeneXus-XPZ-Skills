@@ -688,6 +688,27 @@ function Initialize-XpzSyncSession {
     }
 
     $session.Managed = $true
+
+    # Nao consumir .xpz da entrada enquanto o orquestrador incremental tiver pendingAttempt aberto.
+    $incStatePath = Join-Path $session.Root 'sync-state.json'
+    if (Test-Path -LiteralPath $incStatePath -PathType Leaf) {
+        $incBlockedReason = $null
+        try {
+            $incStateObj = [IO.File]::ReadAllText($incStatePath, [Text.Encoding]::UTF8) | ConvertFrom-Json -Depth 12
+            if ($null -ne $incStateObj -and $null -ne $incStateObj.PSObject.Properties['pendingAttempt'] -and $null -ne $incStateObj.pendingAttempt) {
+                $incBlockedReason = 'sync-state.json possui pendingAttempt aberto; trate pelo sync incremental (-ResumePendingAttempt ou -DiscardPendingAttempt) antes de consumir este .xpz pelo sync diario/daemon.'
+            }
+        } catch {
+            $incBlockedReason = "sync-state.json ilegivel ao verificar pendingAttempt ($($_.Exception.Message)); consumo automatico bloqueado por seguranca."
+        }
+        if ($incBlockedReason) {
+            $session.ExitCode = 13
+            $session.ArchiveStatus = 'awaiting-decision'
+            $session.Messages.Add("ARCHIVE_STATUS: awaiting-decision; $incBlockedReason")
+            return
+        }
+    }
+
     $ledgerRoot = Join-Path $state.ArchivePath $script:XpzSyncLedgerFolderName
 
     if (-not (Test-Path -LiteralPath $session.InputPath -PathType Leaf)) {

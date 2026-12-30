@@ -554,6 +554,15 @@ try {
     $kbMetadataPath = Join-Path $resolvedParallelKbRoot 'kb-source-metadata.md'
     $exportedCountForReceipt = 0
 
+    if ($ResumePendingAttempt.IsPresent -and $DiscardPendingAttempt.IsPresent) {
+        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'conflicting-pending-attempt-switches'
+            blockingReasons = @('-ResumePendingAttempt e -DiscardPendingAttempt sao mutuamente exclusivos; informe apenas um.')
+        })
+    }
+
     if ($null -ne $state -and $state.Contains('pendingAttempt') -and $null -ne $state['pendingAttempt']) {
         $pa = $state['pendingAttempt']
         if ($DiscardPendingAttempt.IsPresent) {
