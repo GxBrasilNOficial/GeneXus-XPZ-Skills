@@ -99,20 +99,48 @@ if ($logPathRejection.rejected) {
     exit 50
 }
 $syncStatePath = Join-Path $resolvedParallelKbRoot 'sync-state.json'
+$kbSourceMetadataPath = Join-Path $resolvedParallelKbRoot 'kb-source-metadata.md'
 $acervoPath = Join-Path $resolvedParallelKbRoot 'ObjetosDaKbEmXml'
 $indexPath = Join-Path $resolvedParallelKbRoot 'KbIntelligence\kb-intelligence.sqlite'
 $inboxPath = Join-Path $resolvedParallelKbRoot 'XpzExportadosParaSincronizacao'
+$archiveDirPath = Join-Path $resolvedParallelKbRoot 'XpzJaSincronizados'
 $tempDirForState = Join-Path $resolvedParallelKbRoot 'Temp'
 
-if ($resolvedLogPath.Equals([System.IO.Path]::GetFullPath($syncStatePath), [System.StringComparison]::OrdinalIgnoreCase)) {
-    $errJson = ([ordered]@{
-        status = 'blocked'
-        exitCode = 46
-        stage = 'log-path-collides-sync-state'
-        blockingReasons = @("-LogPath nao pode apontar para o mesmo arquivo de sync-state.json: $resolvedLogPath")
-    } | ConvertTo-Json -Depth 6)
-    Write-Output $errJson
-    exit 46
+$normLogPath = [System.IO.Path]::GetFullPath($resolvedLogPath)
+$protectedExactFiles = @(
+    @{ Name = 'sync-state.json'; Path = [System.IO.Path]::GetFullPath($syncStatePath) },
+    @{ Name = 'kb-source-metadata.md'; Path = [System.IO.Path]::GetFullPath($kbSourceMetadataPath) },
+    @{ Name = 'KbIntelligence\kb-intelligence.sqlite'; Path = [System.IO.Path]::GetFullPath($indexPath) }
+)
+foreach ($pf in $protectedExactFiles) {
+    if ($normLogPath.Equals($pf.Path, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $errJson = ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'log-path-collides-sync-state'
+            blockingReasons = @("-LogPath nao pode apontar para o arquivo protegido $($pf.Name): $resolvedLogPath")
+        } | ConvertTo-Json -Depth 6)
+        Write-Output $errJson
+        exit 46
+    }
+}
+$protectedManagedDirs = @(
+    @{ Name = 'ObjetosDaKbEmXml'; Path = [System.IO.Path]::GetFullPath($acervoPath).TrimEnd('\') },
+    @{ Name = 'XpzExportadosParaSincronizacao'; Path = [System.IO.Path]::GetFullPath($inboxPath).TrimEnd('\') },
+    @{ Name = 'XpzJaSincronizados'; Path = [System.IO.Path]::GetFullPath($archiveDirPath).TrimEnd('\') }
+)
+foreach ($pd in $protectedManagedDirs) {
+    if ($normLogPath.Equals($pd.Path, [System.StringComparison]::OrdinalIgnoreCase) -or
+        $normLogPath.StartsWith($pd.Path + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        $errJson = ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'log-path-inside-managed-dir'
+            blockingReasons = @("-LogPath nao pode apontar para a pasta gerenciada $($pd.Name) ou arquivo dentro dela: $resolvedLogPath")
+        } | ConvertTo-Json -Depth 6)
+        Write-Output $errJson
+        exit 46
+    }
 }
 
 # Guarda contra gravacao sob Program Files (x86) antes de criar qualquer diretorio ou arquivo
@@ -213,6 +241,20 @@ function Get-WindowIdentityKeys {
             "$g|$t|$n|$ts"
         } | Sort-Object
     )
+}
+
+function Test-WindowIdentityKeysEqual {
+    param(
+        [AllowEmptyCollection()][string[]]$Left = @(),
+        [AllowEmptyCollection()][string[]]$Right = @()
+    )
+    $l = @($Left)
+    $r = @($Right)
+    if ($l.Count -ne $r.Count) { return $false }
+    for ($i = 0; $i -lt $l.Count; $i++) {
+        if ($l[$i] -cne $r[$i]) { return $false }
+    }
+    return $true
 }
 
 function Get-IndexObjectsByGuid {
@@ -624,6 +666,14 @@ try {
             })
         }
     }
+    elseif ($DiscardPendingAttempt.IsPresent -or $ResumePendingAttempt.IsPresent) {
+        Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
+            status = 'blocked'
+            exitCode = 46
+            stage = 'no-pending-attempt'
+            blockingReasons = @('Nao existe pendingAttempt aberto em sync-state.json; -ResumePendingAttempt e -DiscardPendingAttempt nao executam o fluxo normal.')
+        })
+    }
 
     if (-not $resumingPendingAttempt) {
     if ($inboxXpz.Count -gt 0) {
@@ -916,7 +966,7 @@ try {
         }
         $recheckKeys = Get-WindowIdentityKeys -Objects @($recheck.objects)
         $origKeys = Get-WindowIdentityKeys -Objects @($windowObjects)
-        if (($recheckKeys -join ',') -ne ($origKeys -join ',')) {
+        if (-not (Test-WindowIdentityKeysEqual -Left $recheckKeys -Right $origKeys)) {
             Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
                 status = 'blocked'
                 exitCode = 48
@@ -994,23 +1044,26 @@ try {
         }
         $exportDiag = Get-Content -LiteralPath $exportLogPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
-        # Nada foi publicado na entrada se o export falhou antes de confirmar syncPublication.
-        $state['pendingAttempt'] = $null
-        Save-SyncStateAtomic -State $state
+        # Falha ao executar/ler export.json nao comprova que nada foi publicado: preservar pendingAttempt.
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48
             stage = 'export-exception-before-publish'
             exportExitCode = $exportExit
-            blockingReasons = @("Excecao antes de confirmar publicacao do export: $($_.Exception.Message). pendingAttempt limpo e corte NAO avancado.")
+            blockingReasons = @("Excecao antes de confirmar publicacao do export: $($_.Exception.Message). pendingAttempt preservado (verifique a caixa de entrada antes de usar -DiscardPendingAttempt) e corte NAO avancado.")
         })
     }
 
     $syncPub = if ($null -ne $exportDiag.PSObject.Properties['syncPublication']) { $exportDiag.syncPublication } else { $null }
     if ($exportExit -ne 0 -or $null -eq $syncPub -or $syncPub.published -ne $true) {
-        # Nada foi publicado na entrada: limpar pendingAttempt para nao travar a proxima tentativa por erro transitorio.
-        $state['pendingAttempt'] = $null
-        Save-SyncStateAtomic -State $state
+        $confirmedNotPublished = ($null -ne $syncPub -and $null -ne $syncPub.PSObject.Properties['published'] -and $syncPub.published -eq $false)
+        if ($confirmedNotPublished) {
+            $state['pendingAttempt'] = $null
+            Save-SyncStateAtomic -State $state
+            $pubMsg = 'Exportacao ou publicacao para sync falhou (syncPublication.published == false); nada foi publicado na entrada, pendingAttempt limpo e corte NAO avancado.'
+        } else {
+            $pubMsg = 'Exportacao ou publicacao para sync falhou sem confirmacao explicita de syncPublication.published == false; pendingAttempt preservado (verifique a caixa de entrada antes de usar -DiscardPendingAttempt) e corte NAO avancado.'
+        }
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48
@@ -1018,7 +1071,7 @@ try {
             exportExitCode = $exportExit
             syncPublication = $syncPub
             exportBlockingReasons = if ($null -ne $exportDiag.PSObject.Properties['blockingReasons']) { @($exportDiag.blockingReasons) } else { @() }
-            blockingReasons = @('Exportacao ou publicacao para sync falhou (syncPublication.published != true); nada foi publicado na entrada, pendingAttempt limpo e corte NAO avancado.')
+            blockingReasons = @($pubMsg)
         })
     }
 
@@ -1191,7 +1244,7 @@ try {
         })
     }
     $recheck2Keys = Get-WindowIdentityKeys -Objects @($recheck2.objects)
-    if (($recheck2Keys -join ',') -ne ($origWindowKeys -join ',')) {
+    if (-not (Test-WindowIdentityKeysEqual -Left $recheck2Keys -Right $origWindowKeys)) {
         Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
             status = 'blocked'
             exitCode = 48

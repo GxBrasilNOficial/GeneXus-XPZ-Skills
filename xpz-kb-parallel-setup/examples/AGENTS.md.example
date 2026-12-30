@@ -10,6 +10,15 @@
   <YYYY-MM-DD>.
 <!-- PREENCHER: data no formato YYYY-MM-DD -->
 
+## Regra de pre-condicao (inclusive perguntas informativas)
+
+Antes de qualquer acao nesta pasta paralela — inclusive responder perguntas
+conceituais ou informativas ("voce sabe...?", "como voce faria...?") — invocar
+`xpz-kb-parallel-setup` e executar runtime + freshness + gate de indice
+(`Test-<NomeKb>KbSetupFreshness.ps1` e `Test-<NomeKb>KbIndexGate.ps1`). Se o
+freshness retornar `AUDIT_REQUIRED`, concluir a auditoria de setup antes de
+prosseguir.
+
 ## Regra crítica da pasta nativa da KB
 
 `C:\KBs\<NomeKb>` é terreno proibido para gravação por agentes.
@@ -104,14 +113,23 @@ Wrappers esperados:
   bem-sucedida; usar na mesma sessao quando o freshness retornar `AUDIT_REQUIRED`
   por campo ausente, assinatura ausente ou assinatura defasada e a auditoria
   completa + gate tiverem passado. Exige `-ExpectedSignatureHash` com o hash emitido pela auditoria; sem ele a chamada e bloqueada e nada e gravado.
-- `Update-<NomeKb>KbFromXpz.ps1`: materializa XPZ/XML em `ObjetosDaKbEmXml`,
-  atualiza **cirurgicamente** campos de materializacao em `kb-source-metadata.md`
-  **quando nao estiver em `VerifyOnly`** (motor `Sync-GeneXusXpzToXml.ps1` via
-  `XpzKbSourceMetadataEditSupport.ps1`), preservando `last_setup_audit_run_at` e
-  `setup_contract_signature_*`; em `VerifyOnly` a metadata tambem nao e tocada e o
-  refresh do indice nao roda. Deve repassar `-ParallelKbRoot` ao motor `Sync-GeneXusXpzToXml.ps1`
-  (catalogo efetivo com override local), executar lembrete de override por sessao
-  e pre-varredura com `-FailOnUnknownTypes` antes de materializar (ver secao abaixo).
+- `Update-<NomeKb>KbFromXpz.ps1`: materializa `.xpz` ja exportado em
+  `ObjetosDaKbEmXml`, atualiza **cirurgicamente** campos de materializacao em
+  `kb-source-metadata.md` **quando nao estiver em `VerifyOnly`** (motor
+  `Sync-GeneXusXpzToXml.ps1` via `XpzKbSourceMetadataEditSupport.ps1`),
+  preservando `last_setup_audit_run_at` e `setup_contract_signature_*`; em
+  `VerifyOnly` a metadata tambem nao e tocada e o refresh do indice nao roda.
+  Nao avanca `sync-state.json`. Deve repassar `-ParallelKbRoot` ao motor
+  `Sync-GeneXusXpzToXml.ps1` (catalogo efetivo com override local), executar
+  lembrete de override por sessao e pre-varredura com `-FailOnUnknownTypes`
+  antes de materializar (ver secao abaixo).
+- `List-<NomeKb>KbObjects.ps1`: wrapper fino de listagem da KB viva via MSBuild
+  (delega a `Invoke-GeneXusKbListObjects.ps1`).
+- `Sync-<NomeKb>KbIncremental.ps1`: sincronizacao incremental a partir da KB
+  viva — lista por `Timestamp`, exporta so o delta via MSBuild, materializa,
+  atualiza `kb-source-metadata.md`, regenera o indice e arquiva o `.xpz`. Nao
+  consome `.xpz` manual da IDE; exige `sync-state.json` e respeita a trava
+  `pendingRenames[]` (`exit 47`). Distinto de `Update-<NomeKb>KbFromXpz.ps1`.
 - `Test-<NomeKb>KbFullSnapshot.ps1`: conferencia full em modo somente verificacao.
 - `Rebuild-<NomeKb>KbIntelligenceIndex.ps1`: regenera e valida
   `KbIntelligence\kb-intelligence.sqlite`.
