@@ -1275,8 +1275,8 @@ function Invoke-StatusCommand {
   if ($null -eq $nb) {
     $last = @(Get-Passes) | Select-Object -Last 1
     $step = if ($last -and $last.confrontedAt) { "nenhuma passada aberta; a última ($($last.passId)) foi encerrada depois das decisões. Fase 1 repetida só para conferir o commit ou o push não pede passada nova: informar o resultado e parar. Só para nova revisão pedida pelo responsável: rodar" } else { 'nenhuma passada aberta: rodar' }
-    $step += ' a Fase 1 (ou usar a saída dela, se acabou de rodar) e Open -Phase1JsonPath <arquivo>'
-    if ($last) { $step += ". Para aproveitar estudos da última passada após uma correção: -ImportFrom $($last.passId)$(if ($last.verdict.issuedAt) { ' -ImportAuthorized, só com autorização do responsável' })" }
+    $step += ' a Fase 1 (ou usar a saída dela, se acabou de rodar) e abrir do zero com Open -Phase1JsonPath <arquivo>, sem parar para perguntar sobre importação'
+    if ($last) { $step += ". Somente se o responsável já pediu reaproveitar estudos da última passada: -ImportFrom $($last.passId)$(if ($last.verdict.issuedAt) { ' -ImportAuthorized' })" }
     [ordered]@{ status = 'ok'; openPass = $false; lastPass = $(if ($last) { $last.passId } else { $null }); nextStep = $step } | ConvertTo-Json -Depth 6
     return
   }
