@@ -7,7 +7,7 @@ Wrapper local sanitizado para sincronizacao incremental automatica da KB (Invoke
 .DESCRIPTION
 Repassa ao motor compartilhado Invoke-GeneXusIncrementalSync.ps1 sempre com -ParallelKbRoot,
 gerando logs e artefatos intermediarios em <ParallelKbRoot>\Temp\xpz-inc-sync-<data-hora>-<id>\ por padrao.
-O codigo de saida do motor (0/45/46/47/48/49/90) e devolvido sem alteracao.
+O codigo de saida do motor (ver scripts/msbuild-exit-codes.catalog.json) e devolvido sem alteracao.
 
 Politica. O wrapper nao decide nada: sync-state.json, trava persistente pendingRenames[] (exit 47),
 conferencia de GUID antes de Publish-XpzForSync, sync com -CaseSensitiveContentCompare (-ceq) e
