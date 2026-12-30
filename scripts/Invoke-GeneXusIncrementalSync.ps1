@@ -52,6 +52,8 @@ param(
 
     [switch]$ResumePendingAttempt,
 
+    [switch]$FullScan,
+
     [switch]$DryRun
 )
 
@@ -528,9 +530,18 @@ try {
     $windowEndUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $windowEndDto = Parse-UtcDateTimeOffset -Raw $windowEndUtc
 
-    # 6. Listagem completa viva da KB (identidade, regressao de maxTimestamp e deteccao de rename)
-    $fullListLog = Join-Path $resolvedWorkingDir 'inc-full-list.json'
-    $fullList = Invoke-ListObjectsCall -OutLog $fullListLog -TsStart $null -TsEnd $null
+    # 6. Listagem viva da KB:
+    # - Bootstrap inicial (sem sync-state.json) ou -FullScan explicito: varredura completa da KB (rename global + regressao de maxTimestampSeenUtc).
+    # - Sync incremental diario: filtra direto por [lastConfirmedTimestampUtc, windowEndUtc] (evita serializar/parsear milhares de objetos no PowerShell).
+    $doFullScan = ($null -eq $state -or $FullScan.IsPresent)
+    if ($doFullScan) {
+        $fullListLog = Join-Path $resolvedWorkingDir 'inc-full-list.json'
+        $fullList = Invoke-ListObjectsCall -OutLog $fullListLog -TsStart $null -TsEnd $null
+    } else {
+        $dailyStartUtc = Format-UtcIso -Value $state['lastConfirmedTimestampUtc']
+        $fullListLog = Join-Path $resolvedWorkingDir 'inc-window-list.json'
+        $fullList = Invoke-ListObjectsCall -OutLog $fullListLog -TsStart $dailyStartUtc -TsEnd $windowEndUtc
+    }
 
     if ($null -ne $state) {
         if ($state['kbGuid'] -ne $fullList.kbGuid -or $state['versionGuid'] -ne $fullList.versionGuid) {
@@ -564,15 +575,23 @@ try {
     $currentMaxTsUtc = if ($null -ne $currentMaxTsDto) { $currentMaxTsDto.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture) } else { $null }
 
     $prevMaxRaw = if ($null -ne $state) { Format-UtcIso -Value $state['maxTimestampSeenUtc'] } else { $null }
-    if ($null -ne $state -and -not $AllowTimestampRegression.IsPresent -and -not [string]::IsNullOrWhiteSpace($prevMaxRaw) -and $null -ne $currentMaxTsDto) {
+    if ($doFullScan) {
+        if ($null -ne $state -and -not $AllowTimestampRegression.IsPresent -and -not [string]::IsNullOrWhiteSpace($prevMaxRaw) -and $null -ne $currentMaxTsDto) {
+            $prevMaxDto = Parse-UtcDateTimeOffset -Raw $prevMaxRaw
+            if ($currentMaxTsDto -lt $prevMaxDto) {
+                Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
+                    status = 'blocked'
+                    exitCode = 45
+                    stage = 'timestamp-regression-detected'
+                    blockingReasons = @("Regressao de maxTimestampSeenUtc detectada (estado=$prevMaxRaw vs atual=$currentMaxTsUtc). Pode ser objeto mais recente excluido ou backup restaurado. Se confirmar que nao e restauracao indevida, reexecute com -AllowTimestampRegression.")
+                })
+            }
+        }
+    } elseif (-not [string]::IsNullOrWhiteSpace($prevMaxRaw)) {
         $prevMaxDto = Parse-UtcDateTimeOffset -Raw $prevMaxRaw
-        if ($currentMaxTsDto -lt $prevMaxDto) {
-            Write-ResultJson -ExitCode 45 -Payload ([ordered]@{
-                status = 'blocked'
-                exitCode = 45
-                stage = 'timestamp-regression-detected'
-                blockingReasons = @("Regressao de maxTimestampSeenUtc detectada (estado=$prevMaxRaw vs atual=$currentMaxTsUtc). Pode ser objeto mais recente excluido ou backup restaurado. Se confirmar que nao e restauracao indevida, reexecute com -AllowTimestampRegression.")
-            })
+        if ($null -eq $currentMaxTsDto -or $prevMaxDto -gt $currentMaxTsDto) {
+            $currentMaxTsDto = $prevMaxDto
+            $currentMaxTsUtc = $prevMaxDto.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [System.Globalization.CultureInfo]::InvariantCulture)
         }
     }
 
