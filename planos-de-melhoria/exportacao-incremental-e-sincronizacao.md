@@ -192,3 +192,17 @@ Provado em KB real em 2026-12-27 e 2026-12-28:
 - export da IDE com três domínios, seguido de sync (1 criado, 1 atualizado, 1 igual; índice de 51 para 52 domínios; arquivado com mesmo SHA-256).
 
 Falta provar em KB real: a retomada após falha e o [monitor de XPZ](../xpz-daemon/SKILL.md).
+
+## Otimizações futuras de aberturas do MSBuild (anotadas em 2026-12-30)
+
+Já implementado em 2026-12-30:
+
+- **Listagem de rotina filtrada por janela (`10f2c312`):** a varredura completa da KB ficou obrigatória apenas no bootstrap inicial (sem `sync-state.json`) ou sob `-FullScan` explícito. Em medição real (~17,7 mil objetos, 2 alterados), isso trocou `inc-full-list.json` (`13,4 MB`) por `inc-window-list.json` (`3,3 KB`) e derrubou listagem + seleção de `~56s` para `~20s` (`-64%`).
+- **`GetKeys(fromTimestamp)` + `Get(key)` (`c4107aa5`):** `ListChangedObjectsTask.cs` passou a usar a API nativa filtrada de `IKBModelObjects` quando `TimestampInicio` está informado (benchmark e contrato em [10b-sdk-genexus-achados-empiricos.md](../10b-sdk-genexus-achados-empiricos.md)).
+
+Ideias adiadas para outro dia (hoje o sync incremental abre o MSBuild `3` vezes em janela com objetos — listagem, export, recheck — ou `2` vezes em janela vazia):
+
+- **Reduzir de `3` para `2` aberturas (baixo risco):** mover a re-checagem de janela estável para o final do próprio `.msbuild` de export (antes de `<CloseKnowledgeBase />`). Trade-off: deixa de cobrir edição concorrente na KB durante o rebuild do índice.
+- **Reduzir de `3` para `1` abertura:** usar um único `.msbuild` (`<OpenKnowledgeBase />` → lista com `GetKeys` → exporta para `Temp\` → re-checa a janela → `<CloseKnowledgeBase />`). Depois, fora do MSBuild, o PowerShell executa todos os gates (identidade, rename, elegibilidade, inventário, GUID/tipo/nome) e só publica o `.xpz` na entrada se tudo passar.
+
+**Prioridade medida:** essas reduções economizam cerca de `~13s–30s` por rodada; o gargalo dominante continua sendo o rebuild completo do índice `KbIntelligence` (`~137s`, ~70% do total), registrado para estudo em [999-ideias-pendentes.md](../999-ideias-pendentes.md) («Paralelismo no rebuild do índice SQLite», adendo de 2026-12-30).

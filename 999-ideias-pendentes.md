@@ -4098,6 +4098,8 @@ As contagens são de **arquivos que mencionam o token**, não de parâmetros exc
 
 **Relacionado.** `scripts/README-kb-intelligence.md`; `CHANGELOG.md` (Unreleased, casador de chamada direta, 2026-10-23); entrada «Pré-requisito Python — dispatch explícito de `-Operation`» (mesmo eixo KbIntelligence, frente distinta).
 
+**Adendo — atualização incremental por arquivo alterado (2026-12-30).** Em medição real de sincronização incremental (KB com ~17,7 mil objetos e apenas 2 XMLs alterados), o rebuild completo de `kb-intelligence.sqlite` levou **~137s a ~168s** (63%–70% do tempo total de `3m18s`–`4m25s`), mesmo depois de otimizar a listagem inicial. Ideia para estudo na sessão que cuidar do índice: além de paralelismo/leitura única, avaliar **atualização incremental do SQLite apenas para os arquivos XML efetivamente criados/alterados/removidos** (preservando os invariantes de `extractor_signature`, máscara de `Source`, gravabilidade e consistência referencial com quem usa / quem é usado, com fallback para rebuild completo quando assinatura ou schema mudarem). Não implementar antes de desenhar e provar paridade exata contra rebuild completo.
+
 ## Dados vazios GeneXus no PostgreSQL — repensar antes de implementar
 
 - **Importância** — média (consultas de diagnóstico com `NULL` manual geram contagens erradas e levam a conclusões erradas sobre o banco).
