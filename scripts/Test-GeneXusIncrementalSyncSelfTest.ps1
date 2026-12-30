@@ -130,6 +130,7 @@ try {
     }
 
     # 5. Sanitized filename stem (':' -> '_') must NOT look like a rename when XML @name matches live KB
+    . (Join-Path $scriptDir 'GeneXusPythonPrerequisite.ps1')
     $incAst = [System.Management.Automation.Language.Parser]::ParseFile($incScript, [ref]$null, [ref]$null)
     $fnNames = @('Get-IndexObjectsByGuid', 'Get-XmlObjectNameByGuid')
     foreach ($fnName in $fnNames) {

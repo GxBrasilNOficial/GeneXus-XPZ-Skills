@@ -314,6 +314,8 @@ Evitar:
   -Format text
 ```
 
+Use `-ExactName` (ou `--exact-name` em `Query-KbIntelligenceIndex.py`) para correspondência exata case-insensitive em vez de substring (rota usada pelo preflight de identidade).
+
 ## Localizar um objeto
 
 ```powershell

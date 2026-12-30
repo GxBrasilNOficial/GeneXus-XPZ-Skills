@@ -85,6 +85,12 @@ if (-not (Test-Path -LiteralPath $catalogSupport -PathType Leaf)) {
 }
 . $catalogSupport
 
+$logPathSupport = Join-Path $scriptDir 'GeneXusMsBuildLogPathSupport.ps1'
+if (-not (Test-Path -LiteralPath $logPathSupport -PathType Leaf)) {
+    throw "LogPath support not found: $logPathSupport"
+}
+. $logPathSupport
+
 $ProgramFilesX86 = [System.IO.Path]::GetFullPath('C:\Program Files (x86)')
 
 function Test-UnderProgramFilesX86 {
@@ -290,6 +296,18 @@ function Get-ExportEligibilityInfo {
 $warnings = [System.Collections.Generic.List[string]]::new()
 $blockingReasons = [System.Collections.Generic.List[string]]::new()
 $resolvedLogPath = [System.IO.Path]::GetFullPath($LogPath)
+
+$logPathRejection = Get-GeneXusMsBuildLogPathRejection -ResolvedLogPath $resolvedLogPath
+if ($logPathRejection.rejected) {
+    $errJson = ([ordered]@{
+        status = 'blocked'
+        exitCode = 50
+        stage = 'log-path-is-directory'
+        blockingReasons = @([string]$logPathRejection.reason)
+    } | ConvertTo-Json -Depth 6)
+    Write-Output $errJson
+    exit 50
+}
 $resolvedWorkingDir = [System.IO.Path]::GetFullPath($WorkingDirectory)
 
 try {

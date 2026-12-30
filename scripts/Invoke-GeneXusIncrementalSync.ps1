@@ -52,6 +52,8 @@ param(
 
     [switch]$ResumePendingAttempt,
 
+    [switch]$DiscardPendingAttempt,
+
     [switch]$FullScan,
 
     [switch]$DryRun
@@ -74,10 +76,28 @@ $protectedAreaSupport = Join-Path $scriptDir 'XpzProtectedAreaSupport.ps1'
 $catalogSupport = Join-Path $scriptDir 'GeneXusObjectTypeCatalogSupport.ps1'
 . $catalogSupport
 
+$logPathSupport = Join-Path $scriptDir 'GeneXusMsBuildLogPathSupport.ps1'
+. $logPathSupport
+
+$pythonSupport = Join-Path $scriptDir 'GeneXusPythonPrerequisite.ps1'
+. $pythonSupport
+
 $resolvedParallelKbRoot = [System.IO.Path]::GetFullPath($ParallelKbRoot)
 $resolvedKbPath = [System.IO.Path]::GetFullPath($KbPath)
 $resolvedWorkingDir = [System.IO.Path]::GetFullPath($WorkingDirectory)
 $resolvedLogPath = [System.IO.Path]::GetFullPath($LogPath)
+
+$logPathRejection = Get-GeneXusMsBuildLogPathRejection -ResolvedLogPath $resolvedLogPath
+if ($logPathRejection.rejected) {
+    $errJson = ([ordered]@{
+        status = 'blocked'
+        exitCode = 50
+        stage = 'log-path-is-directory'
+        blockingReasons = @([string]$logPathRejection.reason)
+    } | ConvertTo-Json -Depth 6)
+    Write-Output $errJson
+    exit 50
+}
 $syncStatePath = Join-Path $resolvedParallelKbRoot 'sync-state.json'
 $acervoPath = Join-Path $resolvedParallelKbRoot 'ObjetosDaKbEmXml'
 $indexPath = Join-Path $resolvedParallelKbRoot 'KbIntelligence\kb-intelligence.sqlite'
@@ -207,7 +227,15 @@ rows = conn.execute("SELECT guid, type, name, origin, file_path FROM objects WHE
 conn.close()
 print(json.dumps([{"guid": r[0], "type": r[1], "name": r[2], "origin": r[3], "file_path": r[4]} for r in rows]))
 "@
-    $raw = & python -c $pyCode $SqlitePath 2>&1 | Out-String
+    $pyInfo = Get-GeneXusPythonExecutable
+    if ($null -eq $pyInfo) {
+        throw "PREREQUISITO AUSENTE: Python 3.x utilizavel nao encontrado para ler indice KbIntelligence."
+    }
+    $pyArgs = @()
+    if ([string]$pyInfo.Launcher -eq 'py') {
+        $pyArgs = @('-3')
+    }
+    $raw = & $pyInfo.Source @pyArgs -c $pyCode $SqlitePath 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) {
         throw "Falha ao ler indice KbIntelligence para deteccao de renomeacoes (exit=$LASTEXITCODE): $raw"
     }
@@ -464,6 +492,25 @@ try {
 
     if ($null -ne $state -and $state.Contains('pendingAttempt') -and $null -ne $state['pendingAttempt']) {
         $pa = $state['pendingAttempt']
+        if ($DiscardPendingAttempt.IsPresent) {
+            if ($DryRun.IsPresent) {
+                Write-ResultJson -ExitCode 0 -Payload ([ordered]@{
+                    status = 'ok'
+                    exitCode = 0
+                    stage = 'dry-run-discard-pending-attempt'
+                    pendingAttempt = $pa
+                })
+            }
+            $state['pendingAttempt'] = $null
+            Save-SyncStateAtomic -State $state
+            Write-ResultJson -ExitCode 0 -Payload ([ordered]@{
+                status = 'ok'
+                exitCode = 0
+                stage = 'pending-attempt-discarded'
+                lastConfirmedTimestampUtc = Format-UtcIso -Value $state['lastConfirmedTimestampUtc']
+                discardedPendingAttempt = $pa
+            })
+        }
         if (-not $ResumePendingAttempt.IsPresent) {
             Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
                 status = 'blocked'

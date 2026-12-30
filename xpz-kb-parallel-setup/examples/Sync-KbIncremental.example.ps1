@@ -57,6 +57,8 @@ param(
 
     [switch]$ResumePendingAttempt,
 
+    [switch]$DiscardPendingAttempt,
+
     [switch]$FullScan,
 
     [switch]$DryRun
@@ -103,6 +105,7 @@ if (-not [string]::IsNullOrWhiteSpace($ApprovedOlderOverwritePath)) { $forwardAr
 if (-not [string]::IsNullOrWhiteSpace($ApprovedSdtItemGuidChurnPath)) { $forwardArgs.ApprovedSdtItemGuidChurnPath = $ApprovedSdtItemGuidChurnPath }
 if ($AllowTimestampRegression.IsPresent) { $forwardArgs.AllowTimestampRegression = $true }
 if ($ResumePendingAttempt.IsPresent) { $forwardArgs.ResumePendingAttempt = $true }
+if ($DiscardPendingAttempt.IsPresent) { $forwardArgs.DiscardPendingAttempt = $true }
 if ($FullScan.IsPresent) { $forwardArgs.FullScan = $true }
 if ($DryRun.IsPresent) { $forwardArgs.DryRun = $true }
 
