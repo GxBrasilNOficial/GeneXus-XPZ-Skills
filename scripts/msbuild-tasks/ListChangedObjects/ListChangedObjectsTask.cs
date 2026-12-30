@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using Artech.Architecture.Common.Objects;
 using Artech.MsBuild.Common;
+using Artech.Udm.Framework;
 using Microsoft.Build.Framework;
 
 namespace GeneXusXpzSkills.MsBuildTasks
@@ -104,7 +105,26 @@ namespace GeneXusXpzSkills.MsBuildTasks
                 int timestampUtcCount = 0;
                 int invalidKindCount = 0;
 
-                foreach (KBObject obj in designModel.Objects.GetAll())
+                IEnumerable<KBObject> objectsToScan;
+                if (tsStartUtc.HasValue)
+                {
+                    var filteredObjects = new List<KBObject>();
+                    foreach (EntityKey key in designModel.Objects.GetKeys(tsStartUtc.Value))
+                    {
+                        KBObject candidate = designModel.Objects.Get(key);
+                        if (candidate != null)
+                        {
+                            filteredObjects.Add(candidate);
+                        }
+                    }
+                    objectsToScan = filteredObjects;
+                }
+                else
+                {
+                    objectsToScan = designModel.Objects.GetAll();
+                }
+
+                foreach (KBObject obj in objectsToScan)
                 {
                     totalScanned++;
 

@@ -69,4 +69,4 @@ Comportamento confirmado:
 - `GetKeys(DateTime fromTimestamp, Int32 count)` — paginação por quantidade.
 - `GetKeysDescending(DateTime fromTimestamp)` e sobrecarga com `count` — ordem decrescente.
 - `GetVersion(EntityKey key, DateTime timestamp, Boolean evenIfDeleted)` — candidato futuro para inspecionar objetos excluídos ou histórico.
-- Migração de `scripts/msbuild-tasks/ListChangedObjects/ListChangedObjectsTask.cs` de `GetAll()` para `GetKeys(fromTimestamp)` quando `TimestampInicio` estiver preenchido (pendente de implementação e prova em KB maior).
+- Migração de `scripts/msbuild-tasks/ListChangedObjects/ListChangedObjectsTask.cs` de `GetAll()` para `GetKeys(fromTimestamp)` quando `TimestampInicio` estiver preenchido — **implementada** (mantém `GetAll()` sem `TimestampInicio`); pendente apenas medição final em KB maior.
