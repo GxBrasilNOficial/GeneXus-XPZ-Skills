@@ -564,7 +564,11 @@ try {
         }
         $paPubPath = if ($pa.Contains('publishedXpzPath')) { [string]$pa['publishedXpzPath'] } else { '' }
         $paSha = if ($pa.Contains('sha256')) { ([string]$pa['sha256']).Trim().ToLowerInvariant() } else { '' }
-        $paItems = if ($pa.Contains('expectedCanonicalItems') -and $null -ne $pa['expectedCanonicalItems']) { @($pa['expectedCanonicalItems'] | ForEach-Object { [string]$_ }) } else { @() }
+        if ($pa.Contains('expectedCanonicalItems') -and $null -ne $pa['expectedCanonicalItems']) {
+            $paItems = @($pa['expectedCanonicalItems'] | ForEach-Object { [string]$_ })
+        } else {
+            $paItems = @()
+        }
         if ([string]::IsNullOrWhiteSpace($paPubPath) -or [string]::IsNullOrWhiteSpace($paSha) -or $paItems.Count -eq 0) {
             Write-ResultJson -ExitCode 46 -Payload ([ordered]@{
                 status = 'blocked'
@@ -637,7 +641,11 @@ try {
         $publishedXpzPath = $resumeSourcePath
         $publishedSha256 = $paSha
         $expectedCanonicalItems = $paItems
-        $origWindowKeys = if ($pa.Contains('windowIdentityKeys') -and $null -ne $pa['windowIdentityKeys']) { @($pa['windowIdentityKeys'] | ForEach-Object { [string]$_ }) } else { @() }
+        if ($pa.Contains('windowIdentityKeys') -and $null -ne $pa['windowIdentityKeys']) {
+            $origWindowKeys = @($pa['windowIdentityKeys'] | ForEach-Object { [string]$_ })
+        } else {
+            $origWindowKeys = @()
+        }
         $currentMaxTsUtc = if ($pa.Contains('maxTimestampSeenUtc') -and $null -ne $pa['maxTimestampSeenUtc']) { Format-UtcIso -Value $pa['maxTimestampSeenUtc'] } else { Format-UtcIso -Value $state['maxTimestampSeenUtc'] }
         $runBaseName = [System.IO.Path]::GetFileNameWithoutExtension($resumeSourcePath)
         $exportedCountForReceipt = $expectedCanonicalItems.Count
@@ -652,6 +660,17 @@ try {
                 stage = 'kb-identity-mismatch'
                 blockingReasons = @("Identidade da KB/versao divergente na retomada (estado=$($state['kbGuid'])/$($state['versionGuid']) vs viva=$($resumeIdCheck.kbGuid)/$($resumeIdCheck.versionGuid)); nenhum XML foi alterado.")
             })
+        }
+        if (-not $resumeAlreadyArchived -and $origWindowKeys.Count -gt 0) {
+            $resumeCheckKeys = Get-WindowIdentityKeys -Objects @($resumeIdCheck.objects)
+            if (-not (Test-WindowIdentityKeysEqual -Left $resumeCheckKeys -Right $origWindowKeys)) {
+                Write-ResultJson -ExitCode 48 -Payload ([ordered]@{
+                    status = 'blocked'
+                    exitCode = 48
+                    stage = 'window-unstable-on-recheck'
+                    blockingReasons = @('Janela fechada mudou antes da materializacao na retomada (visibilidade tardia ou edicao posterior); nenhum XML foi alterado, XPZ preservado na entrada e pendingAttempt aberto.')
+                })
+            }
         }
 
         if ($DryRun.IsPresent) {

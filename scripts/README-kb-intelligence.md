@@ -314,7 +314,7 @@ Evitar:
   -Format text
 ```
 
-Use `-ExactName` (ou `--exact-name` em `Query-KbIntelligenceIndex.py`) para correspondência exata case-insensitive em vez de substring (rota usada pelo preflight de identidade).
+Use `-ExactName` (ou `--exact-name` em `Query-KbIntelligenceIndex.py`) para correspondência exata case-insensitive em vez de substring (rota usada pelo preflight de identidade). Assim como as demais buscas por nome no SQLite, a comparação usa `LOWER()` padrão (case-insensitive apenas para ASCII).
 
 ## Localizar um objeto
 
