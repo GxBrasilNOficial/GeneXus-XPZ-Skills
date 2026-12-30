@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lastUpdated": "2026-10-12",
+  "lastUpdated": "2026-12-30",
   "corpusDate": "2026-10-12",
   "legend": {
     "exitCode": "Valor classificado pelo wrapper GeneXus XPZ; e tambem o exit code do processo PowerShell.",
@@ -73,6 +73,14 @@
       "summary": "Probe: ambiguidade de fallback (ex.: multiplas instalacoes GeneXus).",
       "wrappers": ["Test-GeneXusMsBuildSetup.ps1"],
       "documentedIn": "10-base-operacional-msbuild-headless.md#contrato-inicial-de-test-genexusmsbuildsetupps1"
+    },
+    {
+      "exit": 17,
+      "category": "ferramenta",
+      "summary": "Listagem de objetos: csc.exe 4.x (x86) nao localizado (obrigatorio para compilar ListChangedObjectsTask.cs).",
+      "wrappers": ["Invoke-GeneXusKbListObjects.ps1"],
+      "stage": "csc-check",
+      "jsonHints": ["stage", "blockingReasons"]
     },
     {
       "exit": 20,
@@ -261,9 +269,21 @@
     {
       "exit": 45,
       "category": "classificado-build",
-      "summary": "BuildAll: compilou com erros (MSBuild != 0 ou marcador de conclusao ausente com falha).",
-      "wrappers": ["Invoke-GeneXusKbBuildAll.ps1"],
-      "jsonHints": ["status", "executionEvidence.msBuildExitCode", "buildErrors"]
+      "summary": "BuildAll: compilou com erros (MSBuild != 0 ou marcador de conclusao ausente com falha). Orquestrador incremental: falha de estado, identidade ou regressao (desambiguar por stage).",
+      "wrappers": ["Invoke-GeneXusKbBuildAll.ps1", "Invoke-GeneXusIncrementalSync.ps1"],
+      "variants": [
+        {
+          "id": "build-compile-errors",
+          "condition": "Invoke-GeneXusKbBuildAll: compilou com erros (MSBuild != 0 ou marcador de conclusao ausente com falha).",
+          "jsonHints": ["status", "executionEvidence.msBuildExitCode", "buildErrors"]
+        },
+        {
+          "id": "incremental-sync-state-or-identity",
+          "condition": "Invoke-GeneXusIncrementalSync: sync-state ausente/invalido/corrompido, bootstrap invalido, divergencia de kbGuid/versionGuid/physicalKbId, regressao de maxTimestampSeenUtc ou indice indisponivel para checagem de rename.",
+          "jsonHints": ["stage", "blockingReasons"]
+        }
+      ],
+      "jsonHints": ["status", "stage", "executionEvidence.msBuildExitCode", "buildErrors", "blockingReasons"]
     },
     {
       "exit": 46,
@@ -276,7 +296,9 @@
         "Invoke-GeneXusXpzImport.ps1",
         "Invoke-GeneXusXpzExport.ps1",
         "Test-GeneXusXpzImportPreview.ps1",
-        "Start-GeneXusKbBuildDetached.ps1"
+        "Start-GeneXusKbBuildDetached.ps1",
+        "Invoke-GeneXusKbListObjects.ps1",
+        "Invoke-GeneXusIncrementalSync.ps1"
       ],
       "disambiguationRequired": true,
       "causes": [
@@ -344,7 +366,8 @@
             "Invoke-GeneXusKbSpecifyGenerate.ps1",
             "Invoke-GeneXusXpzImport.ps1",
             "Invoke-GeneXusXpzExport.ps1",
-            "Test-GeneXusXpzImportPreview.ps1"
+            "Test-GeneXusXpzImportPreview.ps1",
+            "Invoke-GeneXusKbListObjects.ps1"
           ],
           "jsonHints": ["msBuildConcurrency.status", "msBuildConcurrency.matchedKbProcesses", "blockingReasons"]
         },
@@ -407,23 +430,54 @@
           "condition": "Start-GeneXusKbBuildDetached.ps1: falha ao registrar ou iniciar a Tarefa Agendada one-shot (ex.: permissoes do Task Scheduler).",
           "wrappers": ["Start-GeneXusKbBuildDetached.ps1"],
           "jsonHints": ["status", "blockingReasons", "taskName", "started"]
+        },
+        {
+          "id": "incremental-sync-policy-lock",
+          "condition": "Invoke-GeneXusIncrementalSync.ps1: colisao de -LogPath com sync-state.json, caminho sob Program Files (x86), sync ocupado, caixa de entrada ausente/nao vazia ou pendingAttempt pendente/nao retomavel/SHA-256 divergente (desambiguar por stage).",
+          "wrappers": ["Invoke-GeneXusIncrementalSync.ps1"],
+          "jsonHints": ["stage", "blockingReasons", "pendingAttempt"]
         }
       ]
     },
     {
       "exit": 47,
       "category": "cancelamento",
-      "summary": "Usuario nao confirmou frase de wide rebuild, opcoes caras de build ou reorg em modo interativo (distinto de bloqueio 46).",
-      "wrappers": ["Invoke-GeneXusKbBuildAll.ps1", "Invoke-GeneXusKbSpecifyGenerate.ps1"],
-      "jsonHints": ["confirmWideRebuildMode", "confirmCostlyBuildOptionsMode", "confirmReorgMode", "summary"]
+      "summary": "Usuario nao confirmou frase de wide rebuild, opcoes caras de build ou reorg em modo interativo (distinto de bloqueio 46). Orquestrador incremental: trava de rename detectado/pendente (desambiguar por stage).",
+      "wrappers": ["Invoke-GeneXusKbBuildAll.ps1", "Invoke-GeneXusKbSpecifyGenerate.ps1", "Invoke-GeneXusIncrementalSync.ps1"],
+      "variants": [
+        {
+          "id": "interactive-cancel",
+          "condition": "BuildAll/SpecifyGenerate: usuario nao confirmou frase interativa.",
+          "jsonHints": ["confirmWideRebuildMode", "confirmCostlyBuildOptionsMode", "confirmReorgMode", "summary"]
+        },
+        {
+          "id": "incremental-sync-rename-lock",
+          "condition": "Invoke-GeneXusIncrementalSync: rename-detected-locked ou pending-renames-lock.",
+          "jsonHints": ["stage", "pendingRenamesCount", "lockPersisted"]
+        }
+      ],
+      "jsonHints": ["confirmWideRebuildMode", "confirmCostlyBuildOptionsMode", "confirmReorgMode", "summary", "stage"]
     },
     {
       "exit": 49,
       "category": "politica",
-      "summary": "Build MSBuild concluiu (exit 0) mas web\\bin do environment de deploy nao mostra publicacao fresca (DLL de objeto ou config) — gate pos-import ou StrictDeployBinCheck; GxNetCoreStartup.dll sozinha nao dispara este exit.",
-      "wrappers": ["Invoke-GeneXusKbBuildAll.ps1", "Invoke-GeneXusKbSpecifyGenerate.ps1"],
+      "summary": "Build MSBuild concluiu (exit 0) mas web\\bin do environment de deploy nao mostra publicacao fresca (DLL de objeto ou config) — gate pos-import ou StrictDeployBinCheck; GxNetCoreStartup.dll sozinha nao dispara este exit. Orquestrador incremental: elegibilidade de exportacao nao resolvida (stage=unresolved-eligibility).",
+      "wrappers": ["Invoke-GeneXusKbBuildAll.ps1", "Invoke-GeneXusKbSpecifyGenerate.ps1", "Invoke-GeneXusIncrementalSync.ps1"],
+      "variants": [
+        {
+          "id": "deploy-bin-stale",
+          "condition": "BuildAll/SpecifyGenerate: web\\bin sem publicacao fresca apos build.",
+          "jsonHints": ["deployBinFreshness", "deployBinCheck", "publicationFreshSinceBuild", "objectDllMaxWriteTime", "configMaxWriteTime"]
+        },
+        {
+          "id": "incremental-sync-unresolved-eligibility",
+          "condition": "Invoke-GeneXusIncrementalSync: objetos da janela sem elegibilidade resolvida (stage=unresolved-eligibility).",
+          "jsonHints": ["stage", "windowStartUtc", "blockingReasons"]
+        }
+      ],
       "jsonHints": [
         "status",
+        "stage",
         "deployBinFreshness",
         "deployBinCheck",
         "publicationFreshSinceBuild",
@@ -437,13 +491,32 @@
     {
       "exit": 48,
       "category": "classificado-build",
-      "summary": "Categoria B: MSBuild exit 0 aparente mas log traz error:/tipos rejeitados fora do caso conhecido do compressor de estaticos no BuildAll — artefato so para inspecao. O caso conhecido fica em staticCompressorKnownCase e nao usa este exit.",
+      "summary": "Categoria B: MSBuild exit 0 aparente mas log traz error:/tipos rejeitados fora do caso conhecido do compressor de estaticos no BuildAll — artefato so para inspecao. O caso conhecido fica em staticCompressorKnownCase e nao usa este exit. Ver variants[] para usos distintos em Invoke-GeneXusKbListObjects.ps1 (JSON bruto ausente) e Invoke-GeneXusIncrementalSync.ps1 (falha de etapa/rechecagem/arquivamento).",
       "wrappers": [
         "Invoke-GeneXusXpzExport.ps1",
         "Invoke-GeneXusXpzImport.ps1",
         "Test-GeneXusXpzImportPreview.ps1",
         "Invoke-GeneXusKbBuildAll.ps1",
-        "Invoke-GeneXusKbSpecifyGenerate.ps1"
+        "Invoke-GeneXusKbSpecifyGenerate.ps1",
+        "Invoke-GeneXusKbListObjects.ps1",
+        "Invoke-GeneXusIncrementalSync.ps1"
+      ],
+      "variants": [
+        {
+          "id": "categoria-b",
+          "condition": "Wrappers classicos: MSBuild exit 0 aparente com error:/tipos rejeitados no log (fora do caso conhecido do compressor de estaticos no BuildAll).",
+          "jsonHints": ["msBuildCategoryBBlocked", "exportErrors", "importErrors", "previewErrors", "buildErrors", "specifyErrors", "invalidTypesRejected", "staticCompressorKnownCase"]
+        },
+        {
+          "id": "list-objects-json-missing",
+          "condition": "Invoke-GeneXusKbListObjects: MSBuild saiu com 0 mas o JSON bruto esperado nao foi gerado em disco (nao e Categoria B de log).",
+          "jsonHints": ["stage", "executionEvidence.msBuildExitCode", "blockingReasons"]
+        },
+        {
+          "id": "incremental-sync-step-failed",
+          "condition": "Invoke-GeneXusIncrementalSync: falha de export, materializacao, rebuild/mascara do indice, janela instavel na rechecagem ou arquivamento (desambiguar por stage).",
+          "jsonHints": ["stage", "exportExitCode", "syncExitCode", "indexBuildExitCode", "blockingReasons"]
+        }
       ],
       "documentedIn": "scripts/GeneXusMsBuildCategoryBSupport.ps1",
       "jsonHints": [
@@ -455,7 +528,8 @@
         "specifyErrors",
         "invalidTypesRejected",
         "executionEvidence.msBuildExitCode",
-        "staticCompressorKnownCase"
+        "staticCompressorKnownCase",
+        "stage"
       ]
     },
     {
@@ -472,7 +546,9 @@
         "Get-GeneXusKbProperty.ps1",
         "Open-GeneXusKbHeadless.ps1",
         "Test-GeneXusKbConsistency.ps1",
-        "Start-GeneXusKbBuildDetached.ps1"
+        "Start-GeneXusKbBuildDetached.ps1",
+        "Invoke-GeneXusKbListObjects.ps1",
+        "Invoke-GeneXusIncrementalSync.ps1"
       ],
       "documentedIn": "scripts/GeneXusMsBuildLogPathSupport.ps1",
       "jsonHints": ["stage", "requestedContext.LogPathIsExistingDirectory", "resolvedPaths.LogPath", "blockingReasons"]

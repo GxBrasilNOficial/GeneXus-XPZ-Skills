@@ -17,6 +17,17 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Editar a substância de um gap já registrado (neste arquivo ou no `998-ideias-descartadas-e-porque.md`) exige justificativa no corpo do commit.** Enfraquecer, reprecisar ou descartar a severidade de uma afirmação — não apenas corrigir redação, adicionar contexto ou reorganizar — precisa dizer **por que**: nova evidência medida, releitura do código, ou correção de erro anterior. Motivo: uma edição que suaviza um gap sem dizer por que **parece resolvido** para quem lê depois, e é pior do que o gap não ter sido achado — quem lê para de investigar. Caso real (2026-08-17): um commit sem corpo trocou «não é citado em lugar nenhum» por «não era coberto na documentação normativa»; a formulação nova era defensável à primeira vista, mas escondia que a única outra menção ao símbolo no repositório era uma cópia **defasada** num self-test — a frase sugeria mitigação onde havia agravante. Só foi achado porque outra sessão foi verificar; sem corpo no commit, não havia como saber se a mudança vinha de leitura nova ou só de estilo.
 
+<a id="codigos-saida-incremental-exit48-20261230"></a>
+
+## Revisão dos códigos de saída 45–49 e separação do `exit 48` no fluxo incremental — 2026-12-30
+
+- **Importância** — média (a Opção A já fechou a lacuna no catálogo e no validador, então não há bloqueio imediato; a ambiguidade residual exige ler `(exitCode, stage)` em vez do número isolado).
+- **Maturidade** — ideia (dados coletados e plano inicial criado em [`planos-de-melhoria/codigos-saida-incremental-e-exit48.md`](planos-de-melhoria/codigos-saida-incremental-e-exit48.md); faltam inventário completo de referências, estudo de custo × benefício e decisão antes de qualquer renumeração).
+
+**Contexto.** `Invoke-GeneXusIncrementalSync.ps1` reutiliza `45–49` com significados diferentes da família `BuildAll`/`SpecifyGenerate`, e `exit 48` (criado para Categoria B) passou a cobrir também JSON bruto ausente em `Invoke-GeneXusKbListObjects.ps1` e falhas de etapa/rechecagem/arquivamento no orquestrador incremental.
+
+**Plano vinculado.** [`planos-de-melhoria/codigos-saida-incremental-e-exit48.md`](planos-de-melhoria/codigos-saida-incremental-e-exit48.md).
+
 <a id="indice-gravacao-direta-em-tabela-20261224"></a>
 
 ## Índice KbIntelligence: identificar quem grava direto na tabela — 2026-12-24

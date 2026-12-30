@@ -49,6 +49,8 @@ $wrapperScanList = @(
     'Test-GeneXusKbConsistency.ps1'
     'Start-GeneXusKbBuildDetached.ps1'
     'Test-GeneXusMsBuildSetup.ps1'
+    'Invoke-GeneXusKbListObjects.ps1'
+    'Invoke-GeneXusIncrementalSync.ps1'
 )
 
 if (-not (Test-Path -LiteralPath $catalogPath -PathType Leaf)) {
