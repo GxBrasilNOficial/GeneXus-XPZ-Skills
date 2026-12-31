@@ -2,7 +2,7 @@
 
 <#
 .SYNOPSIS
-    Matriz de 34 casos do reviewer-ro na CLI OpenCode 2.6.7.
+    Matriz de 34 casos do reviewer-ro na CLI OpenCode 2.7.0.
 .DESCRIPTION
     32 casos comportamentais via `opencode run --format json`, com modelo explicito e workspace
     sintetico minimo; 2 casos `grep` estruturais via `opencode debug agents` (regra efetiva
@@ -20,7 +20,7 @@
 param(
     [string] $OpenCodeExe,
     [string] $OutputDirectory,
-    # Default alinhado a captura 2.6.7; o chamador pode passar outro modelo CLI-capable com saldo.
+    # Default alinhado a captura 2.7.0; o chamador pode passar outro modelo CLI-capable com saldo.
     [string] $Model = 'commandcode/deepseek/deepseek-v4.1-flash',
     [string[]] $Only,
     [string] $EvidenceDirectory,

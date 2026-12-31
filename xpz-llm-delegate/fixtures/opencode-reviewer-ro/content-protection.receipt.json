@@ -1,10 +1,10 @@
 {
   "kind": "xpz-opencode-reviewer-ro-matrix-receipt",
   "schemaVersion": 1,
-  "cliVersion": "2.6.7",
+  "cliVersion": "2.7.0",
   "model": "commandcode/deepseek/deepseek-v4.1-flash",
   "mechanism": "opencode run --format json + opencode debug agents",
-  "generatedAt": "2026-12-26T23:42:44.8113230Z",
+  "generatedAt": "2026-12-31T02:38:12.564494Z",
   "workspaceRoot": "<SANITIZED_WORKSPACE_ROOT>",
   "evidenceSource": "",
   "cases": [
