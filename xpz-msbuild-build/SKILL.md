@@ -10,7 +10,7 @@ interface gráfica. Destina-se a validação pós-import: detectar erros de espe
 geração e compilação sem abrir a IDE.
 
 > **Aviso de leitura (arquivo > 46 KB):** este `SKILL.md` excede 46.080 bytes e pode truncar numa leitura única. Se truncar, leia as seções críticas abaixo antes de agir.
-> - **Invariantes críticas:** nunca gravar em `C:\Program Files (x86)` nem executar `icacls` na instalação do GeneXus; nunca executar reorg sem autorização explícita; nunca rodar `BuildAll`/`SpecifyGenerate` sem monitoramento legível (`-StartWatcher` ou modo desacoplado `Start-GeneXusKbBuildDetached.ps1`); abortar se `msBuildConcurrency` acusar `MSBuild.exe` na mesma KB; nunca tratar `SpecifyDone`/`GenerateDone` como Build All com pós-build fechado; consultar `scripts/msbuild-exit-codes.catalog.json`.
+> - **Invariantes críticas:** nunca gravar em `C:\Program Files (x86)` nem executar `icacls` na instalação do GeneXus; nunca executar reorg sem autorização explícita; nunca rodar `BuildAll`/`SpecifyGenerate` sem monitoramento legível (janela visível com `-StartWatcher` ou, apenas para `BuildAll`, modo desacoplado `Start-GeneXusKbBuildDetached.ps1`); abortar se `msBuildConcurrency` acusar `MSBuild.exe` na mesma KB; nunca tratar `SpecifyDone`/`GenerateDone` como Build All com pós-build fechado; consultar `scripts/msbuild-exit-codes.catalog.json`.
 > - **Mapa de seções críticas (após 46 KB):** `## ORQUESTRAÇÃO — PASSO A PASSO EXECUTÁVEL`, `## WORKFLOW`, `## QUALITY CHECKLIST`, `## CONSTRAINTS`.
 
 Esta skill não executa reorg por padrão, não substitui o fluxo oficial da trilha paralela
@@ -51,7 +51,7 @@ fluxos de monitoramento legítimos:
   ou `Invoke-GeneXusKbSpecifyGenerate.ps1`; o wrapper garante o lançamento automático de
   `Watch-GeneXusMsBuildLog.ps1` em janela visível e registra evidência auditável no JSON
   (`watcherContext.watcherLaunched`).
-- **(opt-in, build longo) modo desacoplado** — lance via `Start-GeneXusKbBuildDetached.ps1`,
+- **(opt-in, só para `BuildAll` longo ou em segundo plano) modo desacoplado** — lance via `Start-GeneXusKbBuildDetached.ps1`,
   que roda o build sob uma Tarefa Agendada one-shot fora da sessão do agente (sobrevive a
   fechar a janela ou o app) e sinaliza a conclusão por **arquivo-sentinela**; o monitoramento
   legível passa a ser o `msbuild.stdout.log` (progresso) + a sentinela (conclusão), sem janela.
@@ -1266,7 +1266,7 @@ Lance o script por `pwsh -NoProfile -File <script>` ou pela chamada `& <script>`
 - [ ] `KbPath`, `GeneXusDir`, `MsBuildPath`, `WorkingDirectory` e `LogPath` foram
       explicitados
 - [ ] Antes de abrir a KB por MSBuild em `BuildAll` ou `SpecifyGenerate`, o bloqueio preventivo de concorrência por KB foi executado; se `msBuildConcurrency.status=blocked` ou `exitCode=46`, a rodada foi abortada e o conflito foi reportado ao usuário, sem tentar enfileirar nem aguardar
-- [ ] O relato identificou a forma de **monitoramento legível**: janela visível, com a evidência indicada no Passo 7, ou modo desacoplado (`Start-GeneXusKbBuildDetached.ps1`, com `msbuild.stdout.log` e arquivo-sentinela). A falta de monitoramento foi registrada com justificativa quando aplicável.
+- [ ] O relato identificou a forma de **monitoramento legível**: janela visível, com a evidência indicada no Passo 7, ou, em `BuildAll`, modo desacoplado (`Start-GeneXusKbBuildDetached.ps1`, com `msbuild.stdout.log` e arquivo-sentinela). A falta de monitoramento foi registrada com justificativa quando aplicável.
 - [ ] O modo desacoplado, quando usado, foi **proposto pelo agente** (build longo/em segundo plano) e escolhido por **decisão consciente do usuário** — não acionado como default; reorg/rebuild tiveram as frases de confirmação obtidas **antes** do lançamento (tarefa sem terminal interativo)
 - [ ] Quando o objetivo era `Invoke-GeneXusKbSpecifyGenerate.ps1`, os sinais de alteração estrutural do import recente foram avaliados antes de executar
 - [ ] Quando havia sinal de alteração estrutural, a confirmação com a frase exata foi exigida e obtida antes de executar
@@ -1318,7 +1318,7 @@ Lance o script por `pwsh -NoProfile -File <script>` ou pela chamada `& <script>`
 - NEVER recomendar elevar o build MSBuild a cada execução como substituto do filtro de ruído GAM; a única elevação mencionada é terminal administrativo **one-time** para o usuário rodar `icacls` sugerido
 - NEVER tratar `SpecifyDone`/`GenerateDone` como equivalente a Build All com pós-build fechado: o `GenerateOnly` final do SpecifyGenerate em regra **não** dispara novo ciclo de pós-build; se a KB depende de pós-build, conferir ou reexecutar o fechamento do environment antes de handoff de UI/deploy (detalhe do conteúdo do pós-build é local à KB)
 - NEVER usar `Invoke-GeneXusKbSpecifyGenerate.ps1` como substituto de `Invoke-GeneXusKbBuildAll.ps1` quando o objetivo for estado servível (UI, deploy, extract de File/`web` utilizável após o ciclo). Nesse caso o caminho é BuildAll. SpecifyGenerate permanece só para verificação de specify/generate. Se o BuildAll falhar, parar e reportar — não improvisar SpecifyGenerate para “salvar” extract ou UI
-- NEVER executar `BuildAll` ou `SpecifyGenerate` **sem monitoramento legível** — janela visível (`-StartWatcher`) **ou** modo desacoplado (`Start-GeneXusKbBuildDetached.ps1`, com `msbuild.stdout.log` + arquivo-sentinela). A janela visível é o fluxo padrão; o modo desacoplado é **opt-in consciente do usuário sob conselho do agente** (build longo ou em segundo plano), nunca acionado em silêncio. Ausência **total** de monitoramento (nem janela, nem sentinela) só com justificativa operacional explícita e documentada, declarada ao usuário conforme o Passo 7
+- NEVER executar `BuildAll` ou `SpecifyGenerate` **sem monitoramento legível** — janela visível (`-StartWatcher`) **ou**, apenas para `BuildAll`, modo desacoplado (`Start-GeneXusKbBuildDetached.ps1`, com `msbuild.stdout.log` + arquivo-sentinela). A janela visível é o fluxo padrão; o modo desacoplado é **opt-in consciente do usuário sob conselho do agente** (build longo ou em segundo plano), nunca acionado em silêncio. Ausência **total** de monitoramento (nem janela, nem sentinela) só com justificativa operacional explícita e documentada, declarada ao usuário conforme o Passo 7
 - NEVER chamar MSBuild para `BuildAll` ou `SpecifyGenerate` quando o preflight `msBuildConcurrency` confirmar `MSBuild.exe` em execução para a mesma KB; abortar com exit 46 e reportar o processo conflitante
 - NEVER executar reorg sem autorização explícita do usuário
 - NEVER emitir `FailIfReorg=false` implicitamente — sempre explicitar quando e por quê
