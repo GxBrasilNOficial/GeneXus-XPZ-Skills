@@ -191,7 +191,19 @@ Provado em KB real em 2026-12-27 e 2026-12-28:
 - export seletivo do MSBuild com `-PublishForSync`, seguido de sync, índice reconstruído e arquivamento com o mesmo SHA-256 (51 objetos iguais ao acervo);
 - export da IDE com três domínios, seguido de sync (1 criado, 1 atualizado, 1 igual; índice de 51 para 52 domínios; arquivado com mesmo SHA-256).
 
-Falta provar em KB real: a retomada após falha e o [monitor de XPZ](../xpz-daemon/SKILL.md).
+### Ensaios de retomada e monitor em KB real — 2026-12-30
+
+- **Retomada após falha de arquivamento.** Na `wsEducacaoSpTeste`, um segundo leitor impediu o movimento do XPZ após a conclusão do sync e do índice. A primeira chamada registrou `archive-pending`. Liberado o leitor, a chamada seguinte registrou `archived`, com uma única tentativa de sync, sem nova materialização ou rebuild do índice. O SHA-256 conferiu na origem, na entrada pendente e no arquivo. Evidência na pasta paralela em `Temp/ensaio-retomada-xpz-20261230/06-resumo.json`.
+- **Monitor automático de XPZ.** Na mesma KB, a publicação de um XPZ disparou uma chamada ao wrapper com `-Automatic`. O índice foi reconstruído, o pacote foi arquivado com o mesmo SHA-256 e as cinco verificações seguintes da entrada não geraram nova chamada. A tarefa temporária ficou desabilitada, sem instância ou processo ativo. Evidências na pasta paralela em `Temp/wsEducacaoSpTeste_EnsaioMonitor_20261230T234330/07-resumo.json` e `05-encerramento-confirmado.json`.
+
+### Ensaios complementares em KB real — 2026-12-31
+
+As evidências abaixo estão na pasta paralela `C:\Dev\Prod\Gx_wsEducacaoSpTeste`.
+
+- **Falhas de materialização e de índice.** O ensaio de extração falhou antes de alterar o acervo. No outro ensaio, a materialização terminou e a falha no rebuild preservou o índice anterior. Nos dois casos, o XPZ ficou na entrada com estado `failed`. A nova tentativa explícita arquivou o XPZ com o mesmo SHA-256 e o índice retornou `GATE_OK`. Resumos em `Temp/ensaios-xpz-20261231/materializacao/06-resumo.json` e `Temp/ensaios-xpz-20261231/indice/06-resumo.json`.
+- **Retomada incremental.** Com o SQLite bloqueado, a falha de índice preservou o `pendingAttempt` e o corte anterior no estado experimental isolado em `Temp`. `-ResumePendingAttempt` revalidou a janela, reconstruiu o índice e arquivou o mesmo XPZ. O corte avançou e a tentativa pendente foi limpa após o sucesso. Resumos em `Temp/ensaios-xpz-20261231/paralela-incremental/Temp/02-falha-index/resumo-falha.json` e `Temp/ensaios-xpz-20261231/paralela-incremental/Temp/03-retomada/resumo-retomada.json`.
+- **Reinício do monitor e republicação.** Ao voltar, o monitor consumiu o XPZ que chegou durante a parada. Reiniciado com a fila vazia, fez zero chamadas ao wrapper. A republicação dos mesmos bytes retornou `awaiting-decision` (código `13`) no monitor e na chamada manual, preservou a primeira cópia arquivada e manteve uma única tentativa de sync no registro, com índice e metadados intactos. Resumo em `Temp/wsEducacaoSpTeste_EnsaioMonitor_20261231T000305/08-resumo.json`.
+- **Encerramento do ensaio do monitor.** Com autorização do usuário, a sessão da pasta paralela moveu o duplicado para o `Temp` do ensaio, confirmou o SHA-256 nas duas cópias e deixou a entrada sem XPZ. A tarefa temporária `XpzDaemon_wsEducacaoSpTeste`, já desabilitada e sem instância ou processo de monitor ativo, foi removida do Agendador. Evidências em `Temp/wsEducacaoSpTeste_EnsaioMonitor_20261231T000305/10-movimentacao-duplicata.json` e `Temp/wsEducacaoSpTeste_EnsaioMonitor_20261231T000305/11-remocao-tarefa.json`.
 
 ## Otimizações futuras de aberturas do MSBuild (anotadas em 2026-12-30)
 
