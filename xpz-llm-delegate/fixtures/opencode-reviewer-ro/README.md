@@ -50,9 +50,10 @@ Self-test determinístico/fake-exe não prova sozinho o comportamento de uma ver
   `permission: { webfetch: deny }` e `tools: { webfetch: false }` resolvem `webfetch * deny`.
   Na recaptura 2.7.0 os dois probes continuam com 7 regras estruturalmente simétricas; as denies
   nativas `browser * deny` e `skill browser deny` entram no sufixo de qualquer agente. O probe usa
-  apenas `tools: { webfetch: false }`; na 2.3.2, `tools` com `browser`/`skill` aninhados não
-  resolveu o agente na medição, então a equivalência promovida é a de `webfetch` (não remedido
-  nesta recaptura). Esses probes não são agentes reviewer-ro válidos.
+  apenas `tools: { webfetch: false }`; a equivalência promovida é a de `webfetch`, revalidada na
+  2.7.0. `tools` com `browser`/`skill` aninhados não resolve o agente (medido na 2.7.0); o
+  equivalente em `permission` aninhado resolve, mas não integra o probe promovido. Esses probes
+  não são agentes reviewer-ro válidos.
 - `fallback-warning.txt` — linha JSON de erro do stdout de
   `opencode run --format json --agent fixture-agent-missing` na 2.7.0 (timestamp e sessionID
   sanitizados; a captura usou `--standalone` para não prender no serviço de fundo). Com
