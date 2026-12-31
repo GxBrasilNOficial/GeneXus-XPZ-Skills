@@ -894,6 +894,9 @@ pela raiz real da skill em cada instalação.
 
 ### Passo 3 — Lançar o build (captura em arquivo)
 
+No fluxo padrão com janela visível, confira na chamada que será executada se
+`-StartWatcher` e `-MonitorLogPath <arquivo da rodada>` estão presentes.
+
 ```powershell
 . 'C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\GeneXusMsBuildWatcherSupport.ps1'   # ConvertTo-GeneXusProcessArgumentLine
 
@@ -1036,6 +1039,10 @@ Quando a notificação de conclusão chegar, ler o JSON com o `Read` tool (sem p
 ```
 Read tool → $buildLog (build-all.log)
 ```
+
+Informe como o build foi acompanhado. Se o watcher externo começou ou retomou o
+acompanhamento com o build em andamento, compare o horário em que começou a ler o
+log com o início do MSBuild.
 
 Campos relevantes:
 - `status` — categoria de resultado (ver EXPECTED INTERFACE); com Categoria B costuma ser `falha operacional com rejeicao MSBuild no log`
