@@ -2176,51 +2176,13 @@ de organização de objetos, tornando a seleção por categoria mais prática qu
 
 ## Seleção temporal de objetos salvos para exportação incremental
 
-**Importância:** média
-**Maturidade:** ideia (direção identificada; contrato e fontes de leitura ainda exigem validação empírica)
+**Importância:** média (quanto à reconciliação completa)
+**Maturidade:** ideia (quanto à reconciliação completa)
 **Plano ativo:** [Exportação incremental e retomada da sincronização XPZ](planos-de-melhoria/exportacao-incremental-e-sincronizacao.md)
 
-**Origem:** necessidade de exportar por MSBuild apenas objetos da KB nativa alterados desde um instante de corte, quando o exportador aceita lista nominal ou tudo. A disponibilidade de `LastUpdate` no SDK Artech foi observada no plugin FBGxBrain; a IDE também permite seleção por objetos modificados após data/hora. Essas evidências não confirmam, por si, toda a semântica nem o fuso da propriedade.
+**Estado em 2026-12-31:** a listagem MSBuild somente leitura foi entregue com filtros inclusivos por `LastUpdate` e `Timestamp`. A sincronização incremental usa `Timestamp` e já tem ensaios registrados de exportação, materialização e retomada em KB real. Os contratos estão em [xpz-msbuild-import-export](xpz-msbuild-import-export/SKILL.md) e [xpz-sync](xpz-sync/SKILL.md).
 
-### Problema concreto que motiva a ideia
-
-O exportador MSBuild seletivo aceita uma lista de objetos, mas não oferece seleção temporal. Sem uma fonte confiável dessa lista, o usuário precisa montar nomes manualmente ou exportar tudo. Isso torna oneroso o fluxo incremental baseado em uma janela de alteração.
-
-### Direção técnica proposta
-
-Criar uma capacidade **somente de leitura** que receba um instante de corte e devolva objetos **salvos** com `LastUpdate >= corte`, prontos para conversão ao formato de lista nominal aceito pela exportação MSBuild.
-
-O primeiro contrato não deve alegar distinguir criação de modificação: deve reportar «alterado desde». Criação entra naturalmente apenas se o microteste confirmar que o primeiro salvamento estabelece `LastUpdate` conforme esperado.
-
-Cada item deve devolver, quando disponível: nome, tipo, módulo, GUID e `lastUpdate`. A resposta também deve declarar o corte recebido, a zona/representação temporal observada e limitações conhecidas.
-
-### Alternativas a estudar
-
-1. **DLL dedicada com task MSBuild somente leitura, via SDK Artech** — primeira rota a avaliar, conforme o plano da frente: recebe um corte explícito e lista os objetos salvos com `LastUpdate`, sem depender da IDE aberta. Host e disponibilidade na versão-alvo ainda por confirmar.
-2. **Plugin GeneXus/MCP somente leitura, via SDK Artech** — enumerar `model.Objects.GetAll()` e ler `LastUpdate`, se a semântica e a disponibilidade na versão-alvo forem confirmadas.
-3. **Script PowerShell ou Python com consultas SQL somente leitura ao banco `GX_KB_*`** — alternativa sem plugin/IDE ativa, condicionada a identificar e validar o esquema interno por versão. Nunca escrever no banco fonte da KB.
-4. **Seleção manual na IDE** — referência comportamental e fallback operacional.
-
-As rotas automatizadas devem devolver o mesmo contrato de saída; a escolha não pode ficar implícita no agente.
-
-### Perguntas e gates antes de implementar
-
-- Executar microteste controlado: criar e salvar objeto, medir `LastUpdate`; editar/salvar e confirmar avanço; avaliar rename e objeto não salvo.
-- Confirmar precisão, fuso horário e `DateTime.Kind`; aceitar corte RFC 3339 explicitamente e só declarar conversão a UTC após prova.
-- Declarar que objetos removidos não aparecem na enumeração de objetos existentes; rename só entra se a operação atualiza `LastUpdate`, até confirmação.
-- Validar formato da lista (`Tipo:Nome` ou equivalente) contra o wrapper/exportador MSBuild real, inclusive tipos com nomes de task divergentes.
-- Preservar operação somente de leitura: a capacidade seleciona e relata; nunca exporta, importa ou altera KB por conta própria.
-
-### Limiar para implementar
-
-Implementar quando houver uma KB e uma janela real de exportação incremental a automatizar, mais microteste que confirme a semântica operacional de `LastUpdate` na versão-alvo e teste de ponta a ponta que prove que a lista retornada seleciona exatamente os objetos esperados no exportador MSBuild.
-
-### Relacionado
-
-- `xpz-msbuild-import-export/SKILL.md` e `10a-gx-export-task-labels.md`;
-- `GetCategoryObjects — seleção de objetos por categoria para Export/Import`, nesta seção;
-- `02-regras-operacionais-e-runtime.md` (evidência de seleção temporal pela IDE);
-- [Options — Build](https://docs.genexus.com/en/wiki?24030) (dependência de relógio correto em mecanismos de alteração).
+**Pendências:** a reconciliação completa por `LastUpdate` e GUID ausente no acervo segue em aberto. A decisão sobre o encerramento e o arquivamento da frente, os resíduos dos ensaios e as otimizações futuras estão no plano.
 
 ---
 

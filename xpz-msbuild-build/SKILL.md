@@ -843,8 +843,8 @@ com `Watch-GeneXusMsBuildLog.ps1` em paralelo, sem bloquear a conversa com o usu
 
 O comando lançador retorna logo, e o build segue enquanto o harness não encerrar a árvore de
 processos desse comando. A saída do processo é gravada direto em arquivo (Passo 3), e não em
-pipe: assim o build não depende do agente continuar lendo a saída. Builds que podem passar de
-10 minutos devem usar o modo desacoplado (seção própria, adiante).
+pipe: assim o build não depende do agente continuar lendo a saída. Se o build puder passar de
+10 minutos, ofereça o modo desacoplado (seção própria, adiante) e use-o somente se o usuário optar por ele.
 
 Todos os passos de 1 a 6 devem estar no **mesmo comando** (`run_in_background: true` quando a
 espera for longa). O estado (variáveis e `$buildProc`) não persiste entre chamadas; para
