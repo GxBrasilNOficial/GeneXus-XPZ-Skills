@@ -636,12 +636,11 @@ não autoriza normalizar raiz, módulos pulados ou qualquer linha com `invalidos
 > Em execução nova de `BuildAll` ou `SpecifyGenerate`, preferir `-StartWatcher` no
 > próprio wrapper. Usar `Watch-GeneXusMsBuildLog.ps1` externamente se o processo
 > ainda estiver ativo e tiver sido iniciado em separado, ou para retomar o acompanhamento
-> após timeout do invocador ou falha confirmada ao lançar o watcher automático.
-> Se o chamador iniciar
-> `Invoke-GeneXusKbBuildAll.ps1` como processo desanexado via `Start-Process pwsh`,
-> `Read-Host` não terá terminal disponível. Use
-> `-AllowReorg -ConfirmReorg` juntos — nunca redirecione stdin como workaround.
-> O chamador é responsável por confirmar com o usuário humano antes de lançar o processo.
+> após timeout do invocador ou falha do watcher automático, conforme o Passo 5.
+> Em `BuildAll` iniciado em separado via `Start-Process pwsh` sem terminal para
+> `Read-Host`, use `-AllowReorg -ConfirmReorg` juntos somente se o usuário já tiver
+> autorizado explicitamente a reorganização dessa rodada. Esses parâmetros dispensam
+> a confirmação interativa. Nunca redirecione stdin para contornar a confirmação.
 >
 > Para obter timing por fase no JSON de resultado, defina um caminho para o log do
 > monitor e conecte os dois scripts: passe `-MonitorLog <caminho>` ao Watch e o mesmo
@@ -942,8 +941,9 @@ $null = $buildProc.Handle    # mantém ExitCode acessível na mesma chamada
 - Se o próprio lançamento falhar, a mensagem aparece e os arquivos de saída podem não existir.
 - `build.pid` guarda o PID e o horário de início (ticks UTC) para reconhecer o processo depois,
   mesmo que o PID tenha sido reutilizado.
-- `-StartWatcher`: o wrapper tenta abrir o Watch sozinho. Se houver falha confirmada,
-  siga o Passo 5 enquanto o build estiver ativo.
+- `-StartWatcher`: o wrapper tenta abrir o Watch sozinho. Se houver dúvida sobre o
+  acompanhamento enquanto o build estiver ativo, siga o Passo 5. O aviso de falha
+  de lançamento fica no JSON final.
 - `-ParallelKbRoot` (só com pasta paralela em uso): sem ele, o wrapper não consulta o metadata nem
   o registro de eventos pós-build da pasta paralela, avisa disso no diagnóstico e não grava a cópia
   de auditoria.
@@ -975,9 +975,14 @@ $msbuildLog = Join-Path $artifactDir "msbuild.stdout.log"
 
 ### Passo 5 — Watch externo para build em andamento
 
-Execute este passo com o build ainda ativo, se ele foi lançado sem `-StartWatcher` ou se
-o aviso do wrapper confirmar falha ao lançar o Watch. Se já houver um Watch acompanhando
-esta rodada, use a janela existente.
+Enquanto o build estiver ativo, use o Watch existente da rodada. Se houver dúvida sobre
+ele, acompanhe o `msbuild.stdout.log` da rodada enquanto verifica se há um Watch ativo.
+Abra o Watch externo somente se confirmar que nenhum está ativo para essa rodada.
+
+No mesmo comando, localize `$msbuildLog` pelo Passo 4. Em outro comando, recupere
+`$buildProc` conforme o Passo 6 e use os caminhos `$msbuildLog` e `$monitorLog` da
+mesma rodada. Se o vínculo do log bruto com o processo não puder ser confirmado,
+informe que a retomada ficou sem confirmação.
 
 ```powershell
 $watchScript = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Watch-GeneXusMsBuildLog.ps1"
@@ -1018,7 +1023,7 @@ if ($buildProc.HasExited) {
         Write-Host "INCONCLUSIVO: processo terminou (exit=$($buildProc.ExitCode)) sem JSON valido em $buildLog. Veja $buildStderr."
     }
 } else {
-    Write-Host "PRAZO DE NOTIFICACAO VENCEU: build segue ativo PID=$($buildProc.Id). Nao foi morto. Acompanhe pelo Watch e por $buildLog."
+    Write-Host "PRAZO DE NOTIFICACAO VENCEU: build segue ativo PID=$($buildProc.Id). Nao foi morto. Para retomar o acompanhamento, veja o Passo 5."
 }
 ```
 
@@ -1029,9 +1034,9 @@ if ($buildProc.HasExited) {
 - **Depois do prazo:** o build continua se o harness não encerrar a árvore de processos ao fim do
   comando em background. Essa condição não foi verificada. Para escolher o modo de execução,
   siga a orientação no início da orquestração, antes de lançar o build.
-- **Recuperação em outro comando:** leia `build.pid`, obtenha o processo com `Get-Process -Id` (em
-  `try/catch`) e confirme que `StartTime.ToUniversalTime().Ticks` é igual ao valor gravado. Só então
-  aguarde o `$buildLog`.
+- **Recuperação em outro comando:** leia `build.pid`, recupere `$buildProc` com `Get-Process -Id`
+  (em `try/catch`) e confirme que `StartTime.ToUniversalTime().Ticks` é igual ao valor gravado.
+  Só então prossiga com o acompanhamento pelo Passo 5 ou aguarde o `$buildLog`.
 - **Processo terminou sem JSON valido:** inconclusivo. Os `build-proc-*.txt` são evidência auxiliar,
   não diagnóstico completo.
 - **Nova tentativa com a KB ocupada** pode retornar `exit 46` com `MSBUILD_CONCORRENTE_MESMA_KB`.
