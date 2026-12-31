@@ -522,7 +522,8 @@ try {
 
     $w5 = Invoke-WrapperScenario -Wrapper 'Import' -ScenarioRoot (Join-Path $testRoot 'watcher-escape-ok') -StdOutCmdLines $decisiveLines -SkipDefaultImportWatcherEscape -ExtraArgs @{ AllowWithoutWatcher = $true; WithoutWatcherReason = 'self-test' }
     Assert-True -Condition ($w5.ExitCode -eq 0 -and $w5.Diagnostic.watcherContext.withoutWatcherAllowed -eq $true -and $w5.Diagnostic.watcherContext.withoutWatcherReason -eq 'self-test') -Message ("watcher-escape-ok deveria passar com rastro no watcherContext; exit={0}" -f $w5.ExitCode)
-    Assert-True -Condition (@($w5.Diagnostic.warnings | Where-Object { [string]$_ -match 'AllowWithoutWatcher' }).Count -ge 1) -Message 'watcher-escape-ok deveria registrar warning do escape.'
+    $expectedEscapeWarning = 'Dispensa de watcher aplicada via -AllowWithoutWatcher. Motivo: self-test'
+    Assert-True -Condition ($w5.Diagnostic.warnings -ccontains $expectedEscapeWarning) -Message 'watcher-escape-ok deveria registrar a dispensa com o motivo informado.'
 
     $existingDirMonitor = Join-Path $testRoot 'monitor-is-dir'
     [System.IO.Directory]::CreateDirectory($existingDirMonitor) | Out-Null
