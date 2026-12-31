@@ -10,6 +10,8 @@ Contagens de asserções ou casos de self-test citadas nas entradas são registr
 
 ### Unreleased
 
+- **Perguntas na revisão de fechamento da KB (2026-12-31):** o roteiro orienta contextualizar cada dúvida aberta e reler no caderno a entrada pelo mesmo título antes de fazer a próxima pergunta, conferindo a pergunta feita, a resposta mais recente e o resultado vigente.
+
 - **Escolha da rota de sincronização XPZ (2026-12-31):** a `xpz-sync` orienta conferir a fila e a tentativa incremental pendente antes de escolher a rota, esclarece o alcance de `-VerifyOnly` e distingue a cobertura do pacote dos objetos-foco. A skill de exportação esclarece como registrar a publicação.
 
 - **Fixtures `reviewer-ro` promovidos para OpenCode 2.7.0 (2026-12-30):** recaptura em `xpz-llm-delegate/fixtures/opencode-reviewer-ro/`. `debug agents` project-local (36) e global-only (21), equivalência `permission`/`tools` (7/7) e JSON de agente ausente com `--format json` permaneceram idênticos aos da 2.6.7. A matriz 32+2 usou `commandcode/deepseek/deepseek-v4.1-flash` em rodada do Git Bash com `PWD` exportado e fechou 32/32 comportamentais + 2/2 estruturais; duas rodadas anteriores falharam só `names-list` por dois eventos de ferramenta (`read` e `glob`), e a captura válida usou `read`. O passo E9 sem modelo foi revalidado na 2.7.0: A com `bash: deny` e `PWD=B` devolveu `deny`, e o controle em B devolveu `allow`. `run --help` mantém `--worktree`, `--title`, `--archived` e `--auto`, e `session --help` mantém o gerenciamento de sessões; nenhuma é rota do modo cego. Sem mudança de lógica do guard; só versão/comentários nos scripts e atualização de `SKILL.md`, `02`, `08`, `14`, `15` e README dos fixtures. Diagnóstico `compatible`; self-tests `OPENCODE_REVIEWER_RO_SELFTEST_OK`, `OPENCODE_CLI_SUPPORT_SELFTEST_OK` e `OK: Test-LlmDelegateStdinHandlingSelfTest.ps1`; revalidação da captura com `-EvidenceDirectory` fechou 32/32 + 2/2; smoke de `Invoke-OpenCode.ps1` sem `-Agent` respondeu `OK`.
@@ -742,6 +744,8 @@ Los conteos de aserciones o casos de self-test citados en las entradas son regis
 
 ### Unreleased
 
+- **Preguntas en la revisión de cierre de la KB (2026-12-31):** la guía indica cómo contextualizar cada duda abierta y releer en el cuaderno la entrada con el mismo título antes de formular la siguiente pregunta, comprobando la pregunta formulada, la respuesta más reciente y el resultado vigente.
+
 - **Elección de la ruta de sincronización XPZ (2026-12-31):** `xpz-sync` indica comprobar la cola y el intento incremental pendiente antes de elegir la ruta, aclara el alcance de `-VerifyOnly` y distingue la cobertura del paquete de los objetos de interés. La skill de exportación aclara cómo registrar la publicación.
 
 - **Fixtures `reviewer-ro` promovidos a OpenCode 2.7.0 (2026-12-30):** recaptura en `xpz-llm-delegate/fixtures/opencode-reviewer-ro/`. `debug agents` project-local (36) y global-only (21), la equivalencia `permission`/`tools` (7/7) y el JSON de agente ausente con `--format json` permanecieron idénticos a los de la 2.6.7. La matriz 32+2 usó `commandcode/deepseek/deepseek-v4.1-flash` en una corrida de Git Bash con `PWD` exportado y cerró 32/32 comportamentales + 2/2 estructurales; dos corridas anteriores fallaron solo `names-list` por dos eventos de herramienta (`read` y `glob`), y la captura válida usó `read`. El paso E9 sin modelo se revalidó en la 2.7.0: A con `bash: deny` y `PWD=B` devolvió `deny`, y el control en B devolvió `allow`. `run --help` mantiene `--worktree`, `--title`, `--archived` y `--auto`, y `session --help` mantiene la gestión de sesiones; ninguna es ruta del modo ciego. Sin cambio de lógica del guard; solo versión/comentarios en los scripts y actualización de `SKILL.md`, `02`, `08`, `14`, `15` y README de los fixtures. Diagnóstico `compatible`; self-tests `OPENCODE_REVIEWER_RO_SELFTEST_OK`, `OPENCODE_CLI_SUPPORT_SELFTEST_OK` y `OK: Test-LlmDelegateStdinHandlingSelfTest.ps1`; revalidación de la captura con `-EvidenceDirectory` cerró 32/32 + 2/2; smoke de `Invoke-OpenCode.ps1` sin `-Agent` respondió `OK`.
@@ -1472,6 +1476,8 @@ The format keeps an `Unreleased` section for changes not yet published in a form
 Assertion or case counts of self-tests cited in entries are records of the date they were written. The current number is the one the self-test itself prints, so entries describe what changed without repeating counts.
 
 ### Unreleased
+
+- **Questions during KB version closure review (2026-12-31):** the guide explains how to give context for each open question and reread the notebook entry under the same title before asking the next question, checking the question asked, the latest response, and the current outcome.
 
 - **Choosing the XPZ synchronization path (2026-12-31):** `xpz-sync` directs operators to check the queue and any pending incremental attempt before choosing a path, clarifies the scope of `-VerifyOnly`, and distinguishes package coverage from the objects in scope. The export skill clarifies how to record publication.
 
