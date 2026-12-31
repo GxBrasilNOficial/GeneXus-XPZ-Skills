@@ -1041,7 +1041,8 @@ Read tool → $buildLog (build-all.log)
 ```
 
 Informe como o build foi acompanhado. Para confirmar que o watcher começou a acompanhar
-o build, procure `Log localizado. Monitoramento iniciado.` no log da rodada.
+o build, procure `Log localizado. Monitoramento iniciado.` no `monitor.log` da rodada
+(`-MonitorLogPath`).
 Se o watcher externo começou ou retomou o acompanhamento com o build em andamento,
 compare o horário em que começou a ler o log com o início do MSBuild.
 
