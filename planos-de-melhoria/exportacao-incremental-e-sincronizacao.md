@@ -2,7 +2,7 @@
 
 > **Natureza:** plano de trabalho (**v4 congelada**, pós 4 rodadas de revisão por pares em 2026-12-28/29), não normativo. Revalidar premissas e evidências antes da implementação; prevalecem os documentos normativos atuais e os resultados reproduzíveis.
 
-**Estado:** **Rodadas 2 e 3 implementadas e provadas em KB real (`2026-12-29`, commits `23b66e6a`, `04d894a6`, `5ca9899b`, sem push)**. O design v4 foi congelado em papel em 2026-12-29 (`vNextState`: `resubmissionDeclinedByHuman`) após 4 rodadas de revisão por pares (5 famílias: `google`, `openai`, `anthropic`, `opencode-go`, `xai`). As provas da IDE (`Index` vs `Table`, rename de `Domain` vs consumidores, `Build All` e `Rebuild All`) e a prova ponta a ponta de `Invoke-GeneXusIncrementalSync.ps1` foram concluídas com sucesso em `C:\KBs\wsEducacaoSpTeste`.
+**Estado:** **Rodadas 2 e 3 implementadas e provadas em KB real (`2026-12-29`, commits `23b66e6a`, `04d894a6`, `5ca9899b`)**. O design v4 foi congelado em papel em 2026-12-29 (`vNextState`: `resubmissionDeclinedByHuman`) após 4 rodadas de revisão por pares (5 famílias: `google`, `openai`, `anthropic`, `opencode-go`, `xai`). As provas da IDE (`Index` vs `Table`, rename de `Domain` vs consumidores, `Build All` e `Rebuild All`) e a prova ponta a ponta de `Invoke-GeneXusIncrementalSync.ps1` foram concluídas com sucesso em `C:\KBs\wsEducacaoSpTeste`.
 
 **Última revisão (2026-12-31):** os ensaios complementares registram retomada após falha na materialização, no índice ou no arquivamento, além da recuperação após reinício do monitor. A pré-push em `26d6076a` aprovou as verificações mecânicas e apontou ajustes documentais. A reconciliação completa por `LastUpdate` e GUID ausente no acervo continua pendente, conforme a seção de otimizações.
 
