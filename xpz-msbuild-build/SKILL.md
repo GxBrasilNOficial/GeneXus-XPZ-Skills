@@ -1022,8 +1022,8 @@ if ($buildProc.HasExited) {
 - **Os 10 minutos não são limite do build.** O limite real é `-TimeoutSeconds` do wrapper, com
   padrão `0` (sem limite), verificado em `Invoke-GeneXusKbBuildAll.ps1`.
 - **Depois do prazo:** o build continua se o harness não encerrar a árvore de processos ao fim do
-  comando em background. Essa condição não foi verificada. Para builds que podem passar de 10 minutos,
-  use o modo desacoplado.
+  comando em background. Essa condição não foi verificada. Para escolher o modo de execução,
+  siga a orientação no início da orquestração, antes de lançar o build.
 - **Recuperação em outro comando:** leia `build.pid`, obtenha o processo com `Get-Process -Id` (em
   `try/catch`) e confirme que `StartTime.ToUniversalTime().Ticks` é igual ao valor gravado. Só então
   aguarde o `$buildLog`.
@@ -1040,9 +1040,10 @@ Quando a notificação de conclusão chegar, ler o JSON com o `Read` tool (sem p
 Read tool → $buildLog (build-all.log)
 ```
 
-Informe como o build foi acompanhado. Se o watcher externo começou ou retomou o
-acompanhamento com o build em andamento, compare o horário em que começou a ler o
-log com o início do MSBuild.
+Informe como o build foi acompanhado. Para confirmar que o watcher começou a acompanhar
+o build, procure `Log localizado. Monitoramento iniciado.` no log da rodada.
+Se o watcher externo começou ou retomou o acompanhamento com o build em andamento,
+compare o horário em que começou a ler o log com o início do MSBuild.
 
 Campos relevantes:
 - `status` — categoria de resultado (ver EXPECTED INTERFACE); com Categoria B costuma ser `falha operacional com rejeicao MSBuild no log`
