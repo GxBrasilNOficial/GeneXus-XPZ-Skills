@@ -271,7 +271,7 @@ Os wrappers seguem esta convenção de parâmetros:
 7b. **Lembrete/auditoria de override de catálogo (cada sessão):** se a pasta paralela tiver `scripts/gx-object-type-catalog.override.json`, executar `Test-XpzCatalogOverrideSessionReminder.ps1 -ParallelKbRoot <raiz> -AsJson` e ler `status`, `noticeRequired`, `reminderRequired`, `cleanupRecommended`, `declaredUpstreamPending`, `effectiveUpstreamPending` e listas `pendingTypeNames`/`redundantTypeNames`/`divergentTypeNames`. Repetir ao usuário a mensagem quando `reminderRequired=true`; quando `cleanupRecommended=true`, oferecer limpeza local aprovada das entradas redundantes no plano da rodada, sem remover automaticamente.
 7c. **Pré-varredura antes de materialização longa:** para `XPZ` full ou primeira carga, rodar `Get-GeneXusImportPackageObjectInventory.ps1` com `-FailOnUnknownTypes` e `-ParallelKbRoot` (a saída de máquina é JSON por padrão no stdout, sem `-AsJson`). Se bloquear (`exit 3` / `UNKNOWN_TYPES_BLOCKED`), não chamar sync até resolver o tipo.
 7d. **Tipo desconhecido detectado:** seguir `02` / `08` (seção tipo desconhecido): parar; perguntar se o usuário autoriza consulta **recomendável** a `nexa` + wiki oficial; oferecer registro local com `-UserApproved` (`Register-GeneXusObjectTypeCatalogOverride.ps1`) e prompt ao mantenedor (`New-GeneXusUnknownTypeMaintainerPrompt.ps1`). Usar `-DiscoveryReportPath` no sync para JSON de triagem em `Temp`.
-8. Confirmar o `InputPath` com o usuário se não foi fornecido
+8. Para sincronizar a KB viva, usar o wrapper incremental identificado no README local, conforme a decisão de rota do passo 4. Para materializar ou conferir um XPZ já exportado, confirmar o `InputPath` com o usuário se não foi fornecido.
 9. Quando o fluxo envolver materialização de `XPZ` completo:
    - quebrar o `full.xml` em XMLs individuais por objeto
    - gravar a saída na pasta com função de acervo materializado
@@ -292,8 +292,8 @@ Os wrappers seguem esta convenção de parâmetros:
     - para materialização normal do `XPZ` em `ObjetosDaKbEmXml`, não acrescentar `-FullSnapshot` por conta própria
     - não reinterpretar `XPZ` full como autorização implícita para `-FullSnapshot`; export full e conferência full são coisas diferentes
     - usar `-FullSnapshot` apenas quando o usuário pedir conferência full, quando o wrapper específico de conferência for o escolhido ou quando a documentação local tornar isso requisito explícito
-    - escolher automaticamente só `.xpz` de `XpzExportadosParaSincronizacao`; havendo mais de um, confirmar com o usuário qual é o da rodada
-    - `InputPath` explícito em `XpzJaSincronizados` é histórico: avisar que já foi consumido e prosseguir se o usuário confirmar; o arquivo não é movido
+    - ao escolher um pacote para materialização ou conferência, selecionar automaticamente só `.xpz` de `XpzExportadosParaSincronizacao`; havendo mais de um, confirmar com o usuário qual é o da rodada
+    - na materialização ou conferência, `InputPath` explícito em `XpzJaSincronizados` é histórico: avisar que já foi consumido e prosseguir se o usuário confirmar; o arquivo não é movido
     - se houver opcional comparativo como `-ExpectedItems`, lembrar que a
       exposição no wrapper local não prova compatibilidade integral do motor
       compartilhado efetivo; se a primeira execução falhar apenas nesse ponto,
@@ -366,7 +366,7 @@ Os wrappers seguem esta convenção de parâmetros:
     - mudança lateral indevida = alteração feita pelo agente fora do escopo da fase ou fora do fluxo oficial esperado
     - não agrupar no mesmo commit da frente atual mudanças paralelas sem decisão explícita, mas não tratar automaticamente o retorno oficial adicional da KB como erro
 19. O handoff técnico mínimo deve declarar:
-    - comando/wrapper executado e `InputPath` usado
+    - comando/wrapper executado, `InputPath` quando aplicável e, no incremental, pacote indicado no recibo quando houver
     - se a rodada foi incremental, materialização normal, reprocessamento confirmatório ou conferência (`-VerifyOnly`, com ou sem `-FullSnapshot`)
     - quando o pedido for sincronizar a KB viva, informar quais XPZ ficaram na entrada e se o cursor avançou, citando o novo corte do recibo incremental quando houver avanço
     - relatório principal usado para a conclusão e, quando houver, relatório separado de verificação posterior
@@ -548,7 +548,7 @@ metadata não é gravada. A leitura é encoding-aware
 | --- | --- | --- |
 | `45` / `sync-state-missing` | Primeiro corte sem `sync-state.json` | Informar `-BootstrapFromTimestampUtc` com fuso explícito (`Z` ou `±HH:mm`) e data não futura. |
 | `45` / `timestamp-regression-detected` | `maxTimestampSeenUtc` caiu (objeto mais recente excluído ou backup restaurado) | Confirmar que não é restauração indevida de backup e reexecutar com `-AllowTimestampRegression`. |
-| `46` / `pending-attempt-exists` | Tentativa anterior publicou `.xpz` na entrada e parou no sync/índice/recheck | Corrigir a causa (ex.: fornecer `-ApprovedOlderOverwritePath`) e reexecutar com `-ResumePendingAttempt`. Com `-DryRun`, apenas valida pacote e SHA-256 (`dry-run-resume`). Se não for retomável, usar `-DiscardPendingAttempt` (mantém `lastConfirmedTimestampUtc`). |
+| `46` / `pending-attempt-exists` | Tentativa anterior publicou `.xpz` na entrada e parou no sync/índice/recheck | Corrigir a causa (ex.: fornecer `-ApprovedOlderOverwritePath`) e reexecutar com `-ResumePendingAttempt`. Com `-DryRun`, o motor confere o pacote e o SHA-256 e consulta a KB viva para confirmar sua identidade e, quando aplicável, a estabilidade da janela. Em caso de sucesso, retorna `dry-run-resume` antes de materializar, arquivar ou avançar o cursor. Se não for retomável, usar `-DiscardPendingAttempt` (mantém `lastConfirmedTimestampUtc`). |
 | `46` / `pending-attempt-not-resumable` ou `48` / `window-unstable-on-recheck` | Tentativa interrompida antes de publicar, ou janela alterada/objeto removido durante a rodada | Conferir o estado da inbox/KB e limpar a tentativa aberta com `-DiscardPendingAttempt` (auditável; mantém o corte anterior e, com `-DryRun`, apenas simula). Antes de disparar nova rodada, verificar `XpzExportadosParaSincronizacao` e tratar (materializar via fluxo manual ou remover com decisão humana) eventual `.xpz` residual — caso contrário, a próxima rodada bloqueará em `inbox-not-empty`. |
 | `46` / `inbox-not-empty` na retomada | Há outro XPZ na entrada. A retomada exige que somente o pacote pendente esteja na entrada ou, se ele já estiver arquivado, que a entrada esteja vazia. | Identificar o pacote da tentativa por `pendingAttempt.publishedXpzPath` e SHA-256. Preservar a tentativa e o cursor, combinar com o usuário como retirar o XPZ adicional da fila e repetir com `-ResumePendingAttempt` quando a entrada atender à condição. |
 | `47` / `rename-detected-locked` ou `pending-renames-lock` | 1 ou `N` objetos renomeados (consumidores não avançam `Timestamp` na KB) | (1) Exportar e materializar o próprio objeto renomeado; (2) exportar e materializar os consumidores de **todos** os itens listados em `pendingRenames[]` (ou `-FullSnapshot` quando não consultável); (3) reconstruir o índice `KbIntelligence`; (4) conferir e remover eventual arquivo órfão do mesmo GUID (exigindo `-FullSnapshot` quando houver residual) e, só então com decisão humana, limpar `pendingRenames: []` em `sync-state.json`. |
