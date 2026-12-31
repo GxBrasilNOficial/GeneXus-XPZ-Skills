@@ -99,8 +99,9 @@ Caminho explícito do kb-intelligence.sqlite; prevalece sobre a resolução via 
 Override opcional de scripts/gx-object-type-catalog.override.json (senão detectado pela pasta paralela).
 
 .PARAMETER ExpectedObjectsJsonPath
-Caminho opcional de JSON (array ou objeto com propriedade objects[]) emitido por
-Invoke-GeneXusKbListObjects.ps1. Quando informado: (1) fornece identidades vivas
+Caminho opcional de JSON (array ou objeto com propriedade objects[]) preparado a partir da
+listagem de Invoke-GeneXusKbListObjects.ps1, com as identidades de todos e somente os itens
+de -ObjectList. Quando informado: (1) fornece identidades vivas
 da KB (tipo, nome, GUID) ao preflight de identidade, transformando homonímia de
 outros tipos no índice defasado em aviso; (2) quando combinado com -PublishForSync,
 confere GUID, tipo e nome dos itens esperados no inventário do XPZ ANTES de chamar
