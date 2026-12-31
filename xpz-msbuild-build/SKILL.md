@@ -48,9 +48,9 @@ confirmação explícita do usuário antes de chamar `Invoke-GeneXusKbSpecifyGen
 fluxos de monitoramento legítimos:
 
 - **(padrão) janela visível** — use `-StartWatcher` ao chamar `Invoke-GeneXusKbBuildAll.ps1`
-  ou `Invoke-GeneXusKbSpecifyGenerate.ps1`; o wrapper garante o lançamento automático de
-  `Watch-GeneXusMsBuildLog.ps1` em janela visível e registra evidência auditável no JSON
-  (`watcherContext.watcherLaunched`).
+  ou `Invoke-GeneXusKbSpecifyGenerate.ps1`. O wrapper tenta iniciar
+  `Watch-GeneXusMsBuildLog.ps1` em janela visível e registra o resultado do lançamento
+  no JSON (`watcherContext.watcherLaunched` e `watcherLaunchError`).
 - **(opt-in, só para `BuildAll` longo ou em segundo plano) modo desacoplado** — lance via `Start-GeneXusKbBuildDetached.ps1`,
   que roda o build sob uma Tarefa Agendada one-shot fora da sessão do agente (sobrevive a
   fechar a janela ou o app) e sinaliza a conclusão por **arquivo-sentinela**; o monitoramento
@@ -632,11 +632,12 @@ Evidência observada: em GeneXus 18 Up 15, o contorno `Verify-GxJs` pode emitir 
 linha funcional com variação apenas em contagens e no tempo, com `invalidos: 0`. Essa evidência
 não autoriza normalizar raiz, módulos pulados ou qualquer linha com `invalidos` diferente de zero.
 
-> **Alternativa manual para processo já separado ou retomada após timeout:**
+> **Alternativa manual para processo já iniciado:**
 > Em execução nova de `BuildAll` ou `SpecifyGenerate`, preferir `-StartWatcher` no
-> próprio wrapper. Usar `Watch-GeneXusMsBuildLog.ps1` externamente apenas quando o
-> processo já tiver sido iniciado em separado ou quando for necessário acompanhar
-> uma execução ainda ativa após timeout do invocador. Se o chamador iniciar
+> próprio wrapper. Usar `Watch-GeneXusMsBuildLog.ps1` externamente se o processo
+> ainda estiver ativo e tiver sido iniciado em separado, ou para retomar o acompanhamento
+> após timeout do invocador ou falha confirmada ao lançar o watcher automático.
+> Se o chamador iniciar
 > `Invoke-GeneXusKbBuildAll.ps1` como processo desanexado via `Start-Process pwsh`,
 > `Read-Host` não terá terminal disponível. Use
 > `-AllowReorg -ConfirmReorg` juntos — nunca redirecione stdin como workaround.
@@ -645,7 +646,9 @@ não autoriza normalizar raiz, módulos pulados ou qualquer linha com `invalidos
 > Para obter timing por fase no JSON de resultado, defina um caminho para o log do
 > monitor e conecte os dois scripts: passe `-MonitorLog <caminho>` ao Watch e o mesmo
 > `<caminho>` como `-MonitorLogPath` ao build. O build parseia esse arquivo após
-> terminar e popula `timing.phases` com os timestamps de cada fase interna.
+> terminar e popula `timing.phases` com os horários registrados pelo Watch. Se ele se
+> conectar tarde e ler linhas anteriores, a duração dessas fases pode não refletir o
+> tempo real de execução.
 
 > **Padrão conhecido — ruído estrutural do `dotnet publish` em `GAM\Platforms\NetCore*` (stdout):**
 > O `BuildAll` em environments .NET Core (NETPostgreSQL, NETCoreSQLServer e similares)
@@ -939,7 +942,8 @@ $null = $buildProc.Handle    # mantém ExitCode acessível na mesma chamada
 - Se o próprio lançamento falhar, a mensagem aparece e os arquivos de saída podem não existir.
 - `build.pid` guarda o PID e o horário de início (ticks UTC) para reconhecer o processo depois,
   mesmo que o PID tenha sido reutilizado.
-- `-StartWatcher`: o wrapper abre o Watch sozinho. Não execute o Passo 5 nesse caso.
+- `-StartWatcher`: o wrapper tenta abrir o Watch sozinho. Se houver falha confirmada,
+  siga o Passo 5 enquanto o build estiver ativo.
 - `-ParallelKbRoot` (só com pasta paralela em uso): sem ele, o wrapper não consulta o metadata nem
   o registro de eventos pós-build da pasta paralela, avisa disso no diagnóstico e não grava a cópia
   de auditoria.
@@ -969,10 +973,11 @@ $msbuildLog = Join-Path $artifactDir "msbuild.stdout.log"
   resultado do `Where-Object`: com um único item, o índice devolve um caractere.
 - O diretório de artefatos normalmente aparece em poucos segundos (o wrapper o cria antes do probe).
 
-### Passo 5 — Watch externo (só sem -StartWatcher)
+### Passo 5 — Watch externo para build em andamento
 
-Execute este passo **somente** quando o build foi lançado sem `-StartWatcher`. Com `-StartWatcher`,
-o wrapper já abre o Watch, e executar este passo abriria uma segunda janela.
+Execute este passo com o build ainda ativo, se ele foi lançado sem `-StartWatcher` ou se
+o aviso do wrapper confirmar falha ao lançar o Watch. Se já houver um Watch acompanhando
+esta rodada, use a janela existente.
 
 ```powershell
 $watchScript = "C:\Dev\Knowledge\GeneXus-XPZ-Skills\scripts\Watch-GeneXusMsBuildLog.ps1"
