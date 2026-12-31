@@ -358,9 +358,10 @@ Parâmetros específicos de exportação:
 
 - Em contexto de pasta paralela, passar sempre `-ParallelKbRoot`, mesmo com pacote ou índice fora dela. Export, preview e import exigem `XpzExportadosParaSincronizacao` e `XpzJaSincronizados`; faltando uma, ou com arquivos em `XpzExportadosPelaIDE` e `XpzJaSincronizados` vazia, exit **46**, `causeId=parallel-kb-setup-audit-required`: rodar a auditoria de `xpz-kb-parallel-setup`, sem criar nem mover pasta por conta própria. Só com `-IndexPath`, a regra vale quando o índice está em `<raiz>\KbIntelligence` de uma pasta com `ObjetosDaKbEmXml`.
 - `-XpzPath` dentro de uma das áreas bloqueia com exit **33**: o MSBuild deixaria um arquivo parcial visível na entrada. Exportar para `Temp`.
+- Quando o export seletivo estiver autorizado para alimentar a sincronização, prefira `-PublishForSync` no próprio export. Se a seleção veio de uma listagem viva, passe também `-ExpectedObjectsJsonPath` para conferir a identidade e a cobertura dos itens selecionados.
 - Com `-PublishForSync`, o wrapper copia o pacote para a entrada só se houver sucesso operacional, sinais de erro lidos e `operationalSubState` igual a `exportação concluída e inventário consolidado`. A cópia recebe o nome final já completa e nunca sobrescreve; nome ocupado na entrada bloqueia antes do MSBuild (exit **33**). O original permanece em `Temp`.
 - Ler `syncPublication` no `export.json`: `published`, `path`, `sha256` e `reason`. Publicação recusada **não** muda o exit do export; `exitCode=0` não prova que o pacote chegou à entrada.
-- Recusado por extras, atributos de topo, itens de plataforma ou sinais degradados: conciliar o inventário e ler o log bruto. Se o pacote for o pretendido, publicar pela mesma função, com a justificativa no relatório:
+- Recusado por extras, atributos de topo, itens de plataforma ou sinais degradados: conciliar o inventário e ler o log bruto. Se o pacote for o pretendido, publicar pela mesma função e registrar no relato da rodada a justificativa, o caminho e o SHA-256 devolvidos pela publicação separada. O `export.json` registra o resultado da chamada de exportação original:
 
 ```powershell
 pwsh -NoProfile -Command ". '<repo>\scripts\XpzProtectedAreaSupport.ps1'; Publish-XpzForSync -ParallelKbRoot '<raiz>' -XpzPath '<xpz em Temp>' | ConvertTo-Json"

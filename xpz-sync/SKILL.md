@@ -11,6 +11,8 @@ Invoca os scripts locais do repositório GeneXus ativo para sincronizar XMLs ind
 > - **Invariantes críticas:** nunca editar XMLs manualmente nem `ObjetosDaKbEmXml`; nunca rodar `sync` normal com pasta paralela não validada; nunca sincronizar sem as duas áreas de XPZ (`AUDIT_REQUIRED`); nunca mover à mão um `.xpz` entre `XpzExportadosParaSincronizacao` e `XpzJaSincronizados` (o wrapper arquiva); nunca decidir pelo usuário uma pendência de arquivamento; nunca tratar XML local de trabalho como snapshot oficial; depois de um sync que alterou arquivo versionado, terminar pedindo autorização para o commit (passo 21 do WORKFLOW).
 > - **Mapa de seções críticas (após 46 KB):** `## EXPORTS LEGADOS (GeneXus 9)`, `## CONSTRAINTS`.
 > - **Sincronização incremental automática (KB viva → pasta paralela):** usar `scripts/Invoke-GeneXusIncrementalSync.ps1` (`sync-state.json` versionado na raiz da pasta paralela, corte por `Timestamp` UTC, pacote `<KbName>_IncSync_<YYYYMMDDTHHmmss±HHmm>_a_<YYYYMMDDTHHmmss±HHmm>.xpz`, trava persistente `pendingRenames[]` `exit 47` para `N` objetos renomeados — pois `Build All`, `Rebuild All` e rename na IDE não avançam consumidores). Em `Sync-GeneXusXpzToXml.ps1`, o caminho incremental usa `-CaseSensitiveContentCompare` (`-ceq`) e `-ApprovedOlderOverwritePath` quando houver aprovação exata `(guid, lastUpdate)`. Sync manual (XPZ da IDE) continua por `Update-*KbFromXpz.ps1` e não avança o corte automático.
+> - **XPZ manual na fila de um sync da KB viva:** informe que o pacote bloqueia uma nova rodada incremental e combine com o usuário o tratamento do arquivo antes de trocar de rota. O caminho usual é processar primeiro o XPZ pelo wrapper manual, tratar eventual `awaiting-decision` com o usuário e iniciar o incremental após confirmar a entrada vazia. Se houver `pendingAttempt`, siga a recuperação do incremental descrita no fim desta skill.
+> - **`-VerifyOnly` é conferência.** Zero ausências e divergências de identificação verifica a presença no caminho esperado, a tag raiz e o nome lógico. A comparação de conteúdo e `lastUpdate` para decidir a escrita pertence à materialização. A conferência deixa o XPZ na fila e o cursor no corte anterior.
 
 ---
 
@@ -244,10 +246,11 @@ Os wrappers seguem esta convenção de parâmetros:
 
 ## WORKFLOW
 
-1. Identificar se é atualização diária ou conferência de full snapshot
+1. Identificar a intenção: sincronizar a KB viva, materializar um XPZ já exportado ou conferir um XPZ
 2. Se a pasta paralela da KB ainda não estiver montada, validada ou mapeada para este repositório → **ABORT** e usar `xpz-kb-parallel-setup`
 3. Resolver a raiz do repositório pelo contexto
 4. Ler o `README.md` local para identificar os nomes dos wrappers
+   - Para sincronizar a KB viva, antes de escolher o comando, confira a fila `XpzExportadosParaSincronizacao` e o campo `pendingAttempt` de `sync-state.json` caso o estado de algum deles ainda seja desconhecido. Se houver tentativa pendente, siga a recuperação do incremental descrita no fim desta skill. Se o estado estiver ilegível, esclareça-o antes de tratar qualquer XPZ da fila como manual. Sem tentativa pendente, se houver XPZ manual na fila, informe o bloqueio e combine com o usuário o tratamento do pacote antes de iniciar uma nova rodada incremental.
 5. Distinguir explicitamente as áreas operacionais locais:
    - `ObjetosDaKbEmXml` = snapshot oficial da KB, materializado em XMLs individuais por objeto e atualizado apenas pelo fluxo oficial do script
    - `XpzExportadosParaSincronizacao` = entrada dos `.xpz` novos; `XpzJaSincronizados` = arquivo dos já consumidos
@@ -351,7 +354,7 @@ Os wrappers seguem esta convenção de parâmetros:
     - quando o resumo Git ou `git diff --check` apontar whitespace em `ObjetosDaKbEmXml`, distinguir whitespace herdado literalmente do export oficial da IDE de whitespace introduzido antes pelo agente em XML/pacote local; o sync não deve reformatar automaticamente o snapshot oficial só para limpar ruído histórico
     - quando o contexto da conversa identificar uma frente ativa com objetos-foco conhecidos (usuário declarou quais objetos está trabalhando ou o contexto da frente é claro), perguntar ou confirmar os objetos esperados antes de executar o sync quando essa informação ainda não tiver sido declarada na conversa; após o sync, estruturar sempre o handoff com as três partes, independentemente de `-ExpectedItems` estar disponível no wrapper: `objetos-foco que voltaram`, `objetos-foco que não voltaram` e `retorno oficial adicional da KB`
     - se `-ExpectedItems` tiver sido informado, classificar explicitamente `itens esperados que voltaram`, `itens esperados que não voltaram` e `retorno oficial adicional da KB`
-    - quando `-ExpectedItems` foi informado, as listas `ExpectedReturnedNames`, `ExpectedMissingNames` e `AdditionalOfficialNames` (listas `"Tipo:Nome"` achatadas no resultado JSON) são a **fonte nominal direta** das três partes — respectivamente `objetos-foco que voltaram`, `não voltaram` e `retorno oficial adicional`. As listas por status (`CreatedNames`/`UpdatedNames`/...) são eixo **ortogonal**: dizem o que foi escrito no acervo, não o que era esperado pela frente; sem `-ExpectedItems`, as três partes vêm do julgamento do agente sobre os objetos-foco, não de `*Names`
+    - `ExpectedReturnedNames`, `ExpectedMissingNames` e `AdditionalOfficialNames` são relativas à lista passada em `-ExpectedItems`. Use-as diretamente para relatar a frente somente quando essa lista representar os objetos-foco. Se o parâmetro representar a seleção do pacote ou da janela incremental, use essas listas para verificar a cobertura da seleção e compare o inventário retornado com o foco conhecido. Exemplo: cinco itens esperados no pacote, com um único objeto-foco presente, dão cobertura de 5/5, um foco retornado, nenhum foco ausente e quatro retornos oficiais adicionais à frente. `CreatedNames`/`UpdatedNames`/`UnchangedNames` descrevem o resultado da materialização.
     - se `-ExpectedItems` tiver sido informado, emitir também um resumo humano curto no console/handoff, sem alarmismo e sem tratar adicionais oficiais ou esperados ausentes como falha automática
     - se a rodada tiver precisado rerun sem `-ExpectedItems` por divergência
       wrapper/engine, separar explicitamente `sync principal concluído` de
@@ -364,7 +367,8 @@ Os wrappers seguem esta convenção de parâmetros:
     - não agrupar no mesmo commit da frente atual mudanças paralelas sem decisão explícita, mas não tratar automaticamente o retorno oficial adicional da KB como erro
 19. O handoff técnico mínimo deve declarar:
     - comando/wrapper executado e `InputPath` usado
-    - se a rodada foi materialização normal, reprocessamento confirmatório ou conferência full
+    - se a rodada foi incremental, materialização normal, reprocessamento confirmatório ou conferência (`-VerifyOnly`, com ou sem `-FullSnapshot`)
+    - quando o pedido for sincronizar a KB viva, informar quais XPZ ficaram na entrada e se o cursor avançou, citando o novo corte do recibo incremental quando houver avanço
     - relatório principal usado para a conclusão e, quando houver, relatório separado de verificação posterior
     - `MaterializationInterpretation` quando o wrapper expuser esse campo; caso contrário, limitar a leitura aos contadores e warnings reais
     - evidência usada para afirmar refresh do índice ou bloqueio que impediu essa conclusão
