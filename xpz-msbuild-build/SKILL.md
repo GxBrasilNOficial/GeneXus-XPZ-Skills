@@ -1040,11 +1040,11 @@ Quando a notificação de conclusão chegar, ler o JSON com o `Read` tool (sem p
 Read tool → $buildLog (build-all.log)
 ```
 
-Informe como o build foi acompanhado. Para confirmar que o watcher começou a acompanhar
-o build, procure `Log localizado. Monitoramento iniciado.` no `monitor.log` da rodada
-(`-MonitorLogPath`).
-Se o watcher externo começou ou retomou o acompanhamento com o build em andamento,
-compare o horário em que começou a ler o log com o início do MSBuild.
+Informe como o build foi acompanhado. O marcador `Log localizado. Monitoramento iniciado.`
+no `monitor.log` da rodada confirma que o watcher encontrou o log. Em conexão tardia,
+retomada ou dúvida, compare o horário do marcador com `timing.msbuildStart` e
+`timing.msbuildEnd` no JSON de resultado para distinguir acompanhamento durante o
+MSBuild de leitura posterior do log.
 
 Campos relevantes:
 - `status` — categoria de resultado (ver EXPECTED INTERFACE); com Categoria B costuma ser `falha operacional com rejeicao MSBuild no log`
