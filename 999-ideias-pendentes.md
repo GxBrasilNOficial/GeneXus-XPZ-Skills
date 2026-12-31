@@ -17,6 +17,21 @@ Entradas legadas sem avaliação carregam `FALTA AVALIAR` em ambos os campos at�
 
 **Editar a substância de um gap já registrado (neste arquivo ou no `998-ideias-descartadas-e-porque.md`) exige justificativa no corpo do commit.** Enfraquecer, reprecisar ou descartar a severidade de uma afirmação — não apenas corrigir redação, adicionar contexto ou reorganizar — precisa dizer **por que**: nova evidência medida, releitura do código, ou correção de erro anterior. Motivo: uma edição que suaviza um gap sem dizer por que **parece resolvido** para quem lê depois, e é pior do que o gap não ter sido achado — quem lê para de investigar. Caso real (2026-08-17): um commit sem corpo trocou «não é citado em lugar nenhum» por «não era coberto na documentação normativa»; a formulação nova era defensável à primeira vista, mas escondia que a única outra menção ao símbolo no repositório era uma cópia **defasada** num self-test — a frase sugeria mitigação onde havia agravante. Só foi achado porque outra sessão foi verificar; sem corpo no commit, não havia como saber se a mudança vinha de leitura nova ou só de estilo.
 
+<a id="build-with-this-only-objeto-especifico-20261231"></a>
+
+## Build With This Only: regeneração e compilação de objeto específico — 2026-12-31
+
+- **Importância** — média (gap com alternativa manual na IDE; sem urgência, por decisão do usuário).
+- **Maturidade** — ideia (caso concreto observado; falta pesquisar equivalência com a IDE, contrato e segurança antes de implementar).
+
+**Contexto e evidência.** Após remover de um User Control antigo uma referência a `jquery-1.9.0.js` inexistente e incrementar a versão declarada do controle, um Build All incremental em GeneXus 18 / .NET PostgreSQL terminou com sucesso, watcher ativo e sem reorg. Entretanto, o log informou `Nenhum objeto para especificar` e o `.cs` da WebPanel continuou com a referência antiga. Nesse caso, alterar a definição instalada e sua versão não bastou para incorporar a mudança à página já gerada. Isso não prova incompatibilidade do controle nem identifica a causa de qualquer lentidão da tela.
+
+**Ideia.** Estudar uma operação headless equivalente ao `Build With This Only` da IDE para regenerar e compilar um objeto explicitamente selecionado, sem ampliar silenciosamente para a cadeia de chamadas ou para Rebuild All. Separar recarga da definição do User Control, especificação, geração, compilação e fechamento de pós-build; o mecanismo exato e sua equivalência ainda não foram demonstrados.
+
+**Falta estudar.** Confirmar as tasks/API disponíveis na versão-alvo, os requisitos de `Main`, como forçar geração de objeto não marcado como alterado, os efeitos em dependências e a proteção contra reorg. Manter seleção explícita de environment, bloqueio de concorrência por KB, watcher e logs. Validar o resultado pelo conteúdo do artefato gerado e pelo teste funcional, não só pelo exit do build. A existência da opção na IDE não demonstra que uma task MSBuild ofereça o mesmo contrato.
+
+**Relacionado.** `xpz-msbuild-build/SKILL.md`; no [998](998-ideias-descartadas-e-porque.md), entradas `BuildOne` e `SpecifyOneOnly` (decisões anteriores preservadas, sem assumir equivalência); neste arquivo, [fechamento de pós-build após GenerateOnly](#specifygenerate-pos-build-apos-generateonly-20261114). Registro para pesquisa futura, sem implementação nem plano ativo nesta rodada.
+
 <a id="codigos-saida-incremental-exit48-20261230"></a>
 
 ## Revisão dos códigos de saída 45–49 e separação do `exit 48` no fluxo incremental — 2026-12-30
