@@ -11,7 +11,7 @@ Roda a rotina pré-push de uma **pasta paralela de KB GeneXus**: invoca o orques
 
 > **Resumo rápido (invariantes e mapa):** `unknown` consolida em `pushReadiness=blocked`; nunca liberar push com `pushReadiness` ≠ `ready` sem decisão explícita; nunca editar arquivos nem fazer push entre relatório e aprovação; nunca delegar o veredito de gate. Seções principais: `## WORKFLOW (uma rodada de pré-push de pasta paralela)`, `## SATÉLITES`, `## CONSTRAINTS`.
 
-> **Resumo de contexto não é sessão nova.** No fechamento de versão, depois de um resumo, rodar `scripts\Invoke-XpzKbClosurePass.ps1 Status -RepoRoot <pasta-paralela>` e seguir o `nextStep`, sem refazer setup, Fase 1 nem estudos já gravados; do setup, só as verificações curtas (runtime, frescor e índice). Ver [Começo e retomada](fechamento-de-versao.md#começo-e-retomada).
+> **Resumo de contexto não é sessão nova.** No fechamento de versão, depois de um resumo, rodar `scripts\Invoke-XpzKbClosurePass.ps1 Status -RepoRoot <pasta-paralela>`. Com passada aberta, seguir o `nextStep`, sem refazer setup, Fase 1 nem estudos já gravados. Sem passada aberta, depois do `close`, seguir o passo 7 do [roteiro](fechamento-de-versao.md); não abrir passada nova, salvo pedido de revisão nova. Do setup, só as verificações curtas (runtime, frescor e índice). Ver [Começo e retomada](fechamento-de-versao.md#começo-e-retomada).
 
 ---
 
