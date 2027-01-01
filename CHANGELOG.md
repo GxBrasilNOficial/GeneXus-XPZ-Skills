@@ -10,6 +10,8 @@ Contagens de asserções ou casos de self-test citadas nas entradas são registr
 
 ### Unreleased
 
+- **Precaução .NET para `.FromString()` com método `.Trim()` em domínio enumerado (2027-01-01):** `02` (fonte canônica na seção «Compatibilidade de `Source`»), `xpz-builder/SKILL.md`, `xpz-builder/quality-checklist.md`, `xpz-builder/responsibilities-by-type/procedure.md`, `07-open-points-e-checklist.md` e `08-guia-para-agente-gpt.md` registram o defeito silencioso observado no `.cs` de `CSharpModel` de 2026-12-30 (GeneXus 18, gerador `18_0_15-188745`), no qual `<campo>.Trim()` encadeado dentro de `.FromString(...)` em domínio enumerado `VarChar(1)` (`AddEmptyItem=True`) foi emitido como `StringUtil.Trim( "")`. Em 2027-01-01, depois do contorno na KB, o `.cs` regenerado dos dois environments `.NET` conferidos copiou o campo. `Trim(<campo>)`, variável auxiliar e outros métodos encadeados seguem não testados; receptor `DateTime`/`Date` fica excluído (`CToT`/`CToD` com `StringUtil.Trim` em `CSharpModel` e `NETPostgreSQL`). Sem mudança de scripts.
+
 - **Monitoramento e retomada do build headless (2026-12-31):** `xpz-msbuild-build`, `README.md`, `02` e `08` esclarecem a retomada do acompanhamento, tratam `watcherLaunched` como evidência do lançamento, restringem o modo desacoplado a `BuildAll` e exigem autorização explícita de reorganização quando o processo é iniciado sem terminal.
 
 - **Pré-validação de identidade na exportação e importação seletivas (2026-12-31):** `02`, `08`, `09`, `10`, `10a` e `xpz-msbuild-import-export` passam a descrever o par exato `Tipo:Nome` confirmado no índice e o conflito de tipo quando o par não é confirmado. Sem mudança de motor nesta frente.
@@ -748,6 +750,8 @@ Los conteos de aserciones o casos de self-test citados en las entradas son regis
 
 ### Unreleased
 
+- **Precaución .NET para `.FromString()` con método `.Trim()` en dominio enumerado (2027-01-01):** `02` (fuente canónica en la sección «Compatibilidade de `Source`»), `xpz-builder/SKILL.md`, `xpz-builder/quality-checklist.md`, `xpz-builder/responsibilities-by-type/procedure.md`, `07-open-points-e-checklist.md` y `08-guia-para-agente-gpt.md` registran el defecto silencioso observado en el `.cs` de `CSharpModel` del 2026-12-30 (GeneXus 18, generador `18_0_15-188745`), en el que `<campo>.Trim()` encadenado dentro de `.FromString(...)` en un dominio enumerado `VarChar(1)` (`AddEmptyItem=True`) se emitió como `StringUtil.Trim( "")`. El 2027-01-01, después del contorno en la KB, el `.cs` regenerado de los dos environments `.NET` conferidos copió el campo. `Trim(<campo>)`, la variable auxiliar y otros métodos encadenados siguen sin probarse; el receptor `DateTime`/`Date` queda excluido (`CToT`/`CToD` con `StringUtil.Trim` en `CSharpModel` y `NETPostgreSQL`). Sin cambios en scripts.
+
 - **Monitoreo y reanudación del build headless (2026-12-31):** `xpz-msbuild-build`, `README.md`, `02` y `08` aclaran la reanudación del seguimiento, tratan `watcherLaunched` como evidencia del lanzamiento, restringen el modo desacoplado a `BuildAll` y exigen autorización explícita de reorganización cuando el proceso se inicia sin terminal.
 
 - **Prevalidación de identidad en la exportación e importación selectivas (2026-12-31):** `02`, `08`, `09`, `10`, `10a` y `xpz-msbuild-import-export` pasan a describir el par exacto `Tipo:Nome` confirmado en el índice y el conflicto de tipo cuando el par no se confirma. Sin cambio de motor en esta frente.
@@ -1484,6 +1488,8 @@ The format keeps an `Unreleased` section for changes not yet published in a form
 Assertion or case counts of self-tests cited in entries are records of the date they were written. The current number is the one the self-test itself prints, so entries describe what changed without repeating counts.
 
 ### Unreleased
+
+- **.NET precaution for `.FromString()` with `.Trim()` method on enumerated domains (2027-01-01):** `02` (canonical source in section «Compatibilidade de `Source`»), `xpz-builder/SKILL.md`, `xpz-builder/quality-checklist.md`, `xpz-builder/responsibilities-by-type/procedure.md`, `07-open-points-e-checklist.md`, and `08-guia-para-agente-gpt.md` document the silent defect observed in `CSharpModel` generated C# from 2026-12-30 (GeneXus 18, generator `18_0_15-188745`), where chained `<field>.Trim()` inside `.FromString(...)` on a `VarChar(1)` enumerated domain (`AddEmptyItem=True`) was emitted as `StringUtil.Trim( "")`. On 2027-01-01, after the KB workaround, regenerated C# from the two inspected `.NET` environments copied the field. `Trim(<field>)`, helper variables, and other chained methods remain untested; a `DateTime`/`Date` receiver is excluded (`CToT`/`CToD` with `StringUtil.Trim` in `CSharpModel` and `NETPostgreSQL`). No script changes.
 
 - **Headless build monitoring and resume (2026-12-31):** `xpz-msbuild-build`, `README.md`, `02`, and `08` clarify how to resume follow-up, treat `watcherLaunched` as launch evidence, restrict detached mode to `BuildAll`, and require explicit reorganization authorization when the process is started without a terminal.
 

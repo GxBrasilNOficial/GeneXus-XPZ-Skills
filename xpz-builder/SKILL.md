@@ -213,6 +213,14 @@ If the main need is to prepare or validate the initial folder structure around t
 - Do not refactor existing working `new()` + `Load()` loops solely because of this precaution, or add an unnecessary `Load()` just to influence cursor generation. Removing visible database access from such a loop requires reassessing this risk.
 - Apply this precaution to `For each` code in `Source` or `Events`, regardless of object type. The failure was observed in a `Procedure`; other object types, database providers, and generators were not independently tested.
 
+### `.FromString()` with `.Trim()` method on enumerated domains — .NET precaution
+
+- On `.NET` targets, when writing or reviewing `Source` or `Events`, do not use the chained method form `<field>.Trim()` inside `.FromString(...)` when the receiver is based on an enumerated domain. Follow the typing chain to the `Domain` and read `IDEnumDefinedValues`: direct `idBasedOn=Domain:*`; if `idBasedOn=Attribute:*`, open the `Attribute` and follow its `idBasedOn`; SDT items use the same chain. If the chain cannot be resolved, treat the receiver as unconfirmed and apply this precaution conservatively.
+- The form observed without discard in generated code is `.FromString(<field>)` without `.Trim()` in the argument, keeping `.Trim()` only in the guard `if`. A guard `if` with `.Trim()` tests the condition; it does not trim the value later passed to `FromString`. After the KB workaround, regenerated C# copied the field. That does not replace functional validation with a real XML.
+- `Trim(<field>)`, a helper text variable, and other chained methods in the argument were not tested; check the generated `.cs` before relying on them.
+- Do not treat `.FromString(...Trim())` on a `DateTime` or `Date` receiver as the same defect.
+- Canonical rule, evidence, `nexa` boundary, and limits: [`02-regras-operacionais-e-runtime.md`](../02-regras-operacionais-e-runtime.md) (section «Compatibilidade de `Source`»).
+
 ---
 
 ## COMMUNICATION
