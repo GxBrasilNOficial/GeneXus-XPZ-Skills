@@ -109,3 +109,4 @@ Do NOT use esta skill para:
 - NUNCA rodar esta rotina numa pasta paralela ainda não montada/validada; usar `xpz-kb-parallel-setup` antes.
 - NUNCA delegar o veredito de gate a subagente/LLM secundário.
 - NUNCA, no fechamento, abrir conteúdo de registro de fechamento (de qualquer versão) antes de entregar o parecer da primeira passada, nem para conferir aceite de G4; nem percorrer o delta fora do caderno (`Next` e `Record`); nem encerrar esse parecer com pergunta diferente da pergunta literal indicada pelo caderno.
+- NUNCA, no fechamento, ler o caderno fora dos comandos `Status`, `Next` e `Record`. Continuam permitidos os arquivos de entrada gravados na pasta da passada, a leitura de saída truncada que a ferramenta salvou em arquivo e os arquivos que o trecho entregue por `Next` ou `Record` mandar extrair ou abrir.
